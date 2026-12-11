@@ -197,6 +197,48 @@ pub enum TextProp {
     CondenseWhite,
 }
 
+impl TextProp {
+    /// The property a TextField name stands for (`ci`: ignore case).
+    pub fn from_name(name: &str, ci: bool) -> Option<TextProp> {
+        use TextProp::*;
+        const ALL: [(&str, TextProp); 27] = [
+            ("text", Text),
+            ("htmlText", HtmlText),
+            ("html", Html),
+            ("textColor", TextColor),
+            ("textWidth", TextWidth),
+            ("textHeight", TextHeight),
+            ("length", Length),
+            ("scroll", Scroll),
+            ("maxscroll", MaxScroll),
+            ("hscroll", HScroll),
+            ("maxhscroll", MaxHScroll),
+            ("bottomScroll", BottomScroll),
+            ("multiline", Multiline),
+            ("wordWrap", WordWrap),
+            ("selectable", Selectable),
+            ("border", Border),
+            ("borderColor", BorderColor),
+            ("background", Background),
+            ("backgroundColor", BackgroundColor),
+            ("password", Password),
+            ("type", Type),
+            ("maxChars", MaxChars),
+            ("restrict", Restrict),
+            ("variable", Variable),
+            ("autoSize", AutoSize),
+            ("embedFonts", EmbedFonts),
+            ("condenseWhite", CondenseWhite),
+        ];
+        ALL.iter().find(|(n, _)| if ci { n.eq_ignore_ascii_case(name) } else { *n == name }).map(|(_, p)| *p)
+    }
+
+    /// Read-only properties ignore sets.
+    pub fn read_only(self) -> bool {
+        matches!(self, TextProp::TextWidth | TextProp::TextHeight | TextProp::Length | TextProp::MaxScroll | TextProp::MaxHScroll | TextProp::BottomScroll)
+    }
+}
+
 /// A TextFormat's fields; `None` means mixed or unset.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct TextFormatData {

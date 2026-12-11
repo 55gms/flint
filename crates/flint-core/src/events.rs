@@ -13,6 +13,7 @@ pub enum Listeners {
     Key,
     Mouse,
     Stage,
+    Selection,
 }
 
 /// Work for the script engine, in the order it must run.
@@ -442,6 +443,7 @@ impl Player {
             return;
         }
         self.update_drag();
+        self.field_mouse_move();
         self.broadcast_clip_event(ClipEvent::MouseMove);
         self.script_events.push(ScriptEvent::Broadcast { to: Listeners::Mouse, name: "onMouseMove" });
         self.update_hover();
@@ -459,6 +461,8 @@ impl Player {
         if let Some(h) = self.hover {
             self.pressed = Some(h);
             self.button_event(h, ClipEvent::Press, cond::OVER_UP_TO_OVER_DOWN);
+        } else {
+            self.field_mouse_down();
         }
         self.run_scripts();
     }
@@ -468,6 +472,7 @@ impl Player {
             return;
         }
         self.mouse_down = false;
+        self.field_mouse_up();
         self.broadcast_clip_event(ClipEvent::MouseUp);
         self.script_events.push(ScriptEvent::Broadcast { to: Listeners::Mouse, name: "onMouseUp" });
         if let Some(p) = self.pressed.take() {
@@ -491,6 +496,7 @@ impl Player {
         if !self.started {
             return;
         }
+        self.field_key_down(code, ch);
         self.broadcast_clip_event(ClipEvent::KeyDown);
         self.script_events.push(ScriptEvent::Broadcast { to: Listeners::Key, name: "onKeyDown" });
         if let Some(k) = button_key_code(code, ch) {
@@ -572,6 +578,7 @@ impl Player {
     pub fn cursor(&self) -> &'static str {
         match self.hover {
             Some(_) => "pointer",
+            None if self.over_field() => "text",
             None => "default",
         }
     }

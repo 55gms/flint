@@ -10,7 +10,7 @@ use flint_core::{Player, PlayerConfig, Request};
 use std::fmt::Write;
 
 pub fn play(bytes: &[u8], frames: u32, input: &str, depth: usize) -> String {
-    let mut p = Player::new(PlayerConfig { bench: true, ..PlayerConfig::default() });
+    let mut p = Player::new(PlayerConfig { bench: true, fonts: true, ..PlayerConfig::default() });
     let mut out = String::new();
     if let Err(e) = p.push_bytes(bytes).and_then(|_| p.finish_bytes()) {
         let _ = writeln!(out, "decode: {e}");
@@ -54,6 +54,15 @@ pub fn play(bytes: &[u8], frames: u32, input: &str, depth: usize) -> String {
             let _ = match r {
                 Request::Trace(t) => writeln!(out, "[{f}] trace {t}"),
                 Request::Error { kind, message } => writeln!(out, "[{f}] error {kind}: {message}"),
+                Request::LoadFont { face, file } => {
+                    match std::fs::read(format!("assets/fonts/{file}.ttf")) {
+                        Ok(b) => p.add_device_font(face, &b),
+                        Err(e) => {
+                            let _ = writeln!(out, "font {file}: {e}");
+                        }
+                    }
+                    Ok(())
+                }
                 other => writeln!(out, "[{f}] {other:?}"),
             };
         }
@@ -67,6 +76,26 @@ fn tree(out: &mut String, p: &Player, id: NodeId, level: usize, max: usize) {
     let Some(n) = p.tree().get(id) else { return };
     let kind = match &n.kind {
         NodeKind::Clip(c) => format!("clip {} f{}{}", c.sprite, c.frame, if c.playing { "" } else { " stopped" }),
+        NodeKind::EditText(_) => match &n.text {
+            Some(t) => {
+                let f = t.format_at(0);
+                format!(
+                    "EditText {:?}{} [{} {}px #{:06x}{}{} box {:.0},{:.0} {:.0}x{:.0}]",
+                    t.text().chars().take(60).collect::<String>(),
+                    t.variable.as_ref().map(|v| format!(" var={v}")).unwrap_or_default(),
+                    f.font,
+                    f.size,
+                    f.color,
+                    if t.embed_fonts { " embed" } else { "" },
+                    if t.html { " html" } else { "" },
+                    t.bounds.x0 / 20.0,
+                    t.bounds.y0 / 20.0,
+                    (t.bounds.x1 - t.bounds.x0) / 20.0,
+                    (t.bounds.y1 - t.bounds.y0) / 20.0
+                )
+            }
+            None => "EditText".to_string(),
+        },
         k => format!("{k:?}"),
     };
     let m = &n.matrix;

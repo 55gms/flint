@@ -214,6 +214,11 @@ impl Avm1 {
                 });
             }
         }
+        if host.display_kind(d) == DisplayKind::Text {
+            if let Some(p) = crate::TextProp::from_name(&s, ci) {
+                return Some(host.text_get(d, p));
+            }
+        }
         if let Some(c) = host.child_by_name(d, &s, !ci) {
             return Some(Value::Object(self.clip_object(host, c)));
         }
@@ -387,6 +392,15 @@ impl Avm1 {
             }
             Kind::Clip(d) => {
                 let d = *d;
+                if host.alive(d) && !self.has_own(obj, a) && host.display_kind(d) == DisplayKind::Text {
+                    if let Some(p) = crate::TextProp::from_name(self.atoms.str(a), ci) {
+                        if !p.read_only() {
+                            let v = self.text_value(host, p, &v)?;
+                            host.text_set(d, p, v);
+                        }
+                        return Ok(());
+                    }
+                }
                 if host.alive(d) && !self.has_own(obj, a) {
                     if let Some(p) = ClipProp::from_name(self.atoms.str(a)) {
                         if host.display_kind(d) != DisplayKind::Other {
@@ -459,6 +473,36 @@ impl Avm1 {
     pub fn set_str(&mut self, host: &mut dyn Avm1Host, obj: ObjRef, name: &str, v: Value) -> Res<()> {
         let a = self.atoms.intern(name);
         self.set(host, obj, a, v)
+    }
+
+    /// A value set on a text field property, converted to the type the
+    /// host expects: strings, numbers or booleans (autoSize: a string).
+    fn text_value(&mut self, host: &mut dyn Avm1Host, p: crate::TextProp, v: &Value) -> Res<Value> {
+        use crate::TextProp::*;
+        Ok(match p {
+            Text | HtmlText | Type => Value::from(self.to_string(host, v)?.to_string()),
+            Variable | Restrict => match v {
+                Value::Undefined | Value::Null => Value::Null,
+                _ => {
+                    let s = self.to_string(host, v)?.to_string();
+                    if s.is_empty() { Value::Null } else { Value::from(s) }
+                }
+            },
+            AutoSize => match v {
+                Value::Bool(true) => Value::str("left"),
+                Value::Bool(false) | Value::Undefined | Value::Null => Value::str("none"),
+                _ => {
+                    let s = self.to_string(host, v)?.to_ascii_lowercase();
+                    Value::from(match s.as_str() {
+                        "left" | "right" | "center" => s,
+                        "true" => "left".to_string(),
+                        _ => "none".to_string(),
+                    })
+                }
+            },
+            TextColor | BorderColor | BackgroundColor | Scroll | HScroll | MaxChars => Value::Number(self.to_number(host, v)?),
+            _ => Value::Bool(v.as_bool(self.version)),
+        })
     }
 
     pub fn set_clip_prop(&mut self, host: &mut dyn Avm1Host, d: DisplayId, p: ClipProp, v: &Value) -> Res<()> {

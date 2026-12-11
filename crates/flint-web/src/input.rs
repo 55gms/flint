@@ -45,7 +45,7 @@ fn with(inner: &std::rc::Weak<RefCell<Inner>>, f: impl FnOnce(&mut Inner)) {
         f(&mut i);
         (i.requests(), i.canvas.clone())
     };
-    handle_requests(&canvas, reqs);
+    handle_requests(&inner, &canvas, reqs);
 }
 
 fn stage_xy(i: &mut Inner, e: &web_sys::MouseEvent) -> (f32, f32) {

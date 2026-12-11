@@ -47,6 +47,7 @@ pub fn subtree_bounds(tree: &DisplayTree, library: &Library, id: NodeId, m: &Mat
             }
             b
         }
+        NodeKind::EditText(_) if n.text.is_some() => n.text.as_ref().unwrap().bounds.transform(m),
         kind => character_bounds(library, kind.character(), n.ratio, false).transform(m),
     }
 }

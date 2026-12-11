@@ -358,6 +358,9 @@ impl Ctx<'_> {
             return None;
         }
         let mut node = Node::new(kind, depth);
+        if let Some(Character::EditText(def)) = self.lib.get(character) {
+            node.text = Some(Box::new(crate::text::TextField::from_def(def, self.lib)));
+        }
         apply_state(&mut node, state, true);
         node.placed_by_timeline = by_timeline;
         node.place_frame = start;

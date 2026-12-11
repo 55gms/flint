@@ -16,6 +16,8 @@ pub mod library;
 pub mod morph;
 pub mod render;
 pub mod sheet;
+pub mod text;
+mod fields;
 pub mod timeline;
 
 use std::collections::HashMap;
@@ -66,6 +68,9 @@ pub struct PlayerConfig {
     pub wall_clock: Option<fn() -> f64>,
     /// Random numbers in [0, 1) outside bench mode.
     pub random: Option<fn() -> f64>,
+    /// The page can load device fonts (`Request::LoadFont`): the first
+    /// frame waits for them.
+    pub fonts: bool,
 }
 
 impl Default for PlayerConfig {
@@ -79,6 +84,7 @@ impl Default for PlayerConfig {
             url: String::new(),
             wall_clock: None,
             random: None,
+            fonts: false,
         }
     }
 }
@@ -94,6 +100,9 @@ pub enum Request {
     Error { kind: String, message: String },
     /// trace() output.
     Trace(String),
+    /// Fetch device font `fonts/<file>.ttf` and pass it to
+    /// `add_device_font(face, bytes)`.
+    LoadFont { face: usize, file: &'static str },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -102,6 +111,12 @@ pub struct Stats {
     pub nodes: usize,
     pub draw_commands: usize,
 }
+
+/// How long the first frame waits for device fonts.
+const FONT_WAIT_MS: f64 = 2000.0;
+
+/// The unit square's side, twips.
+const UNIT: i32 = 1000;
 
 /// How long a frame may wait for its images before it is drawn without them.
 pub const IMAGE_WAIT_MS: f64 = 500.0;
@@ -154,6 +169,20 @@ pub struct Player {
     pub requests: Vec<Request>,
     /// Drawing API shapes registered with the backend: node, version.
     drawn: HashMap<NodeId, (u32, ShapeHandle)>,
+    /// Loaded device fonts by face (`text::DEVICE_FILES`).
+    device_fonts: [Option<Rc<library::FontDef>>; 5],
+    /// Bumped when a device font arrives, so fields lay out again.
+    font_gen: u32,
+    /// Faces already requested from the page.
+    fonts_requested: u8,
+    /// Time the first frame has waited for device fonts.
+    font_wait_ms: f64,
+    /// The text field with keyboard focus.
+    focus: Option<NodeId>,
+    /// A drag-selection in the focused field is in progress.
+    selecting: bool,
+    /// A unit square, for text field boxes, carets and clipping.
+    unit_square: Option<Rc<library::ShapeDef>>,
     #[cfg(feature = "avm1")]
     avm: Option<Box<flint_avm1::Avm1>>,
 }
@@ -225,6 +254,13 @@ impl Player {
             drag: None,
             requests: Vec::new(),
             drawn: HashMap::new(),
+            device_fonts: Default::default(),
+            font_gen: 0,
+            fonts_requested: 0,
+            font_wait_ms: 0.0,
+            focus: None,
+            selecting: false,
+            unit_square: None,
             #[cfg(feature = "avm1")]
             avm: Some(Box::new(flint_avm1::Avm1::new())),
         }
@@ -425,6 +461,11 @@ impl Player {
         }
         self.started = true;
         self.run_scripts();
+        self.sync_bound_fields();
+        if let Some(f) = self.focused_field() {
+            // The caret blinks: a cached ancestor must redraw.
+            self.tree.mark_dirty(f);
+        }
         self.end_frame();
     }
 
@@ -438,6 +479,7 @@ impl Player {
             self.ctx().run_frame(id);
         }
         self.run_scripts();
+        self.sync_bound_fields();
         self.end_frame();
     }
 
@@ -503,6 +545,16 @@ impl Player {
         self.poll_images();
         if !self.started {
             if self.frames_loaded() >= 1 {
+                // Device fonts first, so scripts measuring text (textWidth,
+                // autoSize) see real metrics from frame 1.
+                if self.config.fonts && !self.device_fonts_ready() {
+                    self.request_fonts(0b11111);
+                    self.font_wait_ms += dt_ms.max(0.0);
+                    let limit = if self.config.bench { 10_000.0 } else { FONT_WAIT_MS };
+                    if self.font_wait_ms < limit {
+                        return;
+                    }
+                }
                 self.start();
                 self.acc_ms = 0.0;
             }
@@ -782,7 +834,7 @@ impl Drawer<'_> {
                 self.children(id, &m, &cx, in_mask);
             }
             NodeKind::Button(_) => self.children(id, &m, &cx, in_mask),
-            NodeKind::EditText(_) => {}
+            NodeKind::EditText(_) => self.edit_text(id, &m, &cx),
             k => self.character(k.character(), ratio, &m, &cx),
         }
         if pushed_layer {
@@ -884,6 +936,120 @@ impl Drawer<'_> {
                 }
                 x += advance as f32;
             }
+        }
+    }
+
+    /// A solid rectangle (field twips) through the shared unit square.
+    fn rect(&mut self, m: &Matrix, r: geom::Bounds, color: u32, cx: &ColorTransform) {
+        if r.x1 <= r.x0 || r.y1 <= r.y0 {
+            return;
+        }
+        let sq = self.p.unit_square.get_or_insert_with(|| {
+            let mut d = drawing::Drawing::default();
+            d.begin_fill(drawing::solid(0xFFFFFF, 100.0));
+            d.move_to(0, 0);
+            d.line_to(UNIT, 0);
+            d.line_to(UNIT, UNIT);
+            d.line_to(0, UNIT);
+            d.line_to(0, 0);
+            d.end_fill();
+            d.shape()
+        });
+        let sq = sq.clone();
+        let u = UNIT as f32;
+        let rm = m.mul(&Matrix { a: (r.x1 - r.x0) / u, b: 0.0, c: 0.0, d: (r.y1 - r.y0) / u, tx: r.x0, ty: r.y0 });
+        let tint = cx.mul(&ColorTransform::tint((color >> 16) as u8, (color >> 8) as u8, color as u8, 255));
+        self.shape(ShapeKey::Own(u32::MAX), &sq, &rm, &tint);
+    }
+
+    /// A dynamic or input text field: background, text clipped to the box,
+    /// selection, caret and border.
+    fn edit_text(&mut self, id: NodeId, m: &Matrix, cx: &ColorTransform) {
+        let Some(l) = self.p.field_layout(id) else {
+            return;
+        };
+        let focused = self.p.focused_field() == Some(id);
+        let blink = ((self.p.clock_ms / 500.0) as i64) % 2 == 0;
+        let Some(t) = self.p.field(id) else {
+            return;
+        };
+        let b = t.bounds;
+        let (background, bg, border, bc) = (t.background, t.background_color, t.border, t.border_color);
+        let off = t.scroll_offset(&l);
+        let hs = t.hscroll * 20.0;
+        let ox = b.x0 + text::GUTTER - hs;
+        let oy = b.y0 + text::GUTTER - off;
+        let inner_h = b.y1 - b.y0 - 2.0 * text::GUTTER;
+        let inner_w = b.x1 - b.x0 - 2.0 * text::GUTTER;
+        let clip = off > 0.0 || hs > 0.0 || l.text_height > inner_h + 20.0 || l.text_width > inner_w + 20.0;
+        let (sb, se) = t.selection();
+        let show_sel = focused && t.selectable && sb < se;
+        let caret = (focused && t.input && blink && sb == se).then(|| t.caret_rect(&l, se));
+        let caret_color = t.format_at(se.saturating_sub(1)).color;
+        // Glyphs on lines that can show.
+        let (top, bottom) = (b.y0 - 400.0, b.y1 + 400.0);
+        let glyphs: Vec<(Rc<library::FontDef>, u16, Matrix, u32)> = l
+            .glyphs
+            .iter()
+            .filter(|g| {
+                let y = oy + g.y;
+                y > top && y < bottom + g.scale * g.font.em
+            })
+            .map(|g| {
+                let color = if show_sel && g.ch >= sb && g.ch < se { 0xFFFFFF } else { g.color };
+                (g.font.clone(), g.index, Matrix { a: g.scale, b: 0.0, c: 0.0, d: g.scale, tx: ox + g.x, ty: oy + g.y }, color)
+            })
+            .collect();
+        let mut sel_rects = Vec::new();
+        if show_sel {
+            for ln in &l.lines {
+                let (a, z) = (sb.max(ln.start), se.min(ln.end.max(ln.start)));
+                if a >= z && !(sb <= ln.start && se > ln.end) {
+                    continue;
+                }
+                let x0 = l.char_x.get(a).copied().unwrap_or(0.0);
+                let x1 = if se > ln.end { l.char_x.get(ln.end).copied().unwrap_or(x0) + 80.0 } else { l.char_x.get(z).copied().unwrap_or(x0) };
+                sel_rects.push(geom::Bounds::new(ox + x0, oy + ln.top, ox + x1, oy + ln.top + ln.height()));
+            }
+        }
+        let rules: Vec<_> = l.rules.iter().map(|&(x, y, w, c)| (geom::Bounds::new(ox + x, oy + y - 10.0, ox + x + w, oy + y + 10.0), c)).collect();
+
+        if background {
+            self.rect(m, b, bg, cx);
+        }
+        if clip {
+            let mask = geom::Bounds::new(b.x0 + 20.0, b.y0 + 20.0, b.x1 - 20.0, b.y1 - 20.0);
+            self.emit(Command::PushMask);
+            self.rect(m, mask, 0, &ColorTransform::IDENTITY);
+            self.emit(Command::ActivateMask);
+        }
+        for r in &sel_rects {
+            self.rect(m, *r, 0x000000, cx);
+        }
+        for (font, index, gm, color) in glyphs {
+            if let Some(g) = font.glyphs.get(index as usize) {
+                let tint = cx.mul(&ColorTransform::tint((color >> 16) as u8, (color >> 8) as u8, color as u8, 255));
+                self.shape(ShapeKey::Glyph(font.id, index), g, &m.mul(&gm), &tint);
+            }
+        }
+        for (r, c) in rules {
+            self.rect(m, r, c, cx);
+        }
+        if let Some((x, y, h)) = caret {
+            self.rect(m, geom::Bounds::new(x, y, x + 20.0, y + h), caret_color, cx);
+        }
+        if clip {
+            let mask = geom::Bounds::new(b.x0 + 20.0, b.y0 + 20.0, b.x1 - 20.0, b.y1 - 20.0);
+            self.emit(Command::DeactivateMask);
+            self.rect(m, mask, 0, &ColorTransform::IDENTITY);
+            self.emit(Command::PopMask);
+        }
+        if border {
+            let w = 20.0;
+            self.rect(m, geom::Bounds::new(b.x0, b.y0, b.x1, b.y0 + w), bc, cx);
+            self.rect(m, geom::Bounds::new(b.x0, b.y1 - w, b.x1, b.y1), bc, cx);
+            self.rect(m, geom::Bounds::new(b.x0, b.y0, b.x0 + w, b.y1), bc, cx);
+            self.rect(m, geom::Bounds::new(b.x1 - w, b.y0, b.x1, b.y1), bc, cx);
         }
     }
 

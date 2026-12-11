@@ -338,11 +338,37 @@ pub struct Library {
     pub action_data: Vec<u8>,
     /// Definition tags that failed to parse: (tag name, offset, error).
     pub errors: Vec<String>,
+    /// Fonts with glyphs, by lower-case name.
+    font_names: HashMap<String, Vec<CharacterId>>,
 }
 
 impl Library {
     pub fn get(&self, id: CharacterId) -> Option<&Character> {
         self.chars.get(&id)
+    }
+
+    /// Embedded fonts (with glyphs) named `name`, any case.
+    pub fn fonts_named(&self, name: &str) -> impl Iterator<Item = &Rc<FontDef>> + '_ {
+        self.font_names
+            .get(&name.to_lowercase())
+            .into_iter()
+            .flatten()
+            .filter_map(|id| self.font(*id))
+    }
+
+    fn index_font(&mut self, id: CharacterId) {
+        let Some(Character::Font(f)) = self.chars.get(&id) else {
+            return;
+        };
+        if f.glyphs.is_empty() {
+            return;
+        }
+        let key = f.name.trim_end_matches('\0').to_lowercase();
+        for v in self.font_names.values_mut() {
+            v.retain(|x| *x != id);
+        }
+        let v = self.font_names.entry(key).or_default();
+        v.push(id);
     }
 
     pub fn exported(&self, name: &str) -> Option<CharacterId> {
@@ -497,6 +523,7 @@ impl Library {
                     kerning: f.kerning.clone(),
                 };
                 self.chars.insert(f.id, Character::Font(Rc::new(def)));
+                self.index_font(f.id);
             }
             Tag::DefineFontInfo { id, name, flags, codes, .. } => {
                 if let Some(Character::Font(f)) = self.chars.get_mut(id) {
@@ -505,6 +532,7 @@ impl Library {
                     f.flags |= flags & 0x06;
                     f.codes = codes.clone();
                 }
+                self.index_font(*id);
             }
             Tag::DefineText(t) => {
                 let def = TextDef {

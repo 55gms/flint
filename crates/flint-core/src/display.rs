@@ -122,6 +122,8 @@ pub struct Node {
     /// transform and the player's image epoch.
     pub cached: Option<(Matrix, ColorTransform, u32)>,
     pub script: ScriptState,
+    /// Dynamic and input text fields' state.
+    pub text: Option<Box<crate::text::TextField>>,
 }
 
 impl Node {
@@ -145,6 +147,7 @@ impl Node {
             dirty: true,
             cached: None,
             script: ScriptState { button_state: BUTTON_UP, ..ScriptState::default() },
+            text: None,
         }
     }
 

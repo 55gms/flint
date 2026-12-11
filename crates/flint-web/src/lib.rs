@@ -36,6 +36,8 @@ struct Inner {
     /// DOM listeners, removed on destroy.
     listeners: Vec<input::Listener>,
     cursor: &'static str,
+    /// Where device fonts are fetched from (`fonts/<name>.ttf`).
+    font_base: String,
 }
 
 fn now() -> f64 {
@@ -128,9 +130,32 @@ fn random() -> f64 {
 }
 
 /// Carries out what the movie asked for.
-pub(crate) fn handle_requests(canvas: &web_sys::HtmlCanvasElement, reqs: Vec<Request>) {
+pub(crate) fn handle_requests(inner: &Rc<RefCell<Inner>>, canvas: &web_sys::HtmlCanvasElement, reqs: Vec<Request>) {
     for r in reqs {
         match r {
+            Request::LoadFont { face, file } => {
+                let base = inner.borrow().font_base.clone();
+                let url = format!("{base}{file}.ttf");
+                let weak = Rc::downgrade(inner);
+                wasm_bindgen_futures::spawn_local(async move {
+                    let mut bytes = Vec::new();
+                    let r = fetch::stream(&url, |chunk| {
+                        bytes.extend_from_slice(chunk);
+                        Ok(())
+                    })
+                    .await;
+                    match r {
+                        Ok(()) => {
+                            if let Some(inner) = weak.upgrade() {
+                                if let Ok(mut i) = inner.try_borrow_mut() {
+                                    i.player.add_device_font(face, &bytes);
+                                }
+                            }
+                        }
+                        Err(e) => web_sys::console::warn_1(&format!("flint: device font {url}: {e}").into()),
+                    }
+                });
+            }
             Request::Navigate { url, .. } => {
                 if let Some(w) = web_sys::window() {
                     let _ = w.open_with_url_and_target(&url, "_blank");
@@ -166,6 +191,12 @@ impl FlintPlayer {
     pub fn new(canvas: web_sys::HtmlCanvasElement, options: Option<js_sys::Object>) -> Result<FlintPlayer, JsValue> {
         let opt = |k: &str| options.as_ref().and_then(|o| js_sys::Reflect::get(o, &k.into()).ok()).filter(|v| !v.is_undefined());
         let bench = opt("bench").map(|v| v.is_truthy()).unwrap_or(false);
+        // Device fonts: the `fontBase` option, else /assets/fonts/ on this
+        // origin.
+        let mut font_base = opt("fontBase").and_then(|v| v.as_string()).unwrap_or_else(|| "/assets/fonts/".to_string());
+        if !font_base.ends_with('/') {
+            font_base.push('/');
+        }
         std::panic::set_hook(Box::new(|info| web_sys::console::error_1(&format!("flint: {info}").into())));
         let opts = obj(&[
             ("antialias", false.into()),
@@ -191,6 +222,7 @@ impl FlintPlayer {
             url: String::new(),
             wall_clock: Some(wall),
             random: Some(random),
+            fonts: true,
         });
         player.attach_backend(Box::new(GlBackend::new(gl)));
         let inner = Rc::new(RefCell::new(Inner {
@@ -209,6 +241,7 @@ impl FlintPlayer {
             first_frame_pending: false,
             listeners: Vec::new(),
             cursor: "default",
+            font_base,
         }));
         input::attach(&inner);
         let weak = Rc::downgrade(&inner);
@@ -228,7 +261,7 @@ impl FlintPlayer {
             if let Some(ms) = first {
                 dispatch(&canvas, "flint:firstframe", obj(&[("ms", ms.into())]));
             }
-            handle_requests(&canvas, reqs);
+            handle_requests(&inner, &canvas, reqs);
             schedule(&inner);
         });
         inner.borrow_mut().raf = Some(cb);

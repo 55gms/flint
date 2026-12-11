@@ -2,7 +2,7 @@
 //! timelines, the drawing API, hit tests, time and the page.
 
 use flint_avm1::{
-    Avm1, Avm1Host, BlockRef, Broadcaster, ClipProp, DisplayId, DisplayKind, DrawCmd, FrameRef, HostEvent, Value,
+    Avm1, Avm1Host, BlockRef, Broadcaster, ClipProp, DisplayId, DisplayKind, DrawCmd, FrameRef, HostEvent, TextFormatData, TextProp, Value,
 };
 
 use crate::display::{ClipState, NodeId, NodeKind, Xform};
@@ -100,6 +100,10 @@ impl Player {
         avm.run_queue(self);
         self.report(&mut avm);
         self.avm = Some(avm);
+    }
+
+    pub(crate) fn report_errors(&mut self, avm: &mut Avm1) {
+        self.report(avm);
     }
 
     fn report(&mut self, avm: &mut Avm1) {
@@ -248,6 +252,7 @@ impl Avm1Host for Player {
                         Listeners::Key => Broadcaster::Key,
                         Listeners::Mouse => Broadcaster::Mouse,
                         Listeners::Stage => Broadcaster::Stage,
+                        Listeners::Selection => Broadcaster::Selection,
                     },
                     name,
                     args: Vec::new(),
@@ -371,6 +376,9 @@ impl Avm1Host for Player {
                 _ => Value::Number(1.0),
             },
             ClipProp::Width | ClipProp::Height => {
+                if n.text.is_some() {
+                    self.field_layout(id);
+                }
                 let b = self.local_bounds(id).transform(&m);
                 let v = if b.is_empty() {
                     0.0
@@ -460,6 +468,20 @@ impl Avm1Host for Player {
                 self.tree.mark_dirty(id);
             }
             ClipProp::Width | ClipProp::Height => {
+                // A text field's size is its box, not a scale.
+                let target = num(&v) * 20.0;
+                if let Some(t) = self.field_mut(id) {
+                    if target.is_finite() && target >= 0.0 {
+                        if p == ClipProp::Width {
+                            t.bounds.x1 = t.bounds.x0 + target as f32;
+                        } else {
+                            t.bounds.y1 = t.bounds.y0 + target as f32;
+                        }
+                        t.changed();
+                    }
+                    self.tree.mark_dirty(id);
+                    return;
+                }
                 let b = self.local_bounds(id);
                 if b.is_empty() {
                     return;
@@ -629,6 +651,259 @@ impl Avm1Host for Player {
         let id = self.tree.insert(parent, depth, node);
         self.ctx().first_frame(id, false);
         Some(pack(id))
+    }
+
+    fn create_text_field(&mut self, d: DisplayId, name: &str, depth: i32, rect: (f64, f64, f64, f64)) -> Option<DisplayId> {
+        let parent = unpack(d);
+        if !matches!(self.tree.get(parent)?.kind, NodeKind::Clip(_)) {
+            return None;
+        }
+        if let Some(old) = self.tree.child_at(parent, depth) {
+            self.ctx().remove_node(old);
+        }
+        let mut node = crate::display::Node::new(NodeKind::EditText(EMPTY_SPRITE), depth);
+        node.name = Some(name.to_string());
+        node.matrix.tx = (rect.0 * 20.0) as i32 as f32;
+        node.matrix.ty = (rect.1 * 20.0) as i32 as f32;
+        node.text = Some(Box::new(crate::text::TextField::new(rect.2.max(0.0) as f32, rect.3.max(0.0) as f32)));
+        node.script.swf = self.tree.get(parent).map(|p| p.script.swf).unwrap_or(0);
+        let id = self.tree.insert(parent, depth, node);
+        Some(pack(id))
+    }
+
+    fn text_get(&mut self, d: DisplayId, p: TextProp) -> Value {
+        let id = unpack(d);
+        let layout = match p {
+            TextProp::TextWidth | TextProp::TextHeight | TextProp::MaxScroll | TextProp::BottomScroll | TextProp::MaxHScroll | TextProp::Scroll => {
+                self.field_layout(id)
+            }
+            _ => None,
+        };
+        let Some(t) = self.field(id) else {
+            return Value::Undefined;
+        };
+        let b = |v: bool| Value::Bool(v);
+        let n = |v: f64| Value::Number(v);
+        match p {
+            TextProp::Text => Value::from(t.text()),
+            TextProp::HtmlText => Value::from(t.html_text()),
+            TextProp::Html => b(t.html),
+            TextProp::TextColor => n(t.format_at(0).color as f64),
+            TextProp::TextWidth => n(layout.map(|l| (l.text_width / 20.0).round() as f64).unwrap_or(0.0)),
+            TextProp::TextHeight => n(layout.map(|l| (l.text_height / 20.0).round() as f64).unwrap_or(0.0)),
+            TextProp::Length => n(t.len() as f64),
+            TextProp::Scroll => n(t.scroll as f64),
+            TextProp::MaxScroll => n(layout.map(|l| t.max_scroll_of(&l)).unwrap_or(1) as f64),
+            TextProp::BottomScroll => n(layout.map(|l| t.bottom_scroll_of(&l)).unwrap_or(1) as f64),
+            TextProp::HScroll => n(t.hscroll as f64),
+            TextProp::MaxHScroll => n(layout
+                .map(|l| ((l.text_width - (t.bounds.x1 - t.bounds.x0 - 2.0 * crate::text::GUTTER)) / 20.0).max(0.0).round() as f64)
+                .unwrap_or(0.0)),
+            TextProp::Multiline => b(t.multiline),
+            TextProp::WordWrap => b(t.word_wrap),
+            TextProp::Selectable => b(t.selectable),
+            TextProp::Border => b(t.border),
+            TextProp::BorderColor => n(t.border_color as f64),
+            TextProp::Background => b(t.background),
+            TextProp::BackgroundColor => n(t.background_color as f64),
+            TextProp::Password => b(t.password),
+            TextProp::Type => Value::str(if t.input { "input" } else { "dynamic" }),
+            TextProp::MaxChars => {
+                if t.max_chars == 0 {
+                    Value::Null
+                } else {
+                    n(t.max_chars as f64)
+                }
+            }
+            TextProp::Restrict => t.restrict.clone().map(Value::from).unwrap_or(Value::Null),
+            TextProp::Variable => t.variable.clone().map(Value::from).unwrap_or(Value::Null),
+            TextProp::AutoSize => Value::str(t.auto_size.name()),
+            TextProp::EmbedFonts => b(t.embed_fonts),
+            TextProp::CondenseWhite => b(t.condense_white),
+        }
+    }
+
+    fn text_set(&mut self, d: DisplayId, p: TextProp, v: Value) {
+        let id = unpack(d);
+        let s = match &v {
+            Value::String(s) => Some(s.to_string()),
+            _ => None,
+        };
+        let x = num(&v);
+        let flag = matches!(v, Value::Bool(true));
+        let Some(t) = self.field_mut(id) else {
+            return;
+        };
+        match p {
+            TextProp::Text => {
+                let s = s.unwrap_or_default();
+                t.set_text(&s);
+                if t.variable.is_some() {
+                    t.var_text = None;
+                }
+            }
+            TextProp::HtmlText => {
+                let s = s.unwrap_or_default();
+                if t.html {
+                    t.set_html(&s);
+                } else {
+                    t.set_text(&s);
+                }
+            }
+            TextProp::Html => {
+                t.html = flag;
+                t.changed();
+            }
+            TextProp::TextColor => {
+                if x.is_finite() {
+                    let c = flint_avm1::value::to_u32(x) & 0xFF_FFFF;
+                    let n = t.len();
+                    t.apply_format(0, n, &|f| f.color = c);
+                    t.new_format.color = c;
+                }
+            }
+            TextProp::Scroll => {
+                if x.is_finite() {
+                    t.scroll = x.max(1.0) as u32;
+                    t.changed();
+                }
+            }
+            TextProp::HScroll => {
+                if x.is_finite() {
+                    t.hscroll = x.max(0.0) as f32;
+                    t.changed();
+                }
+            }
+            TextProp::Multiline => {
+                t.multiline = flag;
+                t.changed();
+            }
+            TextProp::WordWrap => {
+                t.word_wrap = flag;
+                t.changed();
+            }
+            TextProp::Selectable => t.selectable = flag,
+            TextProp::Border => {
+                t.border = flag;
+                t.changed();
+            }
+            TextProp::BorderColor => {
+                t.border_color = flint_avm1::value::to_u32(x) & 0xFF_FFFF;
+                t.changed();
+            }
+            TextProp::Background => {
+                t.background = flag;
+                t.changed();
+            }
+            TextProp::BackgroundColor => {
+                t.background_color = flint_avm1::value::to_u32(x) & 0xFF_FFFF;
+                t.changed();
+            }
+            TextProp::Password => {
+                t.password = flag;
+                t.changed();
+            }
+            TextProp::Type => match s.as_deref().map(str::to_ascii_lowercase).as_deref() {
+                Some("input") => t.input = true,
+                Some("dynamic") => t.input = false,
+                _ => {}
+            },
+            TextProp::MaxChars => t.max_chars = if x.is_finite() && x > 0.0 { x as u32 } else { 0 },
+            TextProp::Restrict => t.restrict = s,
+            TextProp::Variable => {
+                t.variable = s;
+                t.var_text = None;
+            }
+            TextProp::AutoSize => {
+                t.auto_size = crate::text::AutoSize::parse(s.as_deref().unwrap_or("none"));
+                t.changed();
+            }
+            TextProp::EmbedFonts => {
+                t.embed_fonts = flag;
+                t.changed();
+            }
+            TextProp::CondenseWhite => t.condense_white = flag,
+            _ => {}
+        }
+        self.tree.mark_dirty(id);
+    }
+
+    fn text_format(&mut self, d: DisplayId, range: Option<(i32, i32)>, new_format: bool) -> TextFormatData {
+        let Some(t) = self.field(unpack(d)) else {
+            return TextFormatData::default();
+        };
+        if new_format {
+            return format_data(&[&t.new_format]);
+        }
+        let (b, e) = clamp_range(range, t.len());
+        format_data(&t.formats_in(b, e))
+    }
+
+    fn set_text_format(&mut self, d: DisplayId, range: Option<(i32, i32)>, f: &TextFormatData, new_format: bool) {
+        let id = unpack(d);
+        let Some(t) = self.field_mut(id) else {
+            return;
+        };
+        let change = |x: &mut crate::text::Format| apply_format_data(x, f);
+        if new_format {
+            change(&mut t.new_format);
+        } else {
+            let (b, e) = clamp_range(range, t.len());
+            t.apply_format(b, e, &change);
+        }
+        self.tree.mark_dirty(id);
+    }
+
+    fn replace_sel(&mut self, d: DisplayId, text: &str) {
+        let id = unpack(d);
+        if let Some(t) = self.field_mut(id) {
+            let (b, e) = t.selection();
+            t.replace(b, e, text);
+        }
+    }
+
+    fn focus(&self) -> Option<DisplayId> {
+        self.focused_field().map(pack)
+    }
+
+    fn set_focus(&mut self, d: Option<DisplayId>) -> bool {
+        let id = d.map(unpack).filter(|id| self.field(*id).is_some());
+        if d.is_some() && id.is_none() {
+            return false;
+        }
+        self.set_field_focus(id);
+        if let Some(t) = id.and_then(|id| self.field_mut(id)) {
+            t.select_all();
+        }
+        true
+    }
+
+    fn selection(&self) -> (i32, i32, i32) {
+        match self.focused_field().and_then(|f| self.field(f)) {
+            Some(t) => {
+                let (b, e) = t.selection();
+                (b as i32, e as i32, t.sel.1 as i32)
+            }
+            None => (-1, -1, -1),
+        }
+    }
+
+    fn set_selection(&mut self, begin: i32, end: i32) {
+        if let Some(t) = self.focused_field().and_then(|f| self.field_mut(f)) {
+            let n = t.len() as i32;
+            let b = begin.clamp(0, n) as usize;
+            let e = end.clamp(0, n) as usize;
+            t.sel = (b, e);
+        }
+    }
+
+    fn text_extent(&mut self, f: &TextFormatData, text: &str) -> (f64, f64) {
+        let mut t = crate::text::TextField::new(100000.0, 100000.0);
+        apply_format_data(&mut t.new_format, f);
+        t.set_text(text);
+        let fonts = crate::text::Fonts { lib: &self.library, device: &self.device_fonts, missing: std::cell::Cell::new(0) };
+        let l = t.layout(&fonts, self.font_gen);
+        ((l.text_width / 20.0) as f64, (l.text_height / 20.0) as f64)
     }
 
     fn remove_clip(&mut self, d: DisplayId) {
@@ -958,5 +1233,96 @@ impl Avm1Host for Player {
     fn action_bytes(&self, b: BlockRef) -> Option<Vec<u8>> {
         let end = b.start as usize + b.len as usize;
         self.library.action_data.get(b.start as usize..end).map(|s| s.to_vec())
+    }
+}
+
+fn clamp_range(range: Option<(i32, i32)>, len: usize) -> (usize, usize) {
+    match range {
+        None => (0, len),
+        Some((b, e)) => {
+            let b = b.clamp(0, len as i32) as usize;
+            let e = e.clamp(0, len as i32) as usize;
+            (b.min(e), e.max(b))
+        }
+    }
+}
+
+/// A TextFormat from formats: fields that differ between them are None.
+fn format_data(fs: &[&crate::text::Format]) -> TextFormatData {
+    fn same<T: PartialEq + Clone>(fs: &[&crate::text::Format], get: impl Fn(&crate::text::Format) -> T) -> Option<T> {
+        let first = get(fs.first()?);
+        fs.iter().all(|f| get(f) == first).then_some(first)
+    }
+    TextFormatData {
+        font: same(fs, |f| f.font.to_string()),
+        size: same(fs, |f| f.size as f64),
+        color: same(fs, |f| f.color),
+        bold: same(fs, |f| f.bold),
+        italic: same(fs, |f| f.italic),
+        underline: same(fs, |f| f.underline),
+        url: same(fs, |f| f.url.to_string()),
+        target: same(fs, |f| f.target.to_string()),
+        align: same(fs, |f| f.align.name().to_string()),
+        left_margin: same(fs, |f| f.left_margin as f64),
+        right_margin: same(fs, |f| f.right_margin as f64),
+        indent: same(fs, |f| f.indent as f64),
+        leading: same(fs, |f| f.leading as f64),
+        block_indent: same(fs, |f| f.block_indent as f64),
+        bullet: same(fs, |f| f.bullet),
+        letter_spacing: same(fs, |f| f.letter_spacing as f64),
+        kerning: same(fs, |f| f.kerning),
+        tab_stops: same(fs, |f| f.tab_stops.iter().map(|x| *x as f64).collect::<Vec<_>>()),
+    }
+}
+
+fn apply_format_data(x: &mut crate::text::Format, f: &TextFormatData) {
+    if let Some(v) = &f.font {
+        x.font = std::rc::Rc::from(v.as_str());
+    }
+    if let Some(v) = f.size {
+        if v.is_finite() && v > 0.0 {
+            x.size = v as f32;
+        }
+    }
+    if let Some(v) = f.color {
+        x.color = v & 0xFF_FFFF;
+    }
+    if let Some(v) = f.bold {
+        x.bold = v;
+    }
+    if let Some(v) = f.italic {
+        x.italic = v;
+    }
+    if let Some(v) = f.underline {
+        x.underline = v;
+    }
+    if let Some(v) = &f.url {
+        x.url = std::rc::Rc::from(v.as_str());
+    }
+    if let Some(v) = &f.target {
+        x.target = std::rc::Rc::from(v.as_str());
+    }
+    if let Some(a) = f.align.as_deref().and_then(crate::text::Align::parse) {
+        x.align = a;
+    }
+    let px = |v: Option<f64>, out: &mut f32| {
+        if let Some(v) = v.filter(|v| v.is_finite()) {
+            *out = v as f32;
+        }
+    };
+    px(f.left_margin, &mut x.left_margin);
+    px(f.right_margin, &mut x.right_margin);
+    px(f.indent, &mut x.indent);
+    px(f.leading, &mut x.leading);
+    px(f.block_indent, &mut x.block_indent);
+    px(f.letter_spacing, &mut x.letter_spacing);
+    if let Some(v) = f.bullet {
+        x.bullet = v;
+    }
+    if let Some(v) = f.kerning {
+        x.kerning = v;
+    }
+    if let Some(t) = &f.tab_stops {
+        x.tab_stops = t.iter().map(|v| *v as f32).collect::<Vec<f32>>().into();
     }
 }

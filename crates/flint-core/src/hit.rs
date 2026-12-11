@@ -186,6 +186,7 @@ pub fn local_hit(tree: &DisplayTree, lib: &Library, id: NodeId, x: f32, y: f32, 
             Some(Character::Button(def)) => button_area_hit(lib, &def.records, x, y, 0),
             _ => false,
         },
+        NodeKind::EditText(_) if n.text.is_some() => contains(&n.text.as_ref().unwrap().bounds, x, y),
         kind => character_hit(lib, kind.character(), n.ratio, x, y, 0),
     }
 }

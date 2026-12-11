@@ -198,6 +198,90 @@ impl Avm1 {
         if top { self.report(host, r) } else { r }
     }
 
+    /// Runs `f` inside an empty frame whose base and scope are `clip`, as
+    /// a text field's `variable` resolves.
+    fn in_clip_frame<R>(&mut self, host: &mut dyn Avm1Host, clip: DisplayId, f: impl FnOnce(&mut Self, &mut dyn Avm1Host, usize) -> R) -> R {
+        let version = host.version_of(clip);
+        let obj = self.clip_object(host, clip);
+        let scope = Rc::new(ScopeNode { obj, kind: ScopeKind::Target, parent: Some(self.global_scope()) });
+        let fi = self.frames.len();
+        let saved = self.version;
+        self.version = version;
+        self.frames.push(Frame {
+            code: Rc::new(Code { instrs: Vec::new(), offsets: Vec::new(), ics: Vec::new(), version }),
+            pc: 0,
+            scope: scope.clone(),
+            orig_scope: scope,
+            withs: Vec::new(),
+            tries: Vec::new(),
+            regs: Vec::new(),
+            this: Value::Object(obj),
+            base: Some(clip),
+            target: None,
+            version,
+            stack_base: self.stack.len(),
+            ret: RetMode::Discard,
+            callee: None,
+            is_frame_code: false,
+        });
+        let r = f(self, host, fi);
+        self.frames.truncate(fi);
+        self.version = saved;
+        r
+    }
+
+    /// A variable path (`score`, `_root.a.b`, `/a:b`) read from `clip`'s
+    /// timeline, as a bound text field reads it. Getters run.
+    pub fn clip_var(&mut self, host: &mut dyn Avm1Host, clip: DisplayId, name: &str) -> Option<Value> {
+        if !host.alive(clip) {
+            return None;
+        }
+        let top = self.frames.is_empty() && self.reentry == 0;
+        if top {
+            self.deadline = host.wall_ms() + self.timeout_ms;
+        }
+        self.in_clip_frame(host, clip, |avm, host, fi| {
+            let swf5 = avm.version >= 5;
+            let sep = if swf5 { name.rfind([':', '.']) } else { name.rfind(':') };
+            let (path, var) = match sep {
+                Some(i) => (&name[..i], &name[i + 1..]),
+                None => ("", name),
+            };
+            let o = avm.frames[fi].scope.obj;
+            let t = avm.resolve_target_path(host, fi, o, path, true).ok()??;
+            let a = avm.atoms.intern(var);
+            if !avm.has_property(host, t, a) {
+                return None;
+            }
+            avm.get(host, t, a).ok()
+        })
+    }
+
+    /// The text of `clip_var`, or None when the variable is undefined.
+    pub fn clip_var_string(&mut self, host: &mut dyn Avm1Host, clip: DisplayId, name: &str) -> Option<String> {
+        let v = self.clip_var(host, clip, name)?;
+        if matches!(v, Value::Undefined) {
+            return None;
+        }
+        self.in_clip_frame(host, clip, |avm, host, _| avm.to_string(host, &v).ok()).map(|s| s.to_string())
+    }
+
+    /// Sets a text field's bound variable on `clip`'s timeline.
+    pub fn set_clip_var(&mut self, host: &mut dyn Avm1Host, clip: DisplayId, name: &str, v: &str) {
+        if !host.alive(clip) {
+            return;
+        }
+        let top = self.frames.is_empty() && self.reentry == 0;
+        if top {
+            self.deadline = host.wall_ms() + self.timeout_ms;
+        }
+        let value = Value::str(v);
+        let r = self.in_clip_frame(host, clip, |avm, host, fi| avm.set_variable(host, fi, name, value));
+        if top {
+            let _ = self.report(host, r);
+        }
+    }
+
     /// Calls a function from the host (timers, events, listeners) with the
     /// same error handling as `run_block`.
     pub fn call_top(&mut self, host: &mut dyn Avm1Host, f: Value, this: Value, args: &[Value]) -> Value {
