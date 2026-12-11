@@ -72,20 +72,31 @@ for (const name of [...seen].sort()) {
 }
 entries.sort((a, b) => a.id.localeCompare(b.id));
 
+function rawUrl(u) {
+  const m = u.match(/^https:\/\/cdn\.jsdelivr\.net\/gh\/([^/]+)\/([^@/]+)@([^/]+)\/(.+)$/);
+  return m ? `https://raw.githubusercontent.com/${m[1]}/${m[2]}/${m[3]}/${m[4]}` : null;
+}
+
 async function fetchOne(e) {
   const rec = { id: e.id, player: e.player, page: e.page, url: e.url, file: `corpus/${e.id}.swf`, sha256: "", bytes: 0, status: "ok" };
   if (!e.url) return { ...rec, url: "", status: "no-url" };
-  try {
-    const res = await fetch(e.url);
-    if (!res.ok) return { ...rec, status: `http-${res.status}` };
-    const buf = Buffer.from(await res.arrayBuffer());
-    writeFileSync(join(out, `${e.id}.swf`), buf);
-    rec.sha256 = createHash("sha256").update(buf).digest("hex");
-    rec.bytes = buf.length;
-  } catch (err) {
-    rec.status = `error-${err.cause?.code ?? err.message}`;
+  const candidates = [e.url, rawUrl(e.url)].filter(Boolean);
+  let status = "";
+  for (const u of candidates) {
+    try {
+      const res = await fetch(u);
+      if (!res.ok) { status ||= `http-${res.status}`; continue; }
+      const buf = Buffer.from(await res.arrayBuffer());
+      writeFileSync(join(out, `${e.id}.swf`), buf);
+      rec.sha256 = createHash("sha256").update(buf).digest("hex");
+      rec.bytes = buf.length;
+      rec.fetched_from = u;
+      return rec;
+    } catch (err) {
+      status ||= `error-${err.cause?.code ?? err.message}`;
+    }
   }
-  return rec;
+  return { ...rec, status };
 }
 
 const results = new Array(entries.length);
