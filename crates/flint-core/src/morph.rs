@@ -45,8 +45,10 @@ pub fn morph_at(def: &MorphDef, ratio: u16) -> (Rc<ShapeDef>, Option<u16>) {
     (s, evicted)
 }
 
+/// Truncated toward zero, as Ruffle does: rounding puts mid-ratio morphs a
+/// twip off the reference.
 fn lerp_i(a: i32, b: i32, t: f32) -> i32 {
-    (a as f32 + (b - a) as f32 * t).round() as i32
+    (a as f32 + (b - a) as f32 * t) as i32
 }
 
 fn lerp_u8(a: u8, b: u8, t: f32) -> u8 {

@@ -72,15 +72,9 @@ fn paint_for(fill: &FillStyle, bitmaps: &dyn BitmapLookup) -> Option<(Paint, [u8
     let white = [255, 255, 255, 255];
     Some(match fill {
         FillStyle::Solid(c) => (Paint::Solid, [c.r, c.g, c.b, c.a]),
-        FillStyle::Linear(m, g) => {
-            (Paint::Gradient { kind: GRAD_LINEAR, matrix: gradient_matrix(m)?, gradient: g.clone() }, white)
-        }
-        FillStyle::Radial(m, g) => {
-            (Paint::Gradient { kind: GRAD_RADIAL, matrix: gradient_matrix(m)?, gradient: g.clone() }, white)
-        }
-        FillStyle::Focal(m, g) => {
-            (Paint::Gradient { kind: GRAD_FOCAL, matrix: gradient_matrix(m)?, gradient: g.clone() }, white)
-        }
+        FillStyle::Linear(m, g) => (gradient_paint(GRAD_LINEAR, m, g), white),
+        FillStyle::Radial(m, g) => (gradient_paint(GRAD_RADIAL, m, g), white),
+        FillStyle::Focal(m, g) => (gradient_paint(GRAD_FOCAL, m, g), white),
         FillStyle::Bitmap { id, matrix, smoothed, repeating } => {
             let info = bitmaps.bitmap(*id)?;
             let m = Matrix::from_swf(matrix).invert()?;
@@ -90,28 +84,20 @@ fn paint_for(fill: &FillStyle, bitmaps: &dyn BitmapLookup) -> Option<(Paint, [u8
     })
 }
 
-/// Twips to the unit gradient square.
-fn gradient_matrix(m: &flint_swf::Matrix) -> Option<Matrix> {
-    let inv = Matrix::from_swf(m).invert().or_else(|| {
-        // A degenerate gradient matrix: Flash draws the edge colour; a
-        // tiny non-zero scale gets the same result.
-        // x' = a*x + c*y, y' = b*x + d*y: a zero row gets a tiny scale on
-        // its diagonal, and rows that are still parallel get one on the
-        // other diagonal.
-        let mut fixed = Matrix::from_swf(m);
-        if fixed.a == 0.0 && fixed.c == 0.0 {
-            fixed.a = 1e-4;
+/// A gradient paint; its matrix maps twips to the unit gradient square.
+/// A singular gradient matrix paints the first colour everywhere (as
+/// Ruffle draws it): a linear gradient held at position 0.
+fn gradient_paint(kind: u8, m: &flint_swf::Matrix, g: &flint_swf::Gradient) -> Paint {
+    match Matrix::from_swf(m).invert() {
+        Some(inv) => {
+            Paint::Gradient { kind, matrix: Matrix::scale(1.0 / 16384.0, 1.0 / 16384.0).mul(&inv), gradient: g.clone() }
         }
-        if fixed.b == 0.0 && fixed.d == 0.0 {
-            fixed.d = 1e-4;
-        }
-        fixed.invert().or_else(|| {
-            fixed.d += 1e-4;
-            fixed.a += 1e-4;
-            fixed.invert()
-        })
-    })?;
-    Some(Matrix::scale(1.0 / 16384.0, 1.0 / 16384.0).mul(&inv))
+        None => Paint::Gradient {
+            kind: GRAD_LINEAR,
+            matrix: Matrix { a: 0.0, b: 0.0, c: 0.0, d: 0.0, tx: -1.0, ty: 0.0 },
+            gradient: g.clone(),
+        },
+    }
 }
 
 impl ShapeSource {
