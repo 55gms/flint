@@ -148,6 +148,7 @@ function compareSheets() {
     }
     total += cells;
     flaggedTotal += flagged;
+    console.log(`${g.id}: ${flagged}/${cells} cells over ${tolerance}%`);
     summary.push(`| ${g.id} | ${pages.length} | ${cells} | ${flagged} | ${missing ? missing + " pages not captured" : ""} |`);
   }
   const md = [
@@ -169,8 +170,10 @@ function compareSheets() {
   console.log(`${flaggedTotal}/${total} cells over ${tolerance}%; wrote ${path.relative(root, path.join(out, "sheet-compare.md"))}`);
 }
 
+/** A w x h RGBA region as a plain buffer (a PNG object per cell piles up
+ *  stream state until the loop yields, and runs out of heap). */
 function crop(img, x, y, w, h) {
-  const o = new PNG({ width: w, height: h });
+  const o = { width: w, height: h, data: Buffer.allocUnsafe(w * h * 4) };
   for (let j = 0; j < h; j++) {
     const s = ((y + j) * img.width + x) * 4;
     img.data.copy(o.data, j * w * 4, s, s + w * 4);
