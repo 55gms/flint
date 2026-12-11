@@ -10,7 +10,8 @@ use crate::read::{Reader, SwfStr};
 use crate::stream::TagRecord;
 use crate::tags::button::Button;
 use crate::tags::display::PlaceObject;
-use crate::tags::{button, control, display};
+use crate::tags::shape::{MorphShape, Shape};
+use crate::tags::{bitmap, button, control, display, shape};
 use crate::types::{ColorTransform, Rect, Rgb, SoundInfo};
 
 /// One parsed tag. Borrowed data points into the `TagRecord` it came from.
@@ -65,6 +66,35 @@ pub enum Tag<'a> {
     /// Sound id and SOUNDINFO for OverUpToIdle, IdleToOverUp,
     /// OverUpToOverDown and OverDownToOverUp; `None` for no sound.
     DefineButtonSound { id: u16, sounds: [Option<(u16, SoundInfo)>; 4] },
+
+    // ---- Shapes, morph shapes and bitmaps (Task 6) ----
+    /// DefineShape (2), DefineShape2 (22), DefineShape3 (32), DefineShape4 (83).
+    DefineShape(Shape),
+    /// DefineMorphShape (46) and DefineMorphShape2 (84).
+    DefineMorphShape(MorphShape),
+    /// JPEG data that uses the JPEGTables tag's encoding tables.
+    DefineBits { id: u16, jpeg: &'a [u8] },
+    JpegTables(&'a [u8]),
+    /// A whole JPEG, PNG or GIF.
+    DefineBitsJpeg2 { id: u16, data: &'a [u8] },
+    /// DefineBitsJPEG3 (35) and DefineBitsJPEG4 (90, `deblock` set).
+    DefineBitsJpeg3 {
+        id: u16,
+        data: &'a [u8],
+        alpha_zlib: &'a [u8],
+        deblock: Option<f32>,
+    },
+    /// DefineBitsLossless (20, version 1) and DefineBitsLossless2 (36,
+    /// version 2). `palette_size` is the entry count, for format 3.
+    DefineBitsLossless {
+        version: u8,
+        id: u16,
+        format: u8,
+        width: u16,
+        height: u16,
+        palette_size: Option<u16>,
+        zlib_data: &'a [u8],
+    },
 
     // ---- Not parsed (yet) ----
     Unknown { code: u16, data: &'a [u8] },
@@ -132,6 +162,19 @@ pub fn parse_tag<'a>(rec: &'a TagRecord, version: u8) -> Result<(Tag<'a>, usize)
         34 => button::define_button_2(r)?,
         70 => display::place_object_2_3_4(r, 3)?,
         94 => display::place_object_2_3_4(r, 4)?,
+        2 => shape::define_shape(r, 1)?,
+        22 => shape::define_shape(r, 2)?,
+        32 => shape::define_shape(r, 3)?,
+        83 => shape::define_shape(r, 4)?,
+        46 => shape::define_morph_shape(r, 1)?,
+        84 => shape::define_morph_shape(r, 2)?,
+        6 => bitmap::define_bits(r)?,
+        8 => Tag::JpegTables(r.rest()),
+        21 => bitmap::define_bits_jpeg2(r)?,
+        35 => bitmap::define_bits_jpeg3(r, false)?,
+        90 => bitmap::define_bits_jpeg3(r, true)?,
+        20 => bitmap::define_bits_lossless(r, 1)?,
+        36 => bitmap::define_bits_lossless(r, 2)?,
         code => Tag::Unknown { code, data: r.rest() },
     };
     Ok((tag, r.remaining()))
