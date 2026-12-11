@@ -501,3 +501,42 @@ impl Filter {
         })
     }
 }
+
+/// SOUNDINFO: how a StartSound or a button state plays an event sound.
+///
+/// Task 5 stub: holds every field of the record so DefineButtonSound reads
+/// it completely; Task 7 replaces it with the final struct.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct SoundInfo {
+    pub stop: bool,
+    pub no_multiple: bool,
+    pub in_point: Option<u32>,
+    pub out_point: Option<u32>,
+    pub loops: Option<u16>,
+    /// (position in 44 kHz samples, left level, right level).
+    pub envelope: Vec<(u32, u16, u16)>,
+}
+
+impl SoundInfo {
+    pub fn read(r: &mut Reader) -> Result<SoundInfo> {
+        let flags = r.u8()?;
+        let in_point = if flags & 0x01 != 0 { Some(r.u32()?) } else { None };
+        let out_point = if flags & 0x02 != 0 { Some(r.u32()?) } else { None };
+        let loops = if flags & 0x04 != 0 { Some(r.u16()?) } else { None };
+        let mut envelope = Vec::new();
+        if flags & 0x08 != 0 {
+            let count = r.u8()?;
+            for _ in 0..count {
+                envelope.push((r.u32()?, r.u16()?, r.u16()?));
+            }
+        }
+        Ok(SoundInfo {
+            stop: flags & 0x20 != 0,
+            no_multiple: flags & 0x10 != 0,
+            in_point,
+            out_point,
+            loops,
+            envelope,
+        })
+    }
+}

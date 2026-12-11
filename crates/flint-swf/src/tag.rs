@@ -8,8 +8,10 @@
 use crate::error::Result;
 use crate::read::{Reader, SwfStr};
 use crate::stream::TagRecord;
-use crate::tags::control;
-use crate::types::{Rect, Rgb};
+use crate::tags::button::Button;
+use crate::tags::display::PlaceObject;
+use crate::tags::{button, control, display};
+use crate::types::{ColorTransform, Rect, Rgb, SoundInfo};
 
 /// One parsed tag. Borrowed data points into the `TagRecord` it came from.
 #[derive(Debug, Clone, PartialEq)]
@@ -51,6 +53,18 @@ pub enum Tag<'a> {
     DoAbc { lazy: bool, name: SwfStr<'a>, data: &'a [u8] },
     /// `tags` is a tag stream for `crate::stream::tag_records`.
     DefineSprite { id: u16, frame_count: u16, tags: &'a [u8] },
+
+    // ---- Display list and buttons (Task 5) ----
+    /// PlaceObject (4), PlaceObject2 (26), PlaceObject3 (70), PlaceObject4 (94).
+    PlaceObject(PlaceObject<'a>),
+    /// RemoveObject (5, with id) and RemoveObject2 (28, id `None`).
+    RemoveObject { depth: u16, id: Option<u16> },
+    /// DefineButton (7) and DefineButton2 (34).
+    DefineButton(Button<'a>),
+    DefineButtonCxform { id: u16, transform: ColorTransform },
+    /// Sound id and SOUNDINFO for OverUpToIdle, IdleToOverUp,
+    /// OverUpToOverDown and OverDownToOverUp; `None` for no sound.
+    DefineButtonSound { id: u16, sounds: [Option<(u16, SoundInfo)>; 4] },
 
     // ---- Not parsed (yet) ----
     Unknown { code: u16, data: &'a [u8] },
@@ -108,6 +122,16 @@ pub fn parse_tag<'a>(rec: &'a TagRecord, version: u8) -> Result<(Tag<'a>, usize)
             r.rest();
             Tag::EnableTelemetry
         }
+        4 => display::place_object(r)?,
+        5 => display::remove_object(r)?,
+        7 => button::define_button(r)?,
+        17 => button::define_button_sound(r)?,
+        23 => button::define_button_cxform(r)?,
+        26 => display::place_object_2_3_4(r, 2)?,
+        28 => display::remove_object_2(r)?,
+        34 => button::define_button_2(r)?,
+        70 => display::place_object_2_3_4(r, 3)?,
+        94 => display::place_object_2_3_4(r, 4)?,
         code => Tag::Unknown { code, data: r.rest() },
     };
     Ok((tag, r.remaining()))
