@@ -1,6 +1,10 @@
 [workspace]
 resolver = "2"
-members = ["crates/flint-swf", "tools/flint-census"]
+members = [
+    "crates/flint-swf",
+    "crates/flint-core",
+    "tools/flint-census",
+]
 
 [workspace.package]
 edition = "2024"
