@@ -162,6 +162,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "flint-heap"
+version = "0.1.0"
+
+[[package]]
 name = "flint-render"
 version = "0.1.0"
 dependencies = [
