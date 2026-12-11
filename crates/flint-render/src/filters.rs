@@ -19,7 +19,7 @@ fn pass(b: &GlBackend, prog: &Prog, out: &Target, setup: impl FnOnce(&glow::Cont
         gl.use_program(Some(prog.program));
         gl.uniform_4_f32(prog.loc("u_rect"), 0.0, 0.0, out.w as f32, out.h as f32);
         gl.uniform_2_f32(prog.loc("u_target"), out.w as f32, out.h as f32);
-        gl.uniform_4_f32(prog.loc("u_src"), 0.0, 0.0, 1.0, 1.0);
+        gl.uniform_4_f32(prog.loc("u_srcrect"), 0.0, 0.0, 1.0, 1.0);
         setup(gl, prog);
         gl.bind_vertex_array(Some(b.quad_vao));
         gl.draw_arrays(glow::TRIANGLES, 0, 6);

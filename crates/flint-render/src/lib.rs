@@ -77,7 +77,7 @@ struct Programs {
     bevel: Prog,
 }
 
-const QUAD_U: &[&str] = &["u_rect", "u_target", "u_src"];
+const QUAD_U: &[&str] = &["u_rect", "u_target", "u_srcrect"];
 
 impl Programs {
     fn new(gl: &glow::Context) -> Programs {
@@ -408,7 +408,7 @@ impl GlBackend {
             gl.use_program(Some(p.program));
             gl.uniform_4_f32(p.loc("u_rect"), (x - l.ox) as f32, (y - l.oy) as f32, w as f32, h as f32);
             gl.uniform_2_f32(p.loc("u_target"), l.target.w as f32, l.target.h as f32);
-            gl.uniform_4_f32(p.loc("u_src"), 0.0, 0.0, 1.0, 1.0);
+            gl.uniform_4_f32(p.loc("u_srcrect"), 0.0, 0.0, 1.0, 1.0);
             gl.uniform_1_i32(p.loc("u_mode"), mode);
             gl.active_texture(glow::TEXTURE0);
             gl.bind_texture(glow::TEXTURE_2D, Some(tex));
@@ -480,9 +480,12 @@ impl GlBackend {
                 // Copy the backdrop under the layer, then combine.
                 let back = self.pool.get(&self.gl, w, h, 0, false);
                 let parent = self.top();
+                // A multisampled blit must keep its rectangle, so resolve the
+                // whole parent first and copy the region from the texture.
+                parent.target.resolve(&self.gl);
                 unsafe {
                     let gl = &self.gl;
-                    gl.bind_framebuffer(glow::READ_FRAMEBUFFER, Some(parent.target.draw_fbo()));
+                    gl.bind_framebuffer(glow::READ_FRAMEBUFFER, Some(parent.target.fbo));
                     gl.bind_framebuffer(glow::DRAW_FRAMEBUFFER, Some(back.fbo));
                     let (sx, sy) = (x - parent.ox, parent.target.h as i32 - (y - parent.oy) - h as i32);
                     gl.blit_framebuffer(
@@ -726,7 +729,13 @@ impl RenderBackend for GlBackend {
             let gl = &self.gl;
             gl.disable(glow::STENCIL_TEST);
             gl.color_mask(true, true, true, true);
-            gl.bind_framebuffer(glow::READ_FRAMEBUFFER, Some(main.draw_fbo()));
+        }
+        // The canvas has no alpha channel, and a multisampled blit cannot
+        // change format: resolve, then copy the texture's framebuffer.
+        main.resolve(&self.gl);
+        unsafe {
+            let gl = &self.gl;
+            gl.bind_framebuffer(glow::READ_FRAMEBUFFER, Some(main.fbo));
             gl.bind_framebuffer(glow::DRAW_FRAMEBUFFER, None);
             gl.blit_framebuffer(0, 0, w as i32, h as i32, 0, 0, w as i32, h as i32, glow::COLOR_BUFFER_BIT, glow::NEAREST);
             gl.bind_framebuffer(glow::FRAMEBUFFER, None);

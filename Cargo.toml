@@ -4,6 +4,7 @@ members = [
     "crates/flint-swf",
     "crates/flint-core",
     "crates/flint-render",
+    "crates/flint-web",
     "tools/flint-census",
 ]
 

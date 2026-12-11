@@ -11,14 +11,16 @@ pub mod morph;
 pub mod render;
 pub mod timeline;
 
+use std::collections::HashMap;
 use std::rc::Rc;
 
 use flint_swf::{Header, Rgb, StreamDecoder, SwfError, Tag, TagRecord, parse_tag, tag_name, tag_records};
 
 pub use bitmap::{ImageDecoder, NullImageDecoder, Rgba8Image};
 use display::{ClipState, DisplayTree, Node, NodeId, NodeKind};
-use geom::{ColorTransform, Matrix};
-use library::{Character, CharacterId, Library, SpriteDef};
+use geom::{Bounds, ColorTransform, Matrix};
+use library::{Character, CharacterId, Library, ShapeDef, SpriteDef};
+use render::{BitmapHandle, BitmapInfo, BitmapLookup, Command, CommandList, RenderBackend, ShapeHandle, Viewport};
 use timeline::{Depth, PlaceState, Placement, Timeline};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -81,6 +83,42 @@ pub struct Player {
     pending_images: Vec<CharacterId>,
     /// DoInitAction blocks (sprite id, actions), for plan 3.
     pub init_actions: Vec<(CharacterId, library::ActionRef)>,
+    backend: Option<Box<dyn RenderBackend>>,
+    shapes: HashMap<ShapeKey, ShapeReg>,
+    bitmap_handles: HashMap<CharacterId, BitmapHandle>,
+    list: CommandList,
+    /// Bumped whenever an image arrives, so cached layers redraw.
+    image_epoch: u32,
+}
+
+/// What a registered shape was made from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum ShapeKey {
+    Shape(CharacterId),
+    Morph(CharacterId, u16),
+    Glyph(CharacterId, u16),
+    /// A shape the player made itself (library sheets).
+    Own(u32),
+}
+
+#[derive(Debug, Clone, Copy)]
+struct ShapeReg {
+    handle: ShapeHandle,
+    /// Registered while some of its bitmaps were still decoding.
+    provisional: bool,
+}
+
+struct Lookup<'a> {
+    lib: &'a Library,
+    handles: &'a HashMap<CharacterId, BitmapHandle>,
+}
+
+impl BitmapLookup for Lookup<'_> {
+    fn bitmap(&self, id: CharacterId) -> Option<BitmapInfo> {
+        let handle = *self.handles.get(&id)?;
+        let b = self.lib.bitmap(id)?;
+        Some(BitmapInfo { handle, width: b.width.get(), height: b.height.get() })
+    }
 }
 
 impl Player {
@@ -100,6 +138,35 @@ impl Player {
             started: false,
             pending_images: Vec::new(),
             init_actions: Vec::new(),
+            backend: None,
+            shapes: HashMap::new(),
+            bitmap_handles: HashMap::new(),
+            list: CommandList::default(),
+            image_epoch: 0,
+        }
+    }
+
+    /// The backend shapes and bitmaps register with as they are first drawn.
+    pub fn attach_backend(&mut self, backend: Box<dyn RenderBackend>) {
+        self.backend = Some(backend);
+        self.shapes.clear();
+        self.bitmap_handles.clear();
+    }
+
+    pub fn backend_mut(&mut self) -> Option<&mut (dyn RenderBackend + 'static)> {
+        self.backend.as_deref_mut()
+    }
+
+    /// Draws the last `render`ed list with the attached backend.
+    pub fn submit(&mut self) {
+        if let Some(b) = self.backend.as_mut() {
+            b.submit(&self.list);
+        }
+    }
+
+    pub fn resize(&mut self, width_px: u32, height_px: u32) {
+        if let Some(b) = self.backend.as_mut() {
+            b.resize(width_px, height_px);
         }
     }
 
@@ -155,6 +222,9 @@ impl Player {
 
     pub fn set_quality(&mut self, q: Quality) {
         self.config.quality = q;
+        if let Some(b) = self.backend.as_mut() {
+            b.set_quality(q);
+        }
     }
 
     /// The root's current frame (0 before the first).
@@ -212,6 +282,7 @@ impl Player {
 
     fn poll_images(&mut self) {
         for (id, img) in self.config.image_decoder.poll() {
+            self.image_epoch = self.image_epoch.wrapping_add(1);
             if let Some(b) = self.library.bitmap(id) {
                 let mut img = img;
                 if img.premultiplied.len() != (img.width * img.height * 4) as usize {
@@ -297,8 +368,355 @@ impl Player {
     }
 
     pub fn stats(&self) -> Stats {
-        Stats { frame: self.frame(), nodes: self.tree.len(), draw_commands: 0 }
+        let draws = self
+            .list
+            .commands
+            .iter()
+            .filter(|c| matches!(c, Command::DrawShape { .. } | Command::DrawBitmap { .. }))
+            .count();
+        Stats { frame: self.frame(), nodes: self.tree.len(), draw_commands: draws }
     }
+
+    /// Stage twips to device pixels for the viewport: Flash's `showAll`
+    /// (fit, keep the aspect ratio, centre).
+    pub fn view_matrix(&self, vp: &Viewport) -> Matrix {
+        let stage = self
+            .header
+            .as_ref()
+            .map(|h| Bounds::from_swf(&h.stage))
+            .filter(|b| b.width() > 0.0 && b.height() > 0.0)
+            .unwrap_or(Bounds::new(0.0, 0.0, 550.0 * 20.0, 400.0 * 20.0));
+        let (sw, sh) = (stage.width() / 20.0, stage.height() / 20.0);
+        let scale = (vp.width_px as f32 / sw).min(vp.height_px as f32 / sh);
+        let ox = (vp.width_px as f32 - sw * scale) / 2.0;
+        let oy = (vp.height_px as f32 - sh * scale) / 2.0;
+        Matrix { a: scale / 20.0, b: 0.0, c: 0.0, d: scale / 20.0, tx: ox - stage.x0 * scale / 20.0, ty: oy - stage.y0 * scale / 20.0 }
+    }
+
+    /// Builds this frame's command list. Shapes and bitmaps register with
+    /// the attached backend the first time they are drawn.
+    pub fn render(&mut self, viewport: Viewport) -> &CommandList {
+        let view = self.view_matrix(&viewport);
+        let stage = self.header.as_ref().map(|h| Bounds::from_swf(&h.stage)).unwrap_or_default();
+        self.list.commands.clear();
+        self.list.background = self.background;
+        self.list.viewport = viewport;
+        self.list.stage = stage.transform(&view);
+        if self.started {
+            let root = self.tree.root();
+            let mut d = Drawer { p: self, view_scale: view.a * 20.0 };
+            d.children(root, &view, &ColorTransform::IDENTITY, false);
+        }
+        &self.list
+    }
+
+    /// Draws one character on its own (library contact sheets): `m` maps
+    /// its twips to device pixels.
+    pub fn draw_character(&mut self, id: CharacterId, ratio: u16, m: &Matrix, cx: &ColorTransform) {
+        let mut d = Drawer { p: self, view_scale: 1.0 };
+        d.character(id, ratio, m, cx);
+    }
+
+    /// Starts a hand-built command list (library contact sheets).
+    pub fn begin_list(&mut self, viewport: Viewport, background: Rgb) {
+        self.list.commands.clear();
+        self.list.background = background;
+        self.list.viewport = viewport;
+        self.list.stage = Bounds::new(0.0, 0.0, viewport.width_px as f32, viewport.height_px as f32);
+    }
+
+    pub fn push_command(&mut self, c: Command) {
+        self.list.commands.push(c);
+    }
+
+    pub fn list(&self) -> &CommandList {
+        &self.list
+    }
+
+    /// Requests every image of the library (contact sheets); true when all
+    /// have arrived or failed.
+    pub fn request_all_images(&mut self) -> bool {
+        self.poll_images();
+        let mut done = true;
+        let ids: Vec<CharacterId> = self.library.ids().collect();
+        for id in ids {
+            if let Some(b) = self.library.bitmap(id) {
+                if !b.request(self.config.image_decoder.as_mut()) {
+                    done = false;
+                }
+            }
+        }
+        done
+    }
+}
+
+/// The render traversal: depth order, matrices and colour transforms
+/// multiplied down the tree, masks through the stencil, layers for filters,
+/// blend modes and cacheAsBitmap.
+struct Drawer<'a> {
+    p: &'a mut Player,
+    /// Device pixels per stage pixel, for filter sizes.
+    view_scale: f32,
+}
+
+impl Drawer<'_> {
+    fn emit(&mut self, c: Command) {
+        self.p.list.commands.push(c);
+    }
+
+    fn children(&mut self, parent: NodeId, m: &Matrix, cx: &ColorTransform, in_mask: bool) {
+        let kids: Vec<(NodeId, i32, Option<i32>)> = match self.p.tree.get(parent) {
+            Some(n) => n
+                .children
+                .values()
+                .filter_map(|c| self.p.tree.get(*c).map(|cn| (*c, cn.depth, cn.clip_depth)))
+                .collect(),
+            None => return,
+        };
+        let mut masks: Vec<(i32, NodeId)> = Vec::new();
+        for (k, depth, clip) in kids {
+            while let Some(&(cd, mid)) = masks.last() {
+                if depth <= cd {
+                    break;
+                }
+                masks.pop();
+                self.emit(Command::DeactivateMask);
+                self.node(mid, m, cx, true);
+                self.emit(Command::PopMask);
+            }
+            match clip {
+                Some(cd) if !in_mask => {
+                    self.emit(Command::PushMask);
+                    self.node(k, m, cx, true);
+                    self.emit(Command::ActivateMask);
+                    masks.push((cd, k));
+                }
+                // A mask inside a mask's content is ignored.
+                Some(_) => {}
+                None => self.node(k, m, cx, in_mask),
+            }
+        }
+        while let Some((_, mid)) = masks.pop() {
+            self.emit(Command::DeactivateMask);
+            self.node(mid, m, cx, true);
+            self.emit(Command::PopMask);
+        }
+    }
+
+    fn node(&mut self, id: NodeId, parent_m: &Matrix, parent_cx: &ColorTransform, in_mask: bool) {
+        let Some(n) = self.p.tree.get(id) else {
+            return;
+        };
+        if !n.visible && !in_mask {
+            return;
+        }
+        let m = parent_m.mul(&n.matrix);
+        let cx = parent_cx.mul(&n.cxform);
+        let kind = n.kind;
+        let ratio = n.ratio;
+        let layered = !in_mask && n.needs_layer();
+        let blend = n.blend;
+        let mut pushed_blend = false;
+        let mut pushed_layer = false;
+        if layered {
+            if blend != flint_swf::BlendMode::Normal {
+                self.emit(Command::PushBlend(blend));
+                pushed_blend = true;
+            }
+            let n = self.p.tree.get(id).unwrap();
+            if !n.filters.is_empty() || n.cache_as_bitmap {
+                let filters = scale_filters(&n.filters, self.view_scale);
+                let (px, py) = filter_padding(&filters);
+                let bounds = bounds::subtree_bounds(&self.p.tree, &self.p.library, id, &m).grow(px + 2.0, py + 2.0);
+                let sig = (m, cx, self.p.image_epoch);
+                let stale = n.dirty || n.cached != Some(sig);
+                if stale {
+                    self.emit(Command::DropCache(id));
+                }
+                if let Some(nm) = self.p.tree.get_mut(id) {
+                    nm.dirty = false;
+                    nm.cached = Some(sig);
+                }
+                self.emit(Command::PushLayer { filters, bounds, cache_key: Some(id) });
+                pushed_layer = true;
+            }
+        }
+        match kind {
+            NodeKind::Clip(_) | NodeKind::Button(_) => self.children(id, &m, &cx, in_mask),
+            NodeKind::EditText(_) => {}
+            k => self.character(k.character(), ratio, &m, &cx),
+        }
+        if pushed_layer {
+            self.emit(Command::PopLayer);
+        }
+        if pushed_blend {
+            self.emit(Command::PopBlend);
+        }
+    }
+
+    /// Draws a shape, morph, bitmap or static text character.
+    fn character(&mut self, id: CharacterId, ratio: u16, m: &Matrix, cx: &ColorTransform) {
+        match self.p.library.get(id).cloned() {
+            Some(Character::Shape(s)) => self.shape(ShapeKey::Shape(id), &s, m, cx),
+            Some(Character::Morph(def)) => {
+                let (s, evicted) = morph::morph_at(&def, ratio);
+                if let Some(r) = evicted {
+                    if let Some(reg) = self.p.shapes.remove(&ShapeKey::Morph(id, r)) {
+                        if let Some(b) = self.p.backend.as_mut() {
+                            b.release_shape(reg.handle);
+                        }
+                    }
+                }
+                self.shape(ShapeKey::Morph(id, ratio), &s, m, cx);
+            }
+            Some(Character::Bitmap(_)) => {
+                if let Some(h) = self.bitmap(id) {
+                    self.emit(Command::DrawBitmap { bitmap: h, transform: *m, cxform: *cx, smoothed: false });
+                }
+            }
+            Some(Character::Text(t)) => self.text(&t, m, cx),
+            _ => {}
+        }
+    }
+
+    fn text(&mut self, t: &library::TextDef, m: &Matrix, cx: &ColorTransform) {
+        let base = m.mul(&t.matrix);
+        let (mut x, mut y) = (0.0f32, 0.0f32);
+        let mut font: Option<Rc<library::FontDef>> = None;
+        let mut color = [0u8, 0, 0, 255];
+        let mut height = 240.0f32;
+        for r in &t.records {
+            if let Some(f) = r.font {
+                font = self.p.library.font(f).cloned();
+            }
+            if let Some(c) = r.color {
+                color = [c.r, c.g, c.b, c.a];
+            }
+            if let Some(v) = r.x {
+                x = v as f32;
+            }
+            if let Some(v) = r.y {
+                y = v as f32;
+            }
+            if let Some(h) = r.height {
+                height = h as f32;
+            }
+            let Some(f) = font.clone() else {
+                continue;
+            };
+            let tint = cx.mul(&ColorTransform::tint(color[0], color[1], color[2], color[3]));
+            let s = height / f.em;
+            for &(index, advance) in &r.glyphs {
+                if let Some(g) = f.glyphs.get(index as usize) {
+                    let gm = base.mul(&Matrix { a: s, b: 0.0, c: 0.0, d: s, tx: x, ty: y });
+                    self.shape(ShapeKey::Glyph(f.id, index as u16), g, &gm, &tint);
+                }
+                x += advance as f32;
+            }
+        }
+    }
+
+    /// The bitmap's handle, registering it once its pixels are in.
+    fn bitmap(&mut self, id: CharacterId) -> Option<BitmapHandle> {
+        if let Some(h) = self.p.bitmap_handles.get(&id) {
+            return Some(*h);
+        }
+        let b = self.p.library.bitmap(id)?.clone();
+        b.request(self.p.config.image_decoder.as_mut());
+        let img = b.image()?;
+        let h = self.p.backend.as_mut()?.register_bitmap(&img);
+        self.p.bitmap_handles.insert(id, h);
+        Some(h)
+    }
+
+    fn shape(&mut self, key: ShapeKey, def: &Rc<ShapeDef>, m: &Matrix, cx: &ColorTransform) {
+        if self.p.backend.is_none() {
+            self.emit(Command::DrawShape { shape: ShapeHandle(0), bucket: 0, transform: *m, cxform: *cx });
+            return;
+        }
+        // Bitmaps first: a shape registered before its bitmaps arrive is
+        // provisional and registered again once they have.
+        let mut ready = true;
+        for dep in def.bitmap_deps.iter() {
+            if self.bitmap(*dep).is_none() {
+                if let Some(b) = self.p.library.bitmap(*dep) {
+                    if !matches!(b.state(), bitmap::BitmapState::Failed) {
+                        ready = false;
+                    }
+                }
+            }
+        }
+        let handle = match self.p.shapes.get(&key) {
+            Some(reg) if !reg.provisional || !ready => reg.handle,
+            old => {
+                let old = old.map(|r| r.handle);
+                let Player { backend, library, bitmap_handles, .. } = &mut *self.p;
+                let backend = backend.as_mut().unwrap();
+                if let Some(h) = old {
+                    backend.release_shape(h);
+                }
+                let h = backend.register_shape(def, &Lookup { lib: library, handles: bitmap_handles });
+                self.p.shapes.insert(key, ShapeReg { handle: h, provisional: !ready });
+                h
+            }
+        };
+        let (sx, sy) = m.axis_scales();
+        let bucket = render::bucket_for(sx.max(sy) * 20.0);
+        self.emit(Command::DrawShape { shape: handle, bucket, transform: *m, cxform: *cx });
+    }
+}
+
+/// Filters with sizes and distances in device pixels.
+fn scale_filters(filters: &[flint_swf::Filter], s: f32) -> Vec<flint_swf::Filter> {
+    use flint_swf::Filter as F;
+    filters
+        .iter()
+        .map(|f| {
+            let mut f = f.clone();
+            match &mut f {
+                F::Blur { blur_x, blur_y, .. } => {
+                    *blur_x *= s;
+                    *blur_y *= s;
+                }
+                F::DropShadow { blur_x, blur_y, distance, .. }
+                | F::Bevel { blur_x, blur_y, distance, .. }
+                | F::GradientGlow { blur_x, blur_y, distance, .. }
+                | F::GradientBevel { blur_x, blur_y, distance, .. } => {
+                    *blur_x *= s;
+                    *blur_y *= s;
+                    *distance *= s;
+                }
+                F::Glow { blur_x, blur_y, .. } => {
+                    *blur_x *= s;
+                    *blur_y *= s;
+                }
+                _ => {}
+            }
+            f
+        })
+        .collect()
+}
+
+/// How far filters reach past the content, device pixels.
+fn filter_padding(filters: &[flint_swf::Filter]) -> (f32, f32) {
+    use flint_swf::Filter as F;
+    let (mut px, mut py) = (0.0f32, 0.0f32);
+    for f in filters {
+        let (bx, by, passes, dist) = match f {
+            F::Blur { blur_x, blur_y, passes } => (*blur_x, *blur_y, *passes, 0.0),
+            F::Glow { blur_x, blur_y, passes, .. } => (*blur_x, *blur_y, *passes, 0.0),
+            F::DropShadow { blur_x, blur_y, passes, distance, .. }
+            | F::Bevel { blur_x, blur_y, passes, distance, .. }
+            | F::GradientGlow { blur_x, blur_y, passes, distance, .. }
+            | F::GradientBevel { blur_x, blur_y, passes, distance, .. } => (*blur_x, *blur_y, *passes, *distance),
+            F::Convolution { matrix_x, matrix_y, .. } => (*matrix_x as f32, *matrix_y as f32, 1, 0.0),
+            F::ColorMatrix { .. } => (0.0, 0.0, 0, 0.0),
+        };
+        let n = passes.max(1) as f32;
+        px += bx.min(255.0) * n * 0.5 + dist.abs();
+        py += by.min(255.0) * n * 0.5 + dist.abs();
+    }
+    (px, py)
 }
 
 /// Handles one frame-level tag of a timeline (the root's or a sprite's);

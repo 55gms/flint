@@ -72,9 +72,9 @@ pub struct Node {
     /// Set when the node or anything under it changed since a cached layer
     /// of it was drawn.
     pub dirty: bool,
-    /// The linear part (a, b, c, d) of the device matrix its cached layer
-    /// was drawn with.
-    pub cached_linear: [f32; 4],
+    /// What its cached layer was drawn with: device matrix, colour
+    /// transform and the player's image epoch.
+    pub cached: Option<(Matrix, ColorTransform, u32)>,
 }
 
 impl Node {
@@ -96,7 +96,7 @@ impl Node {
             children: BTreeMap::new(),
             place_frame: 0,
             dirty: true,
-            cached_linear: [0.0; 4],
+            cached: None,
         }
     }
 

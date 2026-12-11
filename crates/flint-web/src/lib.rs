@@ -1,0 +1,228 @@
+//! Flint in the browser: `FlintPlayer` owns a canvas, a WebGL2 backend and
+//! a `requestAnimationFrame` loop, and streams the SWF in with fetch.
+//!
+//! Events on the canvas: `flint:firstframe` (`detail.ms`, from `load` to the
+//! first frame drawn), `flint:loaded`, `flint:error` (`detail.message`).
+
+mod fetch;
+mod images;
+
+use std::cell::RefCell;
+use std::rc::Rc;
+
+use flint_core::render::Viewport;
+use flint_core::{Player, PlayerConfig, Quality};
+use flint_render::GlBackend;
+use wasm_bindgen::prelude::*;
+use wasm_bindgen::JsCast;
+
+struct Inner {
+    player: Player,
+    canvas: web_sys::HtmlCanvasElement,
+    playing: bool,
+    destroyed: bool,
+    last_ts: Option<f64>,
+    load_start: f64,
+    first_frame_ms: Option<f64>,
+    raf_id: Option<i32>,
+    raf: Option<Closure<dyn FnMut(f64)>>,
+    size: (u32, u32),
+    dpr: f32,
+}
+
+fn now() -> f64 {
+    web_sys::window().and_then(|w| w.performance()).map(|p| p.now()).unwrap_or(0.0)
+}
+
+fn dispatch(canvas: &web_sys::HtmlCanvasElement, name: &str, detail: JsValue) {
+    let init = web_sys::CustomEventInit::new();
+    init.set_detail(&detail);
+    if let Ok(ev) = web_sys::CustomEvent::new_with_event_init_dict(name, &init) {
+        let _ = canvas.dispatch_event(&ev);
+    }
+}
+
+fn obj(pairs: &[(&str, JsValue)]) -> JsValue {
+    let o = js_sys::Object::new();
+    for (k, v) in pairs {
+        let _ = js_sys::Reflect::set(&o, &(*k).into(), v);
+    }
+    o.into()
+}
+
+impl Inner {
+    /// Keeps the backing store at the canvas's CSS size times the device
+    /// pixel ratio.
+    fn fit(&mut self) {
+        let dpr = web_sys::window().map(|w| w.device_pixel_ratio()).unwrap_or(1.0).max(0.25) as f32;
+        let css_w = self.canvas.client_width().max(1) as f32;
+        let css_h = self.canvas.client_height().max(1) as f32;
+        let w = (css_w * dpr).round().max(1.0) as u32;
+        let h = (css_h * dpr).round().max(1.0) as u32;
+        if (w, h) != self.size || dpr != self.dpr {
+            self.size = (w, h);
+            self.dpr = dpr;
+            self.canvas.set_width(w);
+            self.canvas.set_height(h);
+            self.player.resize(w, h);
+        }
+    }
+
+    fn draw(&mut self) {
+        self.fit();
+        let vp = Viewport { width_px: self.size.0, height_px: self.size.1, dpr: self.dpr };
+        self.player.render(vp);
+        self.player.submit();
+        if self.first_frame_ms.is_none() && self.player.started() {
+            let ms = now() - self.load_start;
+            self.first_frame_ms = Some(ms);
+            dispatch(&self.canvas, "flint:firstframe", obj(&[("ms", ms.into())]));
+        }
+    }
+
+    fn frame(&mut self, ts: f64) {
+        let dt = self.last_ts.map(|l| ts - l).unwrap_or(0.0);
+        self.last_ts = Some(ts);
+        self.player.tick(if self.playing { dt } else { 0.0 });
+        self.draw();
+    }
+}
+
+#[wasm_bindgen]
+pub struct FlintPlayer {
+    inner: Rc<RefCell<Inner>>,
+}
+
+fn schedule(inner: &Rc<RefCell<Inner>>) {
+    let Some(window) = web_sys::window() else {
+        return;
+    };
+    let mut i = inner.borrow_mut();
+    if i.destroyed {
+        return;
+    }
+    if let Some(cb) = i.raf.as_ref() {
+        i.raf_id = window.request_animation_frame(cb.as_ref().unchecked_ref()).ok();
+    }
+}
+
+#[wasm_bindgen]
+impl FlintPlayer {
+    #[wasm_bindgen(constructor)]
+    pub fn new(canvas: web_sys::HtmlCanvasElement) -> Result<FlintPlayer, JsValue> {
+        std::panic::set_hook(Box::new(|info| web_sys::console::error_1(&format!("flint: {info}").into())));
+        let opts = obj(&[
+            ("antialias", false.into()),
+            ("alpha", false.into()),
+            ("depth", false.into()),
+            ("stencil", false.into()),
+            ("premultipliedAlpha", true.into()),
+            ("preserveDrawingBuffer", false.into()),
+        ]);
+        let ctx: web_sys::WebGl2RenderingContext = canvas
+            .get_context_with_context_options("webgl2", &opts)?
+            .ok_or_else(|| JsValue::from_str("WebGL2 is not available"))?
+            .unchecked_into();
+        let gl = glow::Context::from_webgl2_context(ctx);
+        let mut player = Player::new(PlayerConfig {
+            image_decoder: Box::new(images::WebImageDecoder::default()),
+            quality: Quality::High,
+        });
+        player.attach_backend(Box::new(GlBackend::new(gl)));
+        let inner = Rc::new(RefCell::new(Inner {
+            player,
+            canvas,
+            playing: true,
+            destroyed: false,
+            last_ts: None,
+            load_start: now(),
+            first_frame_ms: None,
+            raf_id: None,
+            raf: None,
+            size: (0, 0),
+            dpr: 1.0,
+        }));
+        let weak = Rc::downgrade(&inner);
+        let cb = Closure::<dyn FnMut(f64)>::new(move |ts: f64| {
+            let Some(inner) = weak.upgrade() else {
+                return;
+            };
+            if inner.borrow().destroyed {
+                return;
+            }
+            inner.borrow_mut().frame(ts);
+            schedule(&inner);
+        });
+        inner.borrow_mut().raf = Some(cb);
+        schedule(&inner);
+        Ok(FlintPlayer { inner })
+    }
+
+    /// Streams the SWF at `url` into the player.
+    pub fn load(&self, url: String) {
+        self.inner.borrow_mut().load_start = now();
+        let inner = self.inner.clone();
+        wasm_bindgen_futures::spawn_local(async move {
+            let r = fetch::stream(&url, |chunk| {
+                let mut i = inner.borrow_mut();
+                if i.destroyed {
+                    return Err("destroyed".into());
+                }
+                i.player.push_bytes(chunk).map_err(|e| e.to_string())
+            })
+            .await;
+            let r = r.and_then(|_| inner.borrow_mut().player.finish_bytes().map_err(|e| e.to_string()));
+            let i = inner.borrow();
+            if i.destroyed {
+                return;
+            }
+            match r {
+                Ok(()) => dispatch(&i.canvas, "flint:loaded", JsValue::NULL),
+                Err(m) => dispatch(&i.canvas, "flint:error", obj(&[("message", m.into())])),
+            }
+        });
+    }
+
+    pub fn play(&self) {
+        self.inner.borrow_mut().playing = true;
+    }
+
+    pub fn pause(&self) {
+        self.inner.borrow_mut().playing = false;
+    }
+
+    /// Advances one frame and draws it.
+    pub fn step(&self) {
+        let mut i = self.inner.borrow_mut();
+        i.player.step();
+        i.draw();
+    }
+
+    /// 0 low (no anti-aliasing), 1 medium, 2 high (4x MSAA for both).
+    pub fn set_quality(&self, q: u8) {
+        self.inner.borrow_mut().player.set_quality(Quality::from_u8(q));
+    }
+
+    /// `{ frame, framesLoaded, nodes, draws, bytesIn, firstFrameMs }`.
+    pub fn stats(&self) -> JsValue {
+        let i = self.inner.borrow();
+        let s = i.player.stats();
+        obj(&[
+            ("frame", s.frame.into()),
+            ("framesLoaded", i.player.frames_loaded().into()),
+            ("nodes", (s.nodes as u32).into()),
+            ("draws", (s.draw_commands as u32).into()),
+            ("bytesIn", (i.player.bytes_in() as f64).into()),
+            ("firstFrameMs", i.first_frame_ms.map(JsValue::from).unwrap_or(JsValue::NULL)),
+        ])
+    }
+
+    pub fn destroy(&self) {
+        let mut i = self.inner.borrow_mut();
+        i.destroyed = true;
+        if let (Some(id), Some(w)) = (i.raf_id.take(), web_sys::window()) {
+            let _ = w.cancel_animation_frame(id);
+        }
+        i.raf = None;
+    }
+}
