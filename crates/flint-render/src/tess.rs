@@ -95,14 +95,21 @@ fn gradient_matrix(m: &flint_swf::Matrix) -> Option<Matrix> {
     let inv = Matrix::from_swf(m).invert().or_else(|| {
         // A degenerate gradient matrix: Flash draws the edge colour; a
         // tiny non-zero scale gets the same result.
+        // x' = a*x + c*y, y' = b*x + d*y: a zero row gets a tiny scale on
+        // its diagonal, and rows that are still parallel get one on the
+        // other diagonal.
         let mut fixed = Matrix::from_swf(m);
-        if fixed.a == 0.0 && fixed.b == 0.0 {
+        if fixed.a == 0.0 && fixed.c == 0.0 {
             fixed.a = 1e-4;
         }
-        if fixed.c == 0.0 && fixed.d == 0.0 {
+        if fixed.b == 0.0 && fixed.d == 0.0 {
             fixed.d = 1e-4;
         }
-        fixed.invert()
+        fixed.invert().or_else(|| {
+            fixed.d += 1e-4;
+            fixed.a += 1e-4;
+            fixed.invert()
+        })
     })?;
     Some(Matrix::scale(1.0 / 16384.0, 1.0 / 16384.0).mul(&inv))
 }
@@ -291,7 +298,11 @@ impl Tessellator {
                     continue;
                 }
                 let no_close = style.flags & LINE_NO_CLOSE != 0;
-                let mut width = style.width as f32;
+                // Scaling strokes are at least 1 px (20 twips) wide in the
+                // shape's own space, so a thin line grows with the shape
+                // (as Ruffle draws them). Width 0 is a true hairline: 1
+                // device pixel at any scale.
+                let mut width = if style.width == 0 { 0.0 } else { (style.width as f32).max(20.0) };
                 if style.flags & (LINE_NO_HSCALE | LINE_NO_VSCALE) != 0 {
                     // Non-scaling: the width is in device pixels whatever
                     // the shape's scale.
