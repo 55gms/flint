@@ -1,0 +1,226 @@
+//! The typed tag catalogue: `Tag`, `parse_tag` (raw `TagRecord` to `Tag`) and
+//! `tag_name` (SWF 19 names for every tag code).
+//!
+//! Adding a tag: add its variant to `Tag`, its parser to a module under
+//! `tags/`, and one arm to the `match` in `parse_tag`. Codes with no arm come
+//! back as `Tag::Unknown`.
+
+use crate::error::Result;
+use crate::read::{Reader, SwfStr};
+use crate::stream::TagRecord;
+use crate::tags::control;
+use crate::types::{Rect, Rgb};
+
+/// One parsed tag. Borrowed data points into the `TagRecord` it came from.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Tag<'a> {
+    // ---- Control and metadata (Task 4) ----
+    End,
+    ShowFrame,
+    SetBackgroundColor(Rgb),
+    FrameLabel { name: SwfStr<'a>, anchor: bool },
+    Protect,
+    EnableDebugger,
+    EnableDebugger2,
+    ScriptLimits { max_recursion: u16, timeout_secs: u16 },
+    SetTabIndex { depth: u16, index: u16 },
+    FileAttributes {
+        use_direct_blit: bool,
+        use_gpu: bool,
+        has_metadata: bool,
+        is_as3: bool,
+        use_network: bool,
+    },
+    ExportAssets(Vec<(u16, SwfStr<'a>)>),
+    /// ImportAssets (57) and ImportAssets2 (71).
+    ImportAssets { url: SwfStr<'a>, assets: Vec<(u16, SwfStr<'a>)> },
+    SymbolClass(Vec<(u16, SwfStr<'a>)>),
+    Metadata(SwfStr<'a>),
+    DefineScalingGrid { id: u16, rect: Rect },
+    DefineSceneAndFrameLabelData {
+        scenes: Vec<(u32, SwfStr<'a>)>,
+        labels: Vec<(u32, SwfStr<'a>)>,
+    },
+    DefineBinaryData { id: u16, data: &'a [u8] },
+    ProductInfo,
+    DebugId(&'a [u8]),
+    EnableTelemetry,
+    DoAction(&'a [u8]),
+    DoInitAction { sprite_id: u16, actions: &'a [u8] },
+    /// DoABC (72, no flags or name) and DoABC2 (82).
+    DoAbc { lazy: bool, name: SwfStr<'a>, data: &'a [u8] },
+    /// `tags` is a tag stream for `crate::stream::tag_records`.
+    DefineSprite { id: u16, frame_count: u16, tags: &'a [u8] },
+
+    // ---- Not parsed (yet) ----
+    Unknown { code: u16, data: &'a [u8] },
+}
+
+/// Parses one tag record. Returns the tag and the number of body bytes the
+/// parser left unread (non-zero means the declared length was longer than
+/// the content, which real SWFs do). A body shorter than its content is
+/// `Err(SwfError::Eof)`.
+pub fn parse_tag<'a>(rec: &'a TagRecord, version: u8) -> Result<(Tag<'a>, usize)> {
+    let mut r = Reader::new(&rec.data, version);
+    let r = &mut r;
+    let tag = match rec.code {
+        0 => Tag::End,
+        1 => Tag::ShowFrame,
+        9 => control::set_background_color(r)?,
+        12 => Tag::DoAction(r.rest()),
+        // Protect, EnableDebugger(2) and EnableTelemetry carry an optional
+        // password hash; ProductInfo carries build numbers. None of it
+        // matters to playback, so the body is consumed and dropped.
+        24 => {
+            r.rest();
+            Tag::Protect
+        }
+        39 => control::define_sprite(r)?,
+        41 => {
+            r.rest();
+            Tag::ProductInfo
+        }
+        43 => control::frame_label(r)?,
+        56 => control::export_assets(r)?,
+        57 => control::import_assets(r, false)?,
+        58 => {
+            r.rest();
+            Tag::EnableDebugger
+        }
+        59 => control::do_init_action(r)?,
+        63 => Tag::DebugId(r.rest()),
+        64 => {
+            r.rest();
+            Tag::EnableDebugger2
+        }
+        65 => control::script_limits(r)?,
+        66 => control::set_tab_index(r)?,
+        69 => control::file_attributes(r)?,
+        71 => control::import_assets(r, true)?,
+        72 => control::do_abc(r)?,
+        76 => control::symbol_class(r)?,
+        77 => control::metadata(r)?,
+        78 => control::define_scaling_grid(r)?,
+        82 => control::do_abc2(r)?,
+        86 => control::define_scene_and_frame_label_data(r)?,
+        87 => control::define_binary_data(r)?,
+        93 => {
+            r.rest();
+            Tag::EnableTelemetry
+        }
+        code => Tag::Unknown { code, data: r.rest() },
+    };
+    Ok((tag, r.remaining()))
+}
+
+/// The SWF 19 name of a tag code, including the undocumented and
+/// pre-release codes Flash tools wrote. Unassigned codes give `"Unknown"`.
+pub fn tag_name(code: u16) -> &'static str {
+    match code {
+        0 => "End",
+        1 => "ShowFrame",
+        2 => "DefineShape",
+        3 => "FreeCharacter",
+        4 => "PlaceObject",
+        5 => "RemoveObject",
+        6 => "DefineBits",
+        7 => "DefineButton",
+        8 => "JPEGTables",
+        9 => "SetBackgroundColor",
+        10 => "DefineFont",
+        11 => "DefineText",
+        12 => "DoAction",
+        13 => "DefineFontInfo",
+        14 => "DefineSound",
+        15 => "StartSound",
+        16 => "StopSound",
+        17 => "DefineButtonSound",
+        18 => "SoundStreamHead",
+        19 => "SoundStreamBlock",
+        20 => "DefineBitsLossless",
+        21 => "DefineBitsJPEG2",
+        22 => "DefineShape2",
+        23 => "DefineButtonCxform",
+        24 => "Protect",
+        25 => "PathsArePostScript",
+        26 => "PlaceObject2",
+        28 => "RemoveObject2",
+        29 => "SyncFrame",
+        31 => "FreeAll",
+        32 => "DefineShape3",
+        33 => "DefineText2",
+        34 => "DefineButton2",
+        35 => "DefineBitsJPEG3",
+        36 => "DefineBitsLossless2",
+        37 => "DefineEditText",
+        38 => "DefineVideo",
+        39 => "DefineSprite",
+        40 => "NameCharacter",
+        41 => "ProductInfo",
+        42 => "DefineTextFormat",
+        43 => "FrameLabel",
+        44 => "DefineBehavior",
+        45 => "SoundStreamHead2",
+        46 => "DefineMorphShape",
+        47 => "GenerateFrame",
+        48 => "DefineFont2",
+        49 => "GeneratorCommand",
+        50 => "DefineCommandObject",
+        51 => "CharacterSet",
+        52 => "ExternalFont",
+        53 => "DefineFunction",
+        54 => "PlaceFunction",
+        55 => "GenTagObject",
+        56 => "ExportAssets",
+        57 => "ImportAssets",
+        58 => "EnableDebugger",
+        59 => "DoInitAction",
+        60 => "DefineVideoStream",
+        61 => "VideoFrame",
+        62 => "DefineFontInfo2",
+        63 => "DebugID",
+        64 => "EnableDebugger2",
+        65 => "ScriptLimits",
+        66 => "SetTabIndex",
+        // Pre-release codes for DefineShape4 and DefineMorphShape2.
+        67 => "DefineShape4Beta",
+        68 => "DefineMorphShape2Beta",
+        69 => "FileAttributes",
+        70 => "PlaceObject3",
+        71 => "ImportAssets2",
+        72 => "DoABC",
+        73 => "DefineFontAlignZones",
+        74 => "CSMTextSettings",
+        75 => "DefineFont3",
+        76 => "SymbolClass",
+        77 => "Metadata",
+        78 => "DefineScalingGrid",
+        82 => "DoABC2",
+        83 => "DefineShape4",
+        84 => "DefineMorphShape2",
+        86 => "DefineSceneAndFrameLabelData",
+        87 => "DefineBinaryData",
+        88 => "DefineFontName",
+        89 => "StartSound2",
+        90 => "DefineBitsJPEG4",
+        91 => "DefineFont4",
+        93 => "EnableTelemetry",
+        94 => "PlaceObject4",
+        // Marker written by some third-party tools.
+        777 => "Reflex",
+        // Scaleform GFx extension tags.
+        1000 => "ExporterInfo",
+        1001 => "DefineExternalImage",
+        1002 => "FontTextureInfo",
+        1003 => "DefineExternalGradient",
+        1004 => "DefineGradientMap",
+        1005 => "DefineCompactedFont",
+        1006 => "DefineExternalSound",
+        1007 => "DefineExternalStreamSound",
+        1008 => "DefineSubImage",
+        1009 => "DefineExternalImage2",
+        // Flash Lite / authoring-time pointer to an external bitmap.
+        1023 => "DefineBitsPtr",
+        _ => "Unknown",
+    }
+}
