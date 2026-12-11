@@ -338,7 +338,7 @@ pub fn script_reasons(bytes: &[u8], at_ms: f64) -> Result<Vec<String>, String> {
     let rate = p.header().map(|h| h.frame_rate).unwrap_or(24.0).max(1.0) as f64;
     let frames = ((at_ms / 1000.0 * rate).floor() as u16).saturating_add(1);
     let mut why = Vec::new();
-    if !p.init_actions.is_empty() {
+    if p.has_init_actions() {
         why.push("DoInitAction".into());
     }
     let root = p.root_timeline();

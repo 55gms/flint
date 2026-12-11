@@ -6,6 +6,7 @@
 
 pub mod builtins;
 pub mod compile;
+pub mod events;
 pub mod interp;
 pub mod object;
 pub mod ops;
@@ -247,10 +248,43 @@ pub enum LoadTarget {
     Level(i32),
 }
 
+/// Which built-in broadcaster a host event goes to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Broadcaster {
+    Key,
+    Mouse,
+    Stage,
+    Selection,
+}
+
+/// Work the player hands the VM; `Avm1::pull` turns it into queued actions
+/// in the order the player emitted it.
+#[derive(Debug, Clone)]
+pub enum HostEvent {
+    /// A clip was instantiated by a timeline or a button: make its object
+    /// and queue its construction (registered class, then `construct` clip
+    /// events) ahead of normal actions. `init` blocks (onClipEvent
+    /// initialize) are queued the same way.
+    Created { clip: DisplayId, init: Vec<BlockRef>, construct: Vec<BlockRef> },
+    /// DoInitAction: runs ahead of every normal action.
+    InitAction { clip: DisplayId, block: BlockRef },
+    /// Frame actions, clip events and button actions.
+    Blocks { clip: DisplayId, blocks: Vec<BlockRef>, unload: bool },
+    /// A handler method on the clip's object (onEnterFrame, onPress …).
+    Method { clip: DisplayId, name: &'static str, args: Vec<Value>, unload: bool },
+    /// `broadcastMessage` on Key, Mouse, Stage or Selection.
+    Broadcast { to: Broadcaster, name: &'static str, args: Vec<Value> },
+}
+
 /// The boundary between the VM and the player (flint-core implements it).
 /// Positions and sizes are stage pixels unless named otherwise.
 #[allow(unused_variables)]
 pub trait Avm1Host {
+    /// Events emitted since the last call (frame actions, clip events …).
+    fn take_events(&mut self) -> Vec<HostEvent> {
+        Vec::new()
+    }
+
     // ---- the tree ----
     fn root_clip(&self) -> DisplayId;
     fn level(&self, n: i32) -> Option<DisplayId> {

@@ -150,6 +150,7 @@ pub struct Placement {
     pub start: u16,
     pub character: CharacterId,
     pub state: PlaceState,
+    pub clip_actions: Rc<[ClipActionRef]>,
 }
 
 impl Span {
@@ -169,7 +170,7 @@ impl Span {
                 character = c;
             }
         }
-        Placement { start: self.start, character, state }
+        Placement { start: self.start, character, state, clip_actions: self.clip_actions.clone() }
     }
 }
 

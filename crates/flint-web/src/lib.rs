@@ -6,12 +6,13 @@
 
 mod fetch;
 mod images;
+mod input;
 
 use std::cell::RefCell;
 use std::rc::Rc;
 
 use flint_core::render::Viewport;
-use flint_core::{Player, PlayerConfig, Quality};
+use flint_core::{Player, PlayerConfig, Quality, Request};
 use flint_render::GlBackend;
 use wasm_bindgen::prelude::*;
 use wasm_bindgen::JsCast;
@@ -32,6 +33,9 @@ struct Inner {
     sheet: bool,
     /// flint:firstframe is dispatched once no borrow is held.
     first_frame_pending: bool,
+    /// DOM listeners, removed on destroy.
+    listeners: Vec<input::Listener>,
+    cursor: &'static str,
 }
 
 fn now() -> f64 {
@@ -72,6 +76,21 @@ impl Inner {
         }
     }
 
+    fn viewport(&self) -> Viewport {
+        Viewport { width_px: self.size.0, height_px: self.size.1, dpr: self.dpr }
+    }
+
+    /// Requests the movie made: page navigation, fscommand, errors, traces.
+    /// Returned so events dispatch with no borrow held.
+    fn requests(&mut self) -> Vec<Request> {
+        let cur = self.player.cursor();
+        if cur != self.cursor {
+            self.cursor = cur;
+            let _ = self.canvas.style().set_property("cursor", cur);
+        }
+        self.player.take_requests()
+    }
+
     fn draw(&mut self) {
         self.fit();
         let vp = Viewport { width_px: self.size.0, height_px: self.size.1, dpr: self.dpr };
@@ -100,6 +119,34 @@ pub struct FlintPlayer {
     inner: Rc<RefCell<Inner>>,
 }
 
+fn wall() -> f64 {
+    now()
+}
+
+fn random() -> f64 {
+    js_sys::Math::random()
+}
+
+/// Carries out what the movie asked for.
+pub(crate) fn handle_requests(canvas: &web_sys::HtmlCanvasElement, reqs: Vec<Request>) {
+    for r in reqs {
+        match r {
+            Request::Navigate { url, .. } => {
+                if let Some(w) = web_sys::window() {
+                    let _ = w.open_with_url_and_target(&url, "_blank");
+                }
+            }
+            Request::FsCommand { command, args } => {
+                dispatch(canvas, "flint:fscommand", obj(&[("command", command.into()), ("args", args.into())]));
+            }
+            Request::Error { kind, message } => {
+                dispatch(canvas, "flint:error", obj(&[("kind", kind.into()), ("message", message.into())]));
+            }
+            Request::Trace(m) => web_sys::console::log_1(&format!("trace: {m}").into()),
+        }
+    }
+}
+
 fn schedule(inner: &Rc<RefCell<Inner>>) {
     let Some(window) = web_sys::window() else {
         return;
@@ -116,7 +163,9 @@ fn schedule(inner: &Rc<RefCell<Inner>>) {
 #[wasm_bindgen]
 impl FlintPlayer {
     #[wasm_bindgen(constructor)]
-    pub fn new(canvas: web_sys::HtmlCanvasElement) -> Result<FlintPlayer, JsValue> {
+    pub fn new(canvas: web_sys::HtmlCanvasElement, options: Option<js_sys::Object>) -> Result<FlintPlayer, JsValue> {
+        let opt = |k: &str| options.as_ref().and_then(|o| js_sys::Reflect::get(o, &k.into()).ok()).filter(|v| !v.is_undefined());
+        let bench = opt("bench").map(|v| v.is_truthy()).unwrap_or(false);
         std::panic::set_hook(Box::new(|info| web_sys::console::error_1(&format!("flint: {info}").into())));
         let opts = obj(&[
             ("antialias", false.into()),
@@ -131,9 +180,17 @@ impl FlintPlayer {
             .ok_or_else(|| JsValue::from_str("WebGL2 is not available"))?
             .unchecked_into();
         let gl = glow::Context::from_webgl2_context(ctx);
+        let date = js_sys::Date::new_0();
         let mut player = Player::new(PlayerConfig {
             image_decoder: Box::new(images::WebImageDecoder::default()),
             quality: Quality::High,
+            bench,
+            // Bench runs start every clock at the same date.
+            epoch_ms: if bench { 1_262_304_000_000.0 } else { date.get_time() },
+            tz_offset_min: if bench { 0.0 } else { -date.get_timezone_offset() },
+            url: String::new(),
+            wall_clock: Some(wall),
+            random: Some(random),
         });
         player.attach_backend(Box::new(GlBackend::new(gl)));
         let inner = Rc::new(RefCell::new(Inner {
@@ -150,7 +207,10 @@ impl FlintPlayer {
             dpr: 1.0,
             sheet: false,
             first_frame_pending: false,
+            listeners: Vec::new(),
+            cursor: "default",
         }));
+        input::attach(&inner);
         let weak = Rc::downgrade(&inner);
         let cb = Closure::<dyn FnMut(f64)>::new(move |ts: f64| {
             let Some(inner) = weak.upgrade() else {
@@ -159,18 +219,16 @@ impl FlintPlayer {
             if inner.borrow().destroyed {
                 return;
             }
-            let first = {
+            let (first, reqs, canvas) = {
                 let mut i = inner.borrow_mut();
                 i.frame(ts);
-                if std::mem::take(&mut i.first_frame_pending) {
-                    i.first_frame_ms.map(|ms| (i.canvas.clone(), ms))
-                } else {
-                    None
-                }
+                let first = if std::mem::take(&mut i.first_frame_pending) { i.first_frame_ms } else { None };
+                (first, i.requests(), i.canvas.clone())
             };
-            if let Some((canvas, ms)) = first {
+            if let Some(ms) = first {
                 dispatch(&canvas, "flint:firstframe", obj(&[("ms", ms.into())]));
             }
+            handle_requests(&canvas, reqs);
             schedule(&inner);
         });
         inner.borrow_mut().raf = Some(cb);
@@ -180,7 +238,16 @@ impl FlintPlayer {
 
     /// Streams the SWF at `url` into the player.
     pub fn load(&self, url: String) {
-        self.inner.borrow_mut().load_start = now();
+        {
+            let mut i = self.inner.borrow_mut();
+            i.load_start = now();
+            let abs = web_sys::window()
+                .and_then(|w| w.location().href().ok())
+                .and_then(|base| web_sys::Url::new_with_base(&url, &base).ok())
+                .map(|u| u.href())
+                .unwrap_or_else(|| url.clone());
+            i.player.set_url(&abs);
+        }
         let inner = self.inner.clone();
         wasm_bindgen_futures::spawn_local(async move {
             let r = fetch::stream(&url, |chunk| {
@@ -280,6 +347,9 @@ impl FlintPlayer {
     pub fn destroy(&self) {
         let mut i = self.inner.borrow_mut();
         i.destroyed = true;
+        for l in std::mem::take(&mut i.listeners) {
+            l.remove();
+        }
         if let (Some(id), Some(w)) = (i.raf_id.take(), web_sys::window()) {
             let _ = w.cancel_animation_frame(id);
         }

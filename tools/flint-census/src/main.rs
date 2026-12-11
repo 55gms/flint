@@ -10,6 +10,8 @@
 
 mod check;
 mod collect;
+mod dump;
+mod play;
 mod report;
 mod sheet;
 
@@ -120,8 +122,24 @@ fn main() -> ExitCode {
         }),
         Some("frame1") => entries(&corpus)
             .and_then(|list| sheet::frame1(&list, Path::new(&arg(&args, "--out", "bench/out/scripts.json")))),
+        Some("actions") => entries(&corpus).and_then(|list| {
+            let id = arg(&args, "--game", "");
+            let e = list.iter().find(|e| e.id == id).ok_or(format!("no game {id}"))?;
+            let bytes = std::fs::read(&e.path).map_err(|err| format!("{}: {err}", e.path.display()))?;
+            print!("{}", dump::dump(&bytes)?);
+            Ok(true)
+        }),
+        Some("play") => entries(&corpus).and_then(|list| {
+            let id = arg(&args, "--game", "");
+            let e = list.iter().find(|e| e.id == id).ok_or(format!("no game {id}"))?;
+            let bytes = std::fs::read(&e.path).map_err(|err| format!("{}: {err}", e.path.display()))?;
+            let frames = arg(&args, "--frames", "100").parse().unwrap_or(100);
+            let depth = arg(&args, "--depth", "3").parse().unwrap_or(3);
+            print!("{}", play::play(&bytes, frames, &arg(&args, "--input", ""), depth));
+            Ok(true)
+        }),
         _ => {
-            eprintln!("usage: flint-census <run|check|sheet|frame1> [--corpus DIR] [--out DIR] [--game ID]");
+            eprintln!("usage: flint-census <run|check|sheet|frame1|actions|play> [--corpus DIR] [--out DIR] [--game ID]");
             return ExitCode::from(2);
         }
     };

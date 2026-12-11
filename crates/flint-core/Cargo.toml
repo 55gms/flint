@@ -4,6 +4,11 @@ version = "0.1.0"
 edition.workspace = true
 license.workspace = true
 
+[features]
+default = ["avm1"]
+avm1 = ["dep:flint-avm1"]
+
 [dependencies]
 flint-swf = { path = "../flint-swf" }
+flint-avm1 = { path = "../flint-avm1", optional = true }
 flate2 = { version = "1", default-features = false, features = ["rust_backend"] }

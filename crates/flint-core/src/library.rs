@@ -328,6 +328,7 @@ pub enum Character {
 pub struct Library {
     chars: HashMap<CharacterId, Character>,
     exports: HashMap<String, CharacterId>,
+    export_names: HashMap<CharacterId, String>,
     /// SymbolClass names (AS3), for plan 4.
     pub classes: HashMap<CharacterId, String>,
     /// DefineScalingGrid rectangles, for plan 5.
@@ -346,6 +347,16 @@ impl Library {
 
     pub fn exported(&self, name: &str) -> Option<CharacterId> {
         self.exports.get(name).copied()
+    }
+
+    /// Export lookup ignoring case (SWF 6 and older).
+    pub fn exported_ci(&self, name: &str) -> Option<CharacterId> {
+        self.exports.iter().find(|(k, _)| k.eq_ignore_ascii_case(name)).map(|(_, v)| *v)
+    }
+
+    /// The name a character was exported under.
+    pub fn export_name(&self, id: CharacterId) -> Option<&str> {
+        self.export_names.get(&id).map(String::as_str)
     }
 
     pub fn ids(&self) -> impl Iterator<Item = CharacterId> + '_ {
@@ -572,7 +583,9 @@ impl Library {
             }
             Tag::ExportAssets(list) => {
                 for (id, name) in list {
-                    self.exports.insert(name.decode(version).into_owned(), *id);
+                    let n = name.decode(version).into_owned();
+                    self.export_names.entry(*id).or_insert_with(|| n.clone());
+                    self.exports.insert(n, *id);
                 }
             }
             Tag::SymbolClass(list) => {

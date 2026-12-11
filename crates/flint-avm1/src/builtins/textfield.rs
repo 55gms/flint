@@ -1,5 +1,15 @@
-//! Filled in by a later task.
+//! TextField (filled in with text layout).
 
-use crate::Avm1;
+use crate::builtins::global;
+use crate::value::Value;
+use crate::{Avm1, Avm1Host, Res};
 
-pub fn init(_avm: &mut Avm1) {}
+fn ctor(_: &mut Avm1, _: &mut dyn Avm1Host, this: Value, _: &[Value]) -> Res<Value> {
+    Ok(this)
+}
+
+pub fn init(avm: &mut Avm1) {
+    let p = avm.protos.textfield;
+    let c = avm.new_class(ctor, None, p);
+    global(avm, "TextField", Value::Object(c));
+}

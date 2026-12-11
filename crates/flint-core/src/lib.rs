@@ -2,10 +2,16 @@
 //! It never touches the browser; each frame it emits a `CommandList` that a
 //! `RenderBackend` draws.
 
+#[cfg(feature = "avm1")]
+mod avm;
 pub mod bitmap;
 pub mod bounds;
 pub mod display;
+pub mod drawing;
+pub mod events;
+mod frame;
 pub mod geom;
+pub mod hit;
 pub mod library;
 pub mod morph;
 pub mod render;
@@ -19,10 +25,12 @@ use flint_swf::{Header, Rgb, StreamDecoder, SwfError, Tag, TagRecord, parse_tag,
 
 pub use bitmap::{ImageDecoder, NullImageDecoder, Rgba8Image};
 use display::{ClipState, DisplayTree, Node, NodeId, NodeKind};
+use events::{Drag, ScriptEvent};
+use frame::{Ctx, InitActions};
 use geom::{Bounds, ColorTransform, Matrix};
 use library::{Character, CharacterId, Library, ShapeDef, SpriteDef};
 use render::{BitmapHandle, BitmapInfo, BitmapLookup, Command, CommandList, RenderBackend, ShapeHandle, Viewport};
-use timeline::{Depth, PlaceState, Placement, Timeline};
+use timeline::Timeline;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Quality {
@@ -45,12 +53,47 @@ impl Quality {
 pub struct PlayerConfig {
     pub image_decoder: Box<dyn ImageDecoder>,
     pub quality: Quality,
+    /// Bench mode: seeded random numbers, and getTimer/Date advance by
+    /// exactly one frame's time per frame.
+    pub bench: bool,
+    /// Milliseconds since the epoch at start (Date), and the local
+    /// timezone's offset from UTC in minutes.
+    pub epoch_ms: f64,
+    pub tz_offset_min: f64,
+    /// The page URL the movie came from (`_url`, SharedObject paths).
+    pub url: String,
+    /// Wall clock for script timeouts (ms, any origin).
+    pub wall_clock: Option<fn() -> f64>,
+    /// Random numbers in [0, 1) outside bench mode.
+    pub random: Option<fn() -> f64>,
 }
 
 impl Default for PlayerConfig {
     fn default() -> Self {
-        PlayerConfig { image_decoder: Box::new(NullImageDecoder), quality: Quality::High }
+        PlayerConfig {
+            image_decoder: Box::new(NullImageDecoder),
+            quality: Quality::High,
+            bench: false,
+            epoch_ms: 0.0,
+            tz_offset_min: 0.0,
+            url: String::new(),
+            wall_clock: None,
+            random: None,
+        }
     }
+}
+
+/// Something the page must do for the movie.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Request {
+    /// getURL to an http(s) page: open it in a new tab.
+    Navigate { url: String, target: String },
+    /// fscommand.
+    FsCommand { command: String, args: String },
+    /// A script error worth a `flint:error` event (kind, message).
+    Error { kind: String, message: String },
+    /// trace() output.
+    Trace(String),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -64,10 +107,6 @@ pub struct Stats {
 pub const IMAGE_WAIT_MS: f64 = 500.0;
 /// Most frames one `tick` call runs.
 pub const MAX_FRAMES_PER_TICK: u32 = 4;
-/// Deepest sprite nesting instantiated (guards against self-containing
-/// sprites).
-const MAX_NESTING: u32 = 64;
-
 pub struct Player {
     config: PlayerConfig,
     decoder: StreamDecoder,
@@ -82,14 +121,41 @@ pub struct Player {
     wait_ms: f64,
     started: bool,
     pending_images: Vec<CharacterId>,
-    /// DoInitAction blocks (sprite id, actions), for plan 3.
-    pub init_actions: Vec<(CharacterId, library::ActionRef)>,
+    /// DoInitAction blocks of the root, by frame.
+    init: InitActions,
     backend: Option<Box<dyn RenderBackend>>,
     shapes: HashMap<ShapeKey, ShapeReg>,
     bitmap_handles: HashMap<CharacterId, BitmapHandle>,
     list: CommandList,
     /// Bumped whenever an image arrives, so cached layers redraw.
     image_epoch: u32,
+    /// Clips in creation order; each frame runs them newest first.
+    exec: Vec<NodeId>,
+    /// Work for the script engine, in order.
+    script_events: Vec<ScriptEvent>,
+    /// Nodes taken off the list this frame, freed after their unload
+    /// handlers ran.
+    graveyard: Vec<NodeId>,
+    /// Counter for default instance names (`instance1` …).
+    instances: u32,
+    /// getTimer, ms.
+    clock_ms: f64,
+    #[cfg_attr(not(feature = "avm1"), allow(dead_code))]
+    rng: u64,
+    /// Stage pixels.
+    mouse: (f32, f32),
+    mouse_down: bool,
+    hover: Option<NodeId>,
+    pressed: Option<NodeId>,
+    keys: [bool; 256],
+    last_key: (u8, u32),
+    drag: Option<Drag>,
+    /// What the page must do (navigation, fscommand, errors, traces).
+    pub requests: Vec<Request>,
+    /// Drawing API shapes registered with the backend: node, version.
+    drawn: HashMap<NodeId, (u32, ShapeHandle)>,
+    #[cfg(feature = "avm1")]
+    avm: Option<Box<flint_avm1::Avm1>>,
 }
 
 /// What a registered shape was made from.
@@ -138,12 +204,29 @@ impl Player {
             wait_ms: 0.0,
             started: false,
             pending_images: Vec::new(),
-            init_actions: Vec::new(),
+            init: InitActions::default(),
             backend: None,
             shapes: HashMap::new(),
             bitmap_handles: HashMap::new(),
             list: CommandList::default(),
             image_epoch: 0,
+            exec: Vec::new(),
+            script_events: Vec::new(),
+            graveyard: Vec::new(),
+            instances: 0,
+            clock_ms: 0.0,
+            rng: 0x2545_F491_4F6C_DD1D,
+            mouse: (0.0, 0.0),
+            mouse_down: false,
+            hover: None,
+            pressed: None,
+            keys: [false; 256],
+            last_key: (0, 0),
+            drag: None,
+            requests: Vec::new(),
+            drawn: HashMap::new(),
+            #[cfg(feature = "avm1")]
+            avm: Some(Box::new(flint_avm1::Avm1::new())),
         }
     }
 
@@ -241,10 +324,6 @@ impl Player {
         self.started
     }
 
-    fn version(&self) -> u8 {
-        self.header.as_ref().map(|h| h.version).unwrap_or(10)
-    }
-
     fn drain_tags(&mut self) {
         if self.header.is_none() {
             self.header = self.decoder.header().cloned();
@@ -271,7 +350,9 @@ impl Player {
             Tag::SetBackgroundColor(c) => self.background = *c,
             Tag::DoInitAction { sprite_id, actions } => {
                 let r = self.library.add_actions(actions);
-                self.init_actions.push((*sprite_id, r));
+                let f = self.root.timeline.building_frame();
+                self.init.list.push((f, *sprite_id, r));
+                self.init.done.push(false);
             }
             Tag::DefineSprite { id, frame_count, tags } => {
                 let sprite = build_sprite(&mut self.library, *id, *frame_count, tags, rec.offset, version);
@@ -299,11 +380,12 @@ impl Player {
         }
     }
 
-    fn ctx(&mut self) -> Ctx<'_> {
+    pub(crate) fn ctx(&mut self) -> Ctx<'_> {
+        let version = self.header.as_ref().map(|h| h.version).unwrap_or(10);
         Ctx {
             tree: &mut self.tree,
             lib: &self.library,
-            root_tl: &self.root.timeline,
+            root: &self.root,
             root_frames: if self.complete {
                 self.root.timeline.frames_loaded().max(1)
             } else {
@@ -313,7 +395,104 @@ impl Player {
             decoder: self.config.image_decoder.as_mut(),
             pending: &mut self.pending_images,
             nesting: 0,
+            events: &mut self.script_events,
+            exec: &mut self.exec,
+            graveyard: &mut self.graveyard,
+            instances: &mut self.instances,
+            init: &mut self.init,
+            version,
         }
+    }
+
+    fn frame_ms(&self) -> f64 {
+        let fps = self.header.as_ref().map(|h| h.frame_rate).unwrap_or(24.0);
+        let fps = if fps.is_finite() && fps >= 0.01 { fps } else { 12.0 };
+        1000.0 / fps as f64
+    }
+
+    /// The root's first frame: placements, its actions, then its load
+    /// event (after the actions, so `_root.onLoad` set there runs).
+    fn start(&mut self) {
+        let root = self.tree.root();
+        let mut c = self.ctx();
+        c.exec.push(root);
+        c.events.push(ScriptEvent::Created { node: root, init: Vec::new(), construct: Vec::new() });
+        c.goto_frame(root, 1, false);
+        c.frame_actions(root, 1);
+        c.clip_event(root, events::ClipEvent::Load);
+        if let Some(n) = self.tree.get_mut(root) {
+            n.script.initialized = true;
+        }
+        self.started = true;
+        self.run_scripts();
+        self.end_frame();
+    }
+
+    /// One frame of the AVM1 cycle: every clip (newest first) gets its
+    /// enterFrame event and moves its timeline on; then the queued
+    /// actions run.
+    fn run_frame(&mut self) {
+        self.exec.retain(|id| self.tree.get(*id).is_some_and(|n| !n.script.removed));
+        let list: Vec<NodeId> = self.exec.iter().rev().copied().collect();
+        for id in list {
+            self.ctx().run_frame(id);
+        }
+        self.run_scripts();
+        self.end_frame();
+    }
+
+    /// Frees removed nodes and lets the collector run.
+    fn end_frame(&mut self) {
+        for id in std::mem::take(&mut self.graveyard) {
+            self.tree.remove(id);
+        }
+        if !self.drawn.is_empty() {
+            let tree = &self.tree;
+            let mut dead = Vec::new();
+            self.drawn.retain(|id, (_, h)| {
+                let keep = tree.contains(*id);
+                if !keep {
+                    dead.push(*h);
+                }
+                keep
+            });
+            if let Some(b) = self.backend.as_mut() {
+                for h in dead {
+                    b.release_shape(h);
+                }
+            }
+        }
+        self.collect_garbage();
+    }
+
+    #[cfg(not(feature = "avm1"))]
+    fn run_scripts(&mut self) {
+        self.script_events.clear();
+    }
+
+    #[cfg(not(feature = "avm1"))]
+    fn script_clip_is_button(&mut self, _id: NodeId) -> bool {
+        false
+    }
+
+    #[cfg(not(feature = "avm1"))]
+    fn run_timers(&mut self) {}
+
+    #[cfg(not(feature = "avm1"))]
+    fn collect_garbage(&mut self) {}
+
+    fn version(&self) -> u8 {
+        self.header.as_ref().map(|h| h.version).unwrap_or(10)
+    }
+
+    /// The movie has DoInitAction blocks.
+    pub fn has_init_actions(&self) -> bool {
+        !self.init.list.is_empty()
+    }
+
+    /// getTimer: ms since the movie started.
+    pub fn timer_ms(&self) -> f64 {
+        self.clock_ms
     }
 
     /// Advances whole frames at the movie's frame rate, at most
@@ -324,16 +503,16 @@ impl Player {
         self.poll_images();
         if !self.started {
             if self.frames_loaded() >= 1 {
-                let root = self.tree.root();
-                self.ctx().goto_frame(root, 1, false);
-                self.started = true;
+                self.start();
                 self.acc_ms = 0.0;
             }
             return;
         }
-        let fps = self.header.as_ref().map(|h| h.frame_rate).unwrap_or(24.0);
-        let fps = if fps.is_finite() && fps >= 0.01 { fps } else { 12.0 };
-        let frame_ms = 1000.0 / fps as f64;
+        let frame_ms = self.frame_ms();
+        if !self.config.bench {
+            self.clock_ms += dt_ms.max(0.0);
+        }
+        self.run_timers();
         self.acc_ms += dt_ms.max(0.0);
         if !self.pending_images.is_empty() {
             self.wait_ms += dt_ms.max(0.0);
@@ -364,8 +543,10 @@ impl Player {
             self.tick(0.0);
             return;
         }
-        let root = self.tree.root();
-        self.ctx().run_clip(root);
+        if self.config.bench {
+            self.clock_ms += self.frame_ms();
+        }
+        self.run_frame();
     }
 
     pub fn stats(&self) -> Stats {
@@ -394,6 +575,23 @@ impl Player {
         Matrix { a: scale / 20.0, b: 0.0, c: 0.0, d: scale / 20.0, tx: ox - stage.x0 * scale / 20.0, ty: oy - stage.y0 * scale / 20.0 }
     }
 
+    /// A device pixel of the viewport in stage pixels.
+    pub fn stage_point(&self, vp: &Viewport, x_px: f32, y_px: f32) -> (f32, f32) {
+        let inv = self.view_matrix(vp).invert().unwrap_or_default();
+        let (x, y) = inv.apply(x_px, y_px);
+        (x / 20.0, y / 20.0)
+    }
+
+    /// The URL the movie was loaded from (`_url`, SharedObject paths).
+    pub fn set_url(&mut self, url: &str) {
+        self.config.url = url.to_string();
+    }
+
+    /// Takes what the page must do since the last call.
+    pub fn take_requests(&mut self) -> Vec<Request> {
+        std::mem::take(&mut self.requests)
+    }
+
     /// Builds this frame's command list. Shapes and bitmaps register with
     /// the attached backend the first time they are drawn.
     pub fn render(&mut self, viewport: Viewport) -> &CommandList {
@@ -405,7 +603,7 @@ impl Player {
         self.list.stage = stage.transform(&view);
         if self.started {
             let root = self.tree.root();
-            let mut d = Drawer { p: self, view_scale: view.a * 20.0 };
+            let mut d = Drawer { p: self, view_scale: view.a * 20.0, view };
             d.children(root, &view, &ColorTransform::IDENTITY, false);
         }
         &self.list
@@ -414,14 +612,14 @@ impl Player {
     /// Draws one character on its own (library contact sheets): `m` maps
     /// its twips to device pixels.
     pub fn draw_character(&mut self, id: CharacterId, ratio: u16, m: &Matrix, cx: &ColorTransform) {
-        let mut d = Drawer { p: self, view_scale: 1.0 };
+        let mut d = Drawer { p: self, view_scale: 1.0, view: Matrix::IDENTITY };
         d.character(id, ratio, m, cx);
     }
 
     /// Draws a shape that is not in the library (contact sheet masks),
     /// registered once under `key`.
     pub fn draw_own_shape(&mut self, key: ShapeKey, def: &Rc<ShapeDef>, m: &Matrix) {
-        let mut d = Drawer { p: self, view_scale: 1.0 };
+        let mut d = Drawer { p: self, view_scale: 1.0, view: Matrix::IDENTITY };
         d.shape(key, def, m, &ColorTransform::IDENTITY);
     }
 
@@ -465,6 +663,8 @@ struct Drawer<'a> {
     p: &'a mut Player,
     /// Device pixels per stage pixel, for filter sizes.
     view_scale: f32,
+    /// Stage twips to device pixels.
+    view: Matrix,
 }
 
 impl Drawer<'_> {
@@ -518,6 +718,33 @@ impl Drawer<'_> {
         if !n.visible && !in_mask {
             return;
         }
+        // A setMask mask is drawn only as its maskee's mask.
+        if n.script.is_mask && !in_mask {
+            return;
+        }
+        let masked_by = if in_mask { None } else { n.script.masked_by.filter(|m| self.p.tree.contains(*m)) };
+        if let Some(mk) = masked_by {
+            let pw = match self.p.tree.get(mk).and_then(|n| n.parent) {
+                Some(p) => self.p.world_matrix(p),
+                None => Matrix::IDENTITY,
+            };
+            let mm = self.view.mul(&pw);
+            self.emit(Command::PushMask);
+            self.node(mk, &mm, &ColorTransform::IDENTITY, true);
+            self.emit(Command::ActivateMask);
+            self.node_inner(id, parent_m, parent_cx, in_mask);
+            self.emit(Command::DeactivateMask);
+            self.node(mk, &mm, &ColorTransform::IDENTITY, true);
+            self.emit(Command::PopMask);
+            return;
+        }
+        self.node_inner(id, parent_m, parent_cx, in_mask);
+    }
+
+    fn node_inner(&mut self, id: NodeId, parent_m: &Matrix, parent_cx: &ColorTransform, in_mask: bool) {
+        let Some(n) = self.p.tree.get(id) else {
+            return;
+        };
         let m = parent_m.mul(&n.matrix);
         let cx = parent_cx.mul(&n.cxform);
         let kind = n.kind;
@@ -550,7 +777,11 @@ impl Drawer<'_> {
             }
         }
         match kind {
-            NodeKind::Clip(_) | NodeKind::Button(_) => self.children(id, &m, &cx, in_mask),
+            NodeKind::Clip(_) => {
+                self.drawing(id, &m, &cx);
+                self.children(id, &m, &cx, in_mask);
+            }
+            NodeKind::Button(_) => self.children(id, &m, &cx, in_mask),
             NodeKind::EditText(_) => {}
             k => self.character(k.character(), ratio, &m, &cx),
         }
@@ -560,6 +791,38 @@ impl Drawer<'_> {
         if pushed_blend {
             self.emit(Command::PopBlend);
         }
+    }
+
+    /// A clip's drawing API shape, registered again whenever it changed.
+    fn drawing(&mut self, id: NodeId, m: &Matrix, cx: &ColorTransform) {
+        let Some(n) = self.p.tree.get_mut(id) else {
+            return;
+        };
+        let Some(d) = n.script.drawing.as_mut() else {
+            return;
+        };
+        if d.is_empty() {
+            return;
+        }
+        let version = d.version;
+        let def = d.shape();
+        let Some(backend) = self.p.backend.as_mut() else {
+            return;
+        };
+        let handle = match self.p.drawn.get(&id) {
+            Some((v, h)) if *v == version => *h,
+            old => {
+                if let Some((_, h)) = old {
+                    backend.release_shape(*h);
+                }
+                let h = backend.register_shape(&def, &Lookup { lib: &self.p.library, handles: &self.p.bitmap_handles });
+                self.p.drawn.insert(id, (version, h));
+                h
+            }
+        };
+        let (sx, sy) = m.axis_scales();
+        let bucket = render::bucket_for(sx.max(sy) * 20.0);
+        self.emit(Command::DrawShape { shape: handle, bucket, transform: *m, cxform: *cx });
     }
 
     /// Draws a shape, morph, bitmap or static text character.
@@ -768,293 +1031,3 @@ fn build_sprite(lib: &mut Library, id: CharacterId, frame_count: u16, tags: &[u8
     sprite
 }
 
-/// The parts of the player a frame update touches, borrowed apart.
-struct Ctx<'a> {
-    tree: &'a mut DisplayTree,
-    lib: &'a Library,
-    root_tl: &'a Timeline,
-    root_frames: u16,
-    root_complete: bool,
-    decoder: &'a mut dyn ImageDecoder,
-    pending: &'a mut Vec<CharacterId>,
-    nesting: u32,
-}
-
-impl Ctx<'_> {
-    fn sprite(&self, id: CharacterId) -> Option<Rc<SpriteDef>> {
-        match self.lib.get(id) {
-            Some(Character::Sprite(s)) => Some(s.clone()),
-            _ => None,
-        }
-    }
-
-    /// Advances a playing clip one frame, then everything that was under it.
-    fn run_clip(&mut self, id: NodeId) {
-        let Some(node) = self.tree.get(id) else {
-            return;
-        };
-        let kids: Vec<NodeId> = node.children.values().copied().collect();
-        if let NodeKind::Clip(st) = node.kind {
-            if st.playing {
-                let (total, loops) = if st.sprite == 0 {
-                    (self.root_frames, self.root_complete)
-                } else {
-                    let s = self.sprite(st.sprite);
-                    (s.map(|s| s.frame_count.max(s.timeline.frames_loaded()).max(1)).unwrap_or(1), true)
-                };
-                let next = if st.frame < total {
-                    st.frame + 1
-                } else if loops && total > 1 {
-                    1
-                } else {
-                    st.frame
-                };
-                if next != st.frame {
-                    self.goto_frame(id, next, next == st.frame + 1);
-                }
-            }
-        }
-        for k in kids {
-            if let Some(n) = self.tree.get(k) {
-                if !n.children.is_empty() || matches!(n.kind, NodeKind::Clip(_)) {
-                    self.run_clip(k);
-                }
-            }
-        }
-    }
-
-    /// Puts clip `id` on `frame`. `sequential` (one frame forward) only
-    /// visits the depths that change; otherwise the whole list is diffed.
-    fn goto_frame(&mut self, id: NodeId, frame: u16, sequential: bool) {
-        let Some(NodeKind::Clip(mut st)) = self.tree.get(id).map(|n| n.kind) else {
-            return;
-        };
-        st.frame = frame;
-        if let Some(n) = self.tree.get_mut(id) {
-            n.kind = NodeKind::Clip(st);
-        }
-        let holder;
-        let tl: &Timeline = if st.sprite == 0 {
-            self.root_tl
-        } else {
-            match self.sprite(st.sprite) {
-                Some(s) => {
-                    holder = s;
-                    &holder.timeline
-                }
-                None => return,
-            }
-        };
-        if sequential {
-            let depths: Vec<Depth> = tl.changes_at(frame).to_vec();
-            for d in depths {
-                let p = tl.placement_at(d, frame);
-                self.apply_depth(id, d, p);
-            }
-        } else {
-            let wanted: Vec<(Depth, Placement)> = tl.state_at(frame).collect();
-            let stale: Vec<NodeId> = self
-                .tree
-                .get(id)
-                .map(|n| {
-                    n.children
-                        .iter()
-                        .filter(|(d, _)| **d < 0 || **d > u16::MAX as i32 || !wanted.iter().any(|(w, _)| *w as i32 == **d))
-                        .map(|(_, c)| *c)
-                        .collect()
-                })
-                .unwrap_or_default();
-            for c in stale {
-                if self.tree.get(c).is_some_and(|n| n.placed_by_timeline) {
-                    self.tree.remove(c);
-                }
-            }
-            for (d, p) in wanted {
-                self.apply_depth(id, d, Some(p));
-            }
-        }
-    }
-
-    fn apply_depth(&mut self, parent: NodeId, depth: Depth, p: Option<Placement>) {
-        let existing = self.tree.child_at(parent, depth as i32);
-        match (existing, p) {
-            (Some(e), None) => {
-                if self.tree.get(e).is_some_and(|n| n.placed_by_timeline) {
-                    self.tree.remove(e);
-                }
-            }
-            (Some(e), Some(p)) => {
-                let (by_tl, same) = match self.tree.get(e) {
-                    Some(n) => (n.placed_by_timeline, n.place_frame == p.start),
-                    None => (false, false),
-                };
-                if !by_tl {
-                    return;
-                }
-                if same {
-                    self.update(e, &p);
-                } else {
-                    self.tree.remove(e);
-                    self.create(parent, depth as i32, p.character, &p.state, p.start, true);
-                }
-            }
-            (None, Some(p)) => {
-                self.create(parent, depth as i32, p.character, &p.state, p.start, true);
-            }
-            (None, None) => {}
-        }
-    }
-
-    /// Brings a timeline instance up to its placement.
-    fn update(&mut self, id: NodeId, p: &Placement) {
-        let lib = self.lib;
-        let Some(n) = self.tree.get_mut(id) else {
-            return;
-        };
-        let mut changed = apply_state(n, &p.state);
-        if n.kind.character() != p.character {
-            // Replace: graphics swap their character and keep the instance.
-            let kind = match (n.kind, lib.get(p.character)) {
-                (NodeKind::Shape(_) | NodeKind::Morph(_) | NodeKind::Bitmap(_) | NodeKind::Text(_), Some(c)) => match c {
-                    Character::Shape(_) => Some(NodeKind::Shape(p.character)),
-                    Character::Morph(_) => Some(NodeKind::Morph(p.character)),
-                    Character::Bitmap(_) => Some(NodeKind::Bitmap(p.character)),
-                    Character::Text(_) => Some(NodeKind::Text(p.character)),
-                    _ => None,
-                },
-                _ => None,
-            };
-            if let Some(k) = kind {
-                n.kind = k;
-                changed = true;
-                self.request_images(k, p.character);
-            }
-        }
-        if changed {
-            self.tree.mark_dirty(id);
-        }
-    }
-
-    /// Creates an instance of `character` at `depth` under `parent`.
-    fn create(
-        &mut self,
-        parent: NodeId,
-        depth: i32,
-        character: CharacterId,
-        state: &PlaceState,
-        start: u16,
-        by_timeline: bool,
-    ) -> Option<NodeId> {
-        let kind = match self.lib.get(character)? {
-            Character::Shape(_) => NodeKind::Shape(character),
-            Character::Morph(_) => NodeKind::Morph(character),
-            Character::Bitmap(_) => NodeKind::Bitmap(character),
-            Character::Text(_) => NodeKind::Text(character),
-            Character::Sprite(_) => NodeKind::Clip(ClipState { sprite: character, frame: 0, playing: true }),
-            Character::Button(_) => NodeKind::Button(character),
-            Character::EditText(_) => NodeKind::EditText(character),
-            _ => return None,
-        };
-        if matches!(kind, NodeKind::Clip(_) | NodeKind::Button(_)) && self.nesting >= MAX_NESTING {
-            return None;
-        }
-        let mut node = Node::new(kind, depth);
-        apply_state(&mut node, state);
-        node.placed_by_timeline = by_timeline;
-        node.place_frame = start;
-        let id = self.tree.insert(parent, depth, node);
-        self.request_images(kind, character);
-        match kind {
-            NodeKind::Clip(_) => {
-                self.nesting += 1;
-                self.goto_frame(id, 1, false);
-                self.nesting -= 1;
-            }
-            NodeKind::Button(b) => {
-                self.nesting += 1;
-                self.build_button(id, b);
-                self.nesting -= 1;
-            }
-            _ => {}
-        }
-        Some(id)
-    }
-
-    /// A button's up-state records as its children.
-    fn build_button(&mut self, id: NodeId, button: CharacterId) {
-        let Some(Character::Button(b)) = self.lib.get(button) else {
-            return;
-        };
-        let b = b.clone();
-        for r in b.records.iter().filter(|r| r.states & flint_swf::tags::button::BUTTON_STATE_UP != 0) {
-            let mut state = PlaceState { matrix: Matrix::from_swf(&r.matrix), ..PlaceState::default() };
-            if let Some(c) = r.color_transform.as_ref() {
-                state.cxform = ColorTransform::from_swf(c);
-            } else if let Some(c) = b.cxform {
-                state.cxform = c;
-            }
-            if let Some(f) = &r.filters {
-                state.filters = Rc::from(f.as_slice());
-            }
-            if let Some(m) = r.blend_mode {
-                state.blend = m;
-            }
-            self.create(id, r.depth as i32, r.id, &state, 0, false);
-        }
-    }
-
-    /// Starts decoding the bitmaps a new or changed node draws.
-    fn request_images(&mut self, kind: NodeKind, character: CharacterId) {
-        let deps: Vec<CharacterId> = match (kind, self.lib.get(character)) {
-            (NodeKind::Bitmap(_), _) => vec![character],
-            (NodeKind::Shape(_), Some(Character::Shape(s))) => s.bitmap_deps.to_vec(),
-            (NodeKind::Morph(_), Some(Character::Morph(m))) => m
-                .fills
-                .iter()
-                .filter_map(|(f, _)| match f {
-                    flint_swf::FillStyle::Bitmap { id, .. } => Some(*id),
-                    _ => None,
-                })
-                .collect(),
-            _ => Vec::new(),
-        };
-        for id in deps {
-            if let Some(b) = self.lib.bitmap(id) {
-                if !b.request(self.decoder) && !self.pending.contains(&id) {
-                    self.pending.push(id);
-                }
-            }
-        }
-    }
-}
-
-/// Copies a placement's state onto a node; true if anything changed.
-fn apply_state(n: &mut Node, s: &PlaceState) -> bool {
-    let mut changed = false;
-    macro_rules! set {
-        ($field:ident, $v:expr) => {{
-            let v = $v;
-            if n.$field != v {
-                n.$field = v;
-                changed = true;
-            }
-        }};
-    }
-    set!(matrix, s.matrix);
-    set!(cxform, s.cxform);
-    set!(ratio, s.ratio);
-    set!(clip_depth, s.clip_depth.map(|d| d as i32));
-    set!(blend, s.blend);
-    set!(visible, s.visible);
-    set!(cache_as_bitmap, s.cache_as_bitmap);
-    if n.filters.as_slice() != &*s.filters {
-        n.filters = s.filters.to_vec();
-        changed = true;
-    }
-    let name = s.name.as_deref();
-    if n.name.as_deref() != name {
-        n.name = name.map(str::to_string);
-        changed = true;
-    }
-    changed
-}

@@ -50,6 +50,52 @@ impl NodeKind {
     }
 }
 
+/// `_xscale`, `_yscale` (fractions), `_rotation` and skew (radians) as a
+/// script last set or read them, so repeated sets do not drift the way a
+/// decomposed matrix would.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Xform {
+    pub sx: f64,
+    pub sy: f64,
+    pub rot: f64,
+    pub skew: f64,
+}
+
+/// Button states (the record flags).
+pub const BUTTON_UP: u8 = 0x01;
+pub const BUTTON_OVER: u8 = 0x02;
+pub const BUTTON_DOWN: u8 = 0x04;
+
+/// Script-visible state of a display object.
+#[derive(Debug, Clone, Default)]
+pub struct ScriptState {
+    /// Its first frame (and load event) has run.
+    pub initialized: bool,
+    /// Taken off the display list this frame; freed once its unload
+    /// handlers have run.
+    pub removed: bool,
+    /// A script moved, scaled, rotated or recoloured it: timeline
+    /// placements no longer change those.
+    pub transformed: bool,
+    pub xform: Option<Xform>,
+    /// onClipEvent handlers from its PlaceObject.
+    pub clip_actions: Option<std::rc::Rc<[crate::timeline::ClipActionRef]>>,
+    /// The export name it was attached by (attachMovie), for registerClass.
+    pub symbol: Option<std::rc::Rc<str>>,
+    /// Buttons: the state shown (BUTTON_UP / OVER / DOWN).
+    pub button_state: u8,
+    /// MovieClip.enabled / Button.enabled.
+    pub disabled: bool,
+    /// setMask: this node is a mask (not drawn itself).
+    pub is_mask: bool,
+    /// setMask: the node masking this one.
+    pub masked_by: Option<NodeId>,
+    /// The drawing API's shape, drawn under the children.
+    pub drawing: Option<Box<crate::drawing::Drawing>>,
+    /// The clip's movie (0: the root SWF).
+    pub swf: u32,
+}
+
 #[derive(Debug, Clone)]
 pub struct Node {
     pub kind: NodeKind,
@@ -75,6 +121,7 @@ pub struct Node {
     /// What its cached layer was drawn with: device matrix, colour
     /// transform and the player's image epoch.
     pub cached: Option<(Matrix, ColorTransform, u32)>,
+    pub script: ScriptState,
 }
 
 impl Node {
@@ -97,6 +144,7 @@ impl Node {
             place_frame: 0,
             dirty: true,
             cached: None,
+            script: ScriptState { button_state: BUTTON_UP, ..ScriptState::default() },
         }
     }
 
@@ -194,6 +242,75 @@ impl DisplayTree {
         }
         self.mark_dirty(parent);
         id
+    }
+
+    /// Takes a node off its parent's list but keeps it (and its subtree)
+    /// alive, marked removed, until `remove` frees it.
+    pub fn detach(&mut self, id: NodeId) {
+        let Some(node) = self.get(id) else {
+            return;
+        };
+        let parent = node.parent;
+        let depth = node.depth;
+        if let Some(p) = parent {
+            if let Some(pn) = self.get_mut(p) {
+                if pn.children.get(&depth) == Some(&id) {
+                    pn.children.remove(&depth);
+                }
+            }
+            self.mark_dirty(p);
+        }
+        let mut stack = vec![id];
+        while let Some(n) = stack.pop() {
+            if let Some(node) = self.get_mut(n) {
+                node.script.removed = true;
+                stack.extend(node.children.values().copied());
+            }
+        }
+        if let Some(n) = self.get_mut(id) {
+            n.parent = None;
+        }
+    }
+
+    /// Moves a child to another depth of the same parent (swapDepths); a
+    /// node already there takes the old depth.
+    pub fn move_depth(&mut self, id: NodeId, depth: i32) {
+        let Some(n) = self.get(id) else {
+            return;
+        };
+        let Some(parent) = n.parent else {
+            return;
+        };
+        let old = n.depth;
+        if old == depth {
+            return;
+        }
+        let other = self.child_at(parent, depth);
+        if let Some(p) = self.get_mut(parent) {
+            p.children.remove(&old);
+            p.children.insert(depth, id);
+            if let Some(o) = other {
+                p.children.insert(old, o);
+            }
+        }
+        if let Some(n) = self.get_mut(id) {
+            n.depth = depth;
+        }
+        if let Some(o) = other {
+            if let Some(n) = self.get_mut(o) {
+                n.depth = old;
+            }
+        }
+        self.mark_dirty(parent);
+    }
+
+    /// Every live node id (tools).
+    pub fn ids(&self) -> impl Iterator<Item = NodeId> + '_ {
+        self.slots
+            .iter()
+            .enumerate()
+            .filter(|(_, s)| s.node.is_some())
+            .map(|(i, s)| NodeId { index: i as u32, generation: s.generation })
     }
 
     /// Removes a node and everything under it.

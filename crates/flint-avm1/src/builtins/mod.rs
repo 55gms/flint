@@ -223,6 +223,36 @@ pub fn create() -> Avm1 {
     avm
 }
 
+/// Argument `i` as a number (NaN if absent).
+pub fn num(avm: &mut Avm1, h: &mut dyn Avm1Host, args: &[Value], i: usize) -> Res<f64> {
+    match args.get(i) {
+        Some(v) => avm.to_number(h, v),
+        None => Ok(f64::NAN),
+    }
+}
+
+/// Argument `i` as a string, or None when absent or undefined.
+pub fn opt_str(avm: &mut Avm1, h: &mut dyn Avm1Host, args: &[Value], i: usize) -> Res<Option<String>> {
+    match args.get(i) {
+        None | Some(Value::Undefined) | Some(Value::Null) => Ok(None),
+        Some(v) => Ok(Some(avm.to_string(h, v)?.to_string())),
+    }
+}
+
+/// The display object behind `this`.
+pub fn this_clip(avm: &mut Avm1, h: &mut dyn Avm1Host, this: &Value) -> Option<crate::DisplayId> {
+    avm.clip_of(h, this)
+}
+
+/// A new plain object with these number fields.
+pub fn object_with(avm: &mut Avm1, h: &mut dyn Avm1Host, fields: &[(&str, f64)]) -> Res<Value> {
+    let o = avm.new_object();
+    for (k, v) in fields {
+        avm.set_str(h, o, k, Value::Number(*v))?;
+    }
+    Ok(Value::Object(o))
+}
+
 /// Puts a value on `_global`.
 pub fn global(avm: &mut Avm1, name: &str, v: Value) {
     let g = avm.global;

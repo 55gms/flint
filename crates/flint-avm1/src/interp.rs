@@ -285,6 +285,7 @@ impl Avm1 {
                 self.construct_queue.clear();
                 break;
             }
+            self.pull(host);
             let q = match self.construct_queue.pop_front() {
                 Some(q) => q,
                 None => match self.queue.pop_front() {
@@ -311,15 +312,18 @@ impl Avm1 {
                     if !host.alive(clip) {
                         continue;
                     }
-                    for b in events {
-                        let _ = self.run_block(host, b, clip);
-                    }
                     if let Some(c) = ctor {
                         let o = self.clip_object(host, clip);
                         let pa = self.names.prototype;
                         if let Ok(Value::Object(p)) = self.get(host, c, pa) {
                             self.heap.get_mut(o).proto = Some(p);
                         }
+                    }
+                    for b in events {
+                        let _ = self.run_block(host, b, clip);
+                    }
+                    if let Some(c) = ctor {
+                        let o = self.clip_object(host, clip);
                         let ca = self.names.constructor_;
                         self.define_atom(o, ca, Value::Object(c), DONT_ENUM);
                         if host.version_of(clip) <= 5 {
@@ -763,6 +767,19 @@ impl Avm1 {
                 Ok(o.and_then(|o| self.clip_id(o)).filter(|d| host.alive(*d)))
             }
         }
+    }
+
+    /// A clip from a script value: a clip object, or a target path
+    /// resolved from the running code's target (natives use this).
+    pub fn target_value(&mut self, host: &mut dyn Avm1Host, v: &Value) -> Res<Option<DisplayId>> {
+        if let Value::Object(o) = v {
+            return Ok(self.clip_of(host, &Value::Object(*o)));
+        }
+        if self.frames.is_empty() {
+            return Ok(None);
+        }
+        let fi = self.frames.len() - 1;
+        self.target_from(host, fi, v)
     }
 
     fn make_function(&mut self, host: &mut dyn Avm1Host, fi: usize, def: &Rc<FuncDef>) -> ObjRef {
@@ -1701,10 +1718,14 @@ impl Avm1 {
                 let depth = self.pop(fi);
                 let name = self.pop(fi);
                 let src = self.pop(fi);
+                // CloneSprite's depth is unbiased (the compiler adds 16384);
+                // the method form and the host take script depths.
                 let depth = self.to_i32(host, &depth)?;
                 let name = self.to_string(host, &name)?;
-                if let Some(s) = self.target_from(host, fi, &src)? {
-                    host.duplicate(s, &name, depth);
+                if (0..=2_130_706_428).contains(&depth) {
+                    if let Some(s) = self.target_from(host, fi, &src)? {
+                        host.duplicate(s, &name, depth - 16384);
+                    }
                 }
             }
             I::RemoveSprite => {

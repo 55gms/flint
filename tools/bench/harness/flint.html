@@ -22,10 +22,9 @@ const ready = new Promise((resolve, reject) => {
 });
 window.__bench = { ready, frame: () => (player ? player.stats().frame : 0) };
 await init();
-player = new FlintPlayer(canvas);
-// ?bench=1 (set by capture.mjs) will seed Math.random and hide shell UI
-// in later plans; the player has no shell UI yet.
+// ?bench=1 (set by capture.mjs) seeds Math.random and fixes the clock.
 window.__flintBench = q.get("bench") === "1";
+player = new FlintPlayer(canvas, { bench: window.__flintBench });
 player.load(new URL(q.get("swf"), location.href).href);
 window.__player = player;
 </script>

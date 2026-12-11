@@ -175,6 +175,12 @@ impl Avm1 {
 
     // ---- properties ----
 
+    /// An own plain property by name (no getters, case-sensitive).
+    pub fn get_own(&mut self, obj: ObjRef, name: &str) -> Option<Value> {
+        let a = self.atoms.intern(name);
+        self.get_own_raw(obj, a)
+    }
+
     fn get_own_raw(&self, obj: ObjRef, a: Atom) -> Option<Value> {
         let o = self.heap.get(obj);
         o.props.get(&self.shapes, &self.atoms, a, false).map(|p| p.value.clone())
