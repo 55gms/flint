@@ -11,7 +11,8 @@ use crate::stream::TagRecord;
 use crate::tags::button::Button;
 use crate::tags::display::PlaceObject;
 use crate::tags::shape::{MorphShape, Shape};
-use crate::tags::{bitmap, button, control, display, shape};
+use crate::tags::text::{EditText, Font, Text};
+use crate::tags::{bitmap, button, control, display, media, shape, text};
 use crate::types::{ColorTransform, Rect, Rgb, SoundInfo};
 
 /// One parsed tag. Borrowed data points into the `TagRecord` it came from.
@@ -96,6 +97,78 @@ pub enum Tag<'a> {
         zlib_data: &'a [u8],
     },
 
+    // ---- Text, fonts, sound and video (Task 7) ----
+    /// DefineFont (10), DefineFont2 (48), DefineFont3 (75), DefineFont4 (91).
+    DefineFont(Font<'a>),
+    /// DefineFontInfo (13) and DefineFontInfo2 (62, `language` set).
+    DefineFontInfo {
+        version: u8,
+        id: u16,
+        name: SwfStr<'a>,
+        flags: u8,
+        language: Option<u8>,
+        codes: Vec<u16>,
+    },
+    DefineFontAlignZones {
+        id: u16,
+        thickness: u8,
+        zones: Vec<[(f32, f32); 2]>,
+    },
+    DefineFontName {
+        id: u16,
+        name: SwfStr<'a>,
+        copyright: SwfStr<'a>,
+    },
+    /// DefineText (11) and DefineText2 (33).
+    DefineText(Text),
+    DefineEditText(EditText<'a>),
+    CsmTextSettings {
+        id: u16,
+        use_flash_type: u8,
+        grid_fit: u8,
+        thickness: f32,
+        sharpness: f32,
+    },
+    /// Format: 0 native-endian PCM, 1 ADPCM, 2 MP3, 3 little-endian PCM,
+    /// 4-6 Nellymoser, 11 Speex. Rate: 0 5.5 kHz, 1 11, 2 22, 3 44.
+    DefineSound {
+        id: u16,
+        format: u8,
+        rate: u8,
+        is_16bit: bool,
+        stereo: bool,
+        sample_count: u32,
+        data: &'a [u8],
+    },
+    StartSound { id: u16, info: SoundInfo },
+    StartSound2 { class_name: SwfStr<'a>, info: SoundInfo },
+    /// SoundStreamHead (18) and SoundStreamHead2 (45).
+    SoundStreamHead {
+        version: u8,
+        playback_rate: u8,
+        playback_16bit: bool,
+        playback_stereo: bool,
+        format: u8,
+        rate: u8,
+        is_16bit: bool,
+        stereo: bool,
+        samples_per_block: u16,
+        latency_seek: Option<i16>,
+    },
+    SoundStreamBlock(&'a [u8]),
+    /// Codec: 2 Sorenson H.263, 3 screen video, 4 VP6, 5 VP6 alpha,
+    /// 6 screen video 2.
+    DefineVideoStream {
+        id: u16,
+        frames: u16,
+        width: u16,
+        height: u16,
+        deblocking: u8,
+        smoothing: bool,
+        codec: u8,
+    },
+    VideoFrame { stream_id: u16, frame: u16, data: &'a [u8] },
+
     // ---- Not parsed (yet) ----
     Unknown { code: u16, data: &'a [u8] },
 }
@@ -175,6 +248,26 @@ pub fn parse_tag<'a>(rec: &'a TagRecord, version: u8) -> Result<(Tag<'a>, usize)
         90 => bitmap::define_bits_jpeg3(r, true)?,
         20 => bitmap::define_bits_lossless(r, 1)?,
         36 => bitmap::define_bits_lossless(r, 2)?,
+        10 => text::define_font(r)?,
+        48 => text::define_font_2_3(r, 2)?,
+        75 => text::define_font_2_3(r, 3)?,
+        91 => text::define_font_4(r)?,
+        13 => text::define_font_info(r, 1)?,
+        62 => text::define_font_info(r, 2)?,
+        73 => text::define_font_align_zones(r)?,
+        88 => text::define_font_name(r)?,
+        11 => text::define_text(r, 1)?,
+        33 => text::define_text(r, 2)?,
+        37 => text::define_edit_text(r)?,
+        74 => text::csm_text_settings(r)?,
+        14 => media::define_sound(r)?,
+        15 => media::start_sound(r)?,
+        89 => media::start_sound_2(r)?,
+        18 => media::sound_stream_head(r, 1)?,
+        45 => media::sound_stream_head(r, 2)?,
+        19 => Tag::SoundStreamBlock(r.rest()),
+        60 => media::define_video_stream(r)?,
+        61 => media::video_frame(r)?,
         code => Tag::Unknown { code, data: r.rest() },
     };
     Ok((tag, r.remaining()))

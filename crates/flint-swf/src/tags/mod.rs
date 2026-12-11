@@ -5,4 +5,6 @@ pub(crate) mod bitmap;
 pub mod button;
 pub(crate) mod control;
 pub mod display;
+pub(crate) mod media;
 pub mod shape;
+pub mod text;

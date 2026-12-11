@@ -16,6 +16,7 @@ pub use stream::{Compression, Header, StreamDecoder, TagRecord, tag_records};
 pub use tag::{Tag, parse_tag, tag_name};
 pub use tags::button::{Button, ButtonAction, ButtonRecord};
 pub use tags::display::{ClipAction, PlaceAction, PlaceObject};
+pub use tags::text::{EditText, Font, Glyph, Text, TextLayout, TextRecord};
 pub use tags::shape::{
     FillStyle, LineStyle, MorphShape, Shape, ShapeRecord, ShapeStyles, read_shape, read_shape_records,
 };
