@@ -239,7 +239,7 @@ fn next_action<'a>(r: &mut Reader<'a>) -> Result<Option<Action<'a>>> {
                 register_count,
                 flags,
                 params,
-                body: r.bytes(size)?,
+                body: block(r, size),
             }
         }
         0x8F => {
@@ -252,9 +252,9 @@ fn next_action<'a>(r: &mut Reader<'a>) -> Result<Option<Action<'a>>> {
             } else {
                 CatchVar::Name(d.str()?)
             };
-            let try_body = r.bytes(try_size)?;
-            let catch_body = r.bytes(catch_size)?;
-            let finally_body = r.bytes(finally_size)?;
+            let try_body = block(r, try_size);
+            let catch_body = block(r, catch_size);
+            let finally_body = block(r, finally_size);
             Action::Try {
                 catch_var,
                 try_body,
@@ -265,7 +265,7 @@ fn next_action<'a>(r: &mut Reader<'a>) -> Result<Option<Action<'a>>> {
         0x94 => {
             let size = d.u16()? as usize;
             Action::With {
-                body: r.bytes(size)?,
+                body: block(r, size),
             }
         }
         0x96 => {
@@ -288,7 +288,7 @@ fn next_action<'a>(r: &mut Reader<'a>) -> Result<Option<Action<'a>>> {
             Action::DefineFunction {
                 name,
                 params,
-                body: r.bytes(size)?,
+                body: block(r, size),
             }
         }
         0x9D => Action::If(d.i16()?),
@@ -304,6 +304,15 @@ fn next_action<'a>(r: &mut Reader<'a>) -> Result<Option<Action<'a>>> {
         code => Action::Unknown { code, data },
     };
     Ok(Some(a))
+}
+
+/// A function, with or try block that follows its action record. One that
+/// runs past the end of `r` is cut there: obfuscators write With blocks
+/// longer than the function holding them, and Flash Player reads on into
+/// the enclosing code instead of failing.
+fn block<'a>(r: &mut Reader<'a>, size: usize) -> &'a [u8] {
+    let n = size.min(r.remaining());
+    r.bytes(n).unwrap_or(&[])
 }
 
 fn push_value<'a>(d: &mut Reader<'a>) -> Result<PushValue<'a>> {
