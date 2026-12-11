@@ -1,0 +1,12 @@
+{
+  "name": "flint-bench",
+  "private": true,
+  "type": "module",
+  "license": "AGPL-3.0-only",
+  "description": "Flint's test bench: capture frames from Flint, Ruffle and WAFlash and compare them.",
+  "dependencies": {
+    "pixelmatch": "^7.1.0",
+    "playwright": "^1.57.0",
+    "pngjs": "^7.0.0"
+  }
+}

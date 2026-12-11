@@ -1,0 +1,43 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>waflash bench</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/55gms/assets@28f2cc395f1ef1e4b81711e0e99ceab58ce29bb1/misc/flash/waflash/waflash-style.css">
+<style>html,body{margin:0;background:#000;overflow:hidden}</style>
+</head>
+<body>
+<div id="waflashContainer">
+<canvas class="waflashCanvas" id="canvas" tabindex="1"></canvas>
+<div id="waflashStatus" style="display:none"></div>
+</div>
+<script type="module">
+// Bench harness: the WAFlash build 55GMS pins, at a fixed size. ?swf=&w=&h=
+// WAFlash has no load event: it logs "WAFLASH> <status>" lines, and the
+// SWF is running once the status reads "Playing...".
+import { createWaflash } from "https://cdn.jsdelivr.net/gh/55gms/assets@28f2cc395f1ef1e4b81711e0e99ceab58ce29bb1/misc/flash/waflash/waflash-player.min.js";
+const q = new URLSearchParams(location.search);
+const w = Number(q.get("w") || 800), h = Number(q.get("h") || 600);
+const canvas = document.getElementById("canvas");
+canvas.style.width = w + "px";
+canvas.style.height = h + "px";
+let start = 0, frames = 0;
+const log = console.log.bind(console);
+const ready = new Promise((resolve, reject) => {
+  console.log = (...a) => {
+    log(...a);
+    if (!start && typeof a[0] === "string" && /^WAFLASH> Playing/.test(a[0])) {
+      start = performance.now();
+      const tick = () => { frames++; requestAnimationFrame(tick); };
+      requestAnimationFrame(tick);
+      resolve();
+    }
+  };
+  setTimeout(() => reject(new Error("waflash: not playing after 60 s")), 60000);
+});
+// WAFlash exposes no frame counter: count animation frames since ready.
+window.__bench = { ready, frame: () => frames };
+createWaflash(new URL(q.get("swf"), location.href).href, {});
+</script>
+</body>
+</html>

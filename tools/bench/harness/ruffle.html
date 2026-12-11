@@ -1,0 +1,46 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>ruffle bench</title>
+<style>html,body{margin:0;background:#000}#player{display:block}</style>
+<script src="https://cdn.jsdelivr.net/gh/55gms/assets@28f2cc395f1ef1e4b81711e0e99ceab58ce29bb1/misc/flash/ruffle.js"></script>
+</head>
+<body>
+<div id="stage"></div>
+<script>
+// Bench harness: the Ruffle build 55GMS pins, at a fixed size. ?swf=&w=&h=
+const q = new URLSearchParams(location.search);
+const w = Number(q.get("w") || 800), h = Number(q.get("h") || 600);
+let start = 0, rate = 0;
+const ruffle = window.RufflePlayer.newest();
+const player = ruffle.createPlayer();
+player.id = "player";
+player.style.width = w + "px";
+player.style.height = h + "px";
+document.getElementById("stage").append(player);
+const ready = new Promise((resolve, reject) => {
+  player.addEventListener("loadedmetadata", () => {
+    start = performance.now();
+    rate = (player.metadata && player.metadata.frameRate) || 0;
+    resolve();
+  }, { once: true });
+  player.addEventListener("loadeddata", () => {}, { once: true });
+  setTimeout(() => reject(new Error("ruffle: no metadata after 60 s")), 60000);
+});
+// Ruffle exposes no frame counter: estimate from the frame rate.
+window.__bench = { ready, frame: () => (start ? Math.floor(((performance.now() - start) / 1000) * rate) : 0) };
+player.load({
+  url: new URL(q.get("swf"), location.href).href,
+  autoplay: "on",
+  splashScreen: false,
+  unmuteOverlay: "hidden",
+  preferredRenderer: "webgl",
+  letterbox: "on",
+  contextMenu: "off",
+  warnOnUnsupportedContent: false,
+  allowScriptAccess: false,
+});
+</script>
+</body>
+</html>
