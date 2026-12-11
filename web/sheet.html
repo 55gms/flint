@@ -1,0 +1,59 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>flint library sheet</title>
+<style>
+html,body{margin:0;background:#c8c8c8;font:10px/12px monospace}
+#wrap{position:relative;width:2048px;height:2048px}
+#canvas{display:block;width:2048px;height:2048px}
+.l{position:absolute;height:12px;white-space:nowrap;color:#000}
+#bar{position:fixed;right:8px;top:8px;background:#fff;padding:4px 8px;font:12px sans-serif}
+</style>
+</head>
+<body>
+<div id="wrap"><canvas id="canvas"></canvas></div>
+<div id="bar"></div>
+<script type="module">
+// Library contact sheet: every shape, morph (ratios 0, 32768, 65535),
+// bitmap and static text of a corpus game at x0.25, x1 and x8, labelled
+// with its character id. ?game=<id>&page=<n> (0-based)[&only=<char id>].
+// No scripts run.
+import init, { FlintPlayer } from "./pkg/flint_web.js";
+const q = new URLSearchParams(location.search);
+const game = q.get("game");
+const pageNo = Number(q.get("page") || 0);
+const canvas = document.getElementById("canvas");
+let done;
+const ready = new Promise((resolve, reject) => (done = { resolve, reject }));
+window.__bench = { ready, frame: () => 0, pages: 0 };
+await init();
+const player = new FlintPlayer(canvas);
+player.pause();
+canvas.addEventListener("flint:error", (e) => done.reject(new Error(e.detail.message)));
+canvas.addEventListener("flint:loaded", () => {
+  const tryDraw = () => {
+    const r = player.render_library(pageNo, q.has("only") ? Number(q.get("only")) : undefined);
+    if (!r) return requestAnimationFrame(tryDraw);
+    window.__bench.pages = r.pages;
+    const wrap = document.getElementById("wrap");
+    for (const c of r.cells) {
+      if (c.scale !== 1) continue;
+      const l = document.createElement("div");
+      l.className = "l";
+      l.style.left = c.x - r.cell - 4 + "px";
+      l.style.top = c.y + r.cell + "px";
+      l.textContent = c.kind === "morph" ? `${c.id} r${c.ratio}` : `${c.id} ${c.kind[0]}`;
+      wrap.append(l);
+    }
+    if (q.get("bench") !== "1") document.getElementById("bar").textContent = `${game} page ${pageNo + 1} of ${r.pages}`;
+    else document.getElementById("bar").remove();
+    requestAnimationFrame(() => requestAnimationFrame(() => done.resolve()));
+  };
+  tryDraw();
+});
+player.load(`/corpus/${game}.swf`);
+window.__player = player;
+</script>
+</body>
+</html>

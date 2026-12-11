@@ -145,6 +145,7 @@ name = "flint-census"
 version = "0.1.0"
 dependencies = [
  "flate2",
+ "flint-core",
  "flint-swf",
  "lzma-rs",
  "serde",

@@ -9,6 +9,7 @@ pub mod geom;
 pub mod library;
 pub mod morph;
 pub mod render;
+pub mod sheet;
 pub mod timeline;
 
 use std::collections::HashMap;
@@ -415,6 +416,13 @@ impl Player {
     pub fn draw_character(&mut self, id: CharacterId, ratio: u16, m: &Matrix, cx: &ColorTransform) {
         let mut d = Drawer { p: self, view_scale: 1.0 };
         d.character(id, ratio, m, cx);
+    }
+
+    /// Draws a shape that is not in the library (contact sheet masks),
+    /// registered once under `key`.
+    pub fn draw_own_shape(&mut self, key: ShapeKey, def: &Rc<ShapeDef>, m: &Matrix) {
+        let mut d = Drawer { p: self, view_scale: 1.0 };
+        d.shape(key, def, m, &ColorTransform::IDENTITY);
     }
 
     /// Starts a hand-built command list (library contact sheets).

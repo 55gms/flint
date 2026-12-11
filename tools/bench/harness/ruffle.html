@@ -35,9 +35,10 @@ player.load({
   autoplay: "on",
   splashScreen: false,
   unmuteOverlay: "hidden",
-  preferredRenderer: "webgl",
+  preferredRenderer: q.get("renderer") || "webgl",
   letterbox: "on",
   contextMenu: "off",
+  quality: q.get("quality") || "high",
   warnOnUnsupportedContent: false,
   allowScriptAccess: false,
 });

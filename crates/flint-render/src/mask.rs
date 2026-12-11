@@ -67,8 +67,8 @@ impl MaskState {
                     gl.stencil_op(glow::KEEP, glow::KEEP, glow::INCR);
                 }
                 MaskMode::Pop => {
+                    // `level` still counts this mask until `pop`.
                     gl.color_mask(false, false, false, false);
-                    gl.stencil_func(glow::EQUAL, self.level as i32 + 1, 0xff);
                     gl.stencil_op(glow::KEEP, glow::KEEP, glow::DECR);
                 }
             }

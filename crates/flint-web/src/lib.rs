@@ -28,6 +28,10 @@ struct Inner {
     raf: Option<Closure<dyn FnMut(f64)>>,
     size: (u32, u32),
     dpr: f32,
+    /// A contact sheet is shown: the movie no longer runs or draws.
+    sheet: bool,
+    /// flint:firstframe is dispatched once no borrow is held.
+    first_frame_pending: bool,
 }
 
 fn now() -> f64 {
@@ -76,11 +80,14 @@ impl Inner {
         if self.first_frame_ms.is_none() && self.player.started() {
             let ms = now() - self.load_start;
             self.first_frame_ms = Some(ms);
-            dispatch(&self.canvas, "flint:firstframe", obj(&[("ms", ms.into())]));
+            self.first_frame_pending = true;
         }
     }
 
     fn frame(&mut self, ts: f64) {
+        if self.sheet {
+            return;
+        }
         let dt = self.last_ts.map(|l| ts - l).unwrap_or(0.0);
         self.last_ts = Some(ts);
         self.player.tick(if self.playing { dt } else { 0.0 });
@@ -141,6 +148,8 @@ impl FlintPlayer {
             raf: None,
             size: (0, 0),
             dpr: 1.0,
+            sheet: false,
+            first_frame_pending: false,
         }));
         let weak = Rc::downgrade(&inner);
         let cb = Closure::<dyn FnMut(f64)>::new(move |ts: f64| {
@@ -150,7 +159,18 @@ impl FlintPlayer {
             if inner.borrow().destroyed {
                 return;
             }
-            inner.borrow_mut().frame(ts);
+            let first = {
+                let mut i = inner.borrow_mut();
+                i.frame(ts);
+                if std::mem::take(&mut i.first_frame_pending) {
+                    i.first_frame_ms.map(|ms| (i.canvas.clone(), ms))
+                } else {
+                    None
+                }
+            };
+            if let Some((canvas, ms)) = first {
+                dispatch(&canvas, "flint:firstframe", obj(&[("ms", ms.into())]));
+            }
             schedule(&inner);
         });
         inner.borrow_mut().raf = Some(cb);
@@ -172,13 +192,17 @@ impl FlintPlayer {
             })
             .await;
             let r = r.and_then(|_| inner.borrow_mut().player.finish_bytes().map_err(|e| e.to_string()));
-            let i = inner.borrow();
-            if i.destroyed {
-                return;
-            }
+            // Listeners may call back into the player: no borrow held.
+            let canvas = {
+                let i = inner.borrow();
+                if i.destroyed {
+                    return;
+                }
+                i.canvas.clone()
+            };
             match r {
-                Ok(()) => dispatch(&i.canvas, "flint:loaded", JsValue::NULL),
-                Err(m) => dispatch(&i.canvas, "flint:error", obj(&[("message", m.into())])),
+                Ok(()) => dispatch(&canvas, "flint:loaded", JsValue::NULL),
+                Err(m) => dispatch(&canvas, "flint:error", obj(&[("message", m.into())])),
             }
         });
     }
@@ -214,6 +238,42 @@ impl FlintPlayer {
             ("draws", (s.draw_commands as u32).into()),
             ("bytesIn", (i.player.bytes_in() as f64).into()),
             ("firstFrameMs", i.first_frame_ms.map(JsValue::from).unwrap_or(JsValue::NULL)),
+        ])
+    }
+
+    /// Stops the movie and draws page `page` (0-based) of the library's
+    /// contact sheet (`flint_core::sheet`). Call it once the movie has
+    /// loaded. Returns null while images are still decoding (call again
+    /// next frame), else `{ pages, cell, label, cells: [{ id, kind, ratio,
+    /// scale, x, y }] }` in page pixels. `only` (a character id, or
+    /// undefined) draws that character's cells alone.
+    pub fn render_library(&self, page: u32, only: Option<u16>) -> JsValue {
+        use flint_core::sheet;
+        let mut i = self.inner.borrow_mut();
+        i.sheet = true;
+        i.playing = false;
+        i.fit();
+        let vp = Viewport { width_px: i.size.0, height_px: i.size.1, dpr: i.dpr };
+        let Some(cells) = i.player.render_sheet(page as usize, only, vp) else {
+            return JsValue::NULL;
+        };
+        let pages = sheet::page_count(&sheet::items(i.player.library()));
+        let list = js_sys::Array::new();
+        for c in &cells {
+            list.push(&obj(&[
+                ("id", c.item.id.into()),
+                ("kind", c.item.kind.name().into()),
+                ("ratio", c.item.ratio.into()),
+                ("scale", c.scale.into()),
+                ("x", c.x.into()),
+                ("y", c.y.into()),
+            ]));
+        }
+        obj(&[
+            ("pages", (pages as u32).into()),
+            ("cell", sheet::CELL.into()),
+            ("label", sheet::LABEL.into()),
+            ("cells", list.into()),
         ])
     }
 

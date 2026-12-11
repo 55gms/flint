@@ -3,11 +3,15 @@
 //! `flint-census run [--corpus corpus] [--out census]` writes
 //! `census.json` and `CENSUS.md`; `flint-census check [--corpus corpus]`
 //! runs the chunk-equality, truncation and byte-flip passes. Both exit
-//! non-zero on failure.
+//! non-zero on failure. `flint-census sheet [--game <id|all>] [--out
+//! bench/out/sheets]` writes library contact sheet SWFs for Ruffle, and
+//! `flint-census frame1 [--out bench/out/scripts.json]` lists the games
+//! whose frame at 1500 ms depends on scripts (see `sheet.rs`).
 
 mod check;
 mod collect;
 mod report;
+mod sheet;
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -111,8 +115,13 @@ fn main() -> ExitCode {
             std::panic::set_hook(Box::new(|info| eprintln!("panic: {info}")));
             check(&corpus)
         }
+        Some("sheet") => entries(&corpus).and_then(|list| {
+            sheet::sheets(&list, &arg(&args, "--game", "all"), Path::new(&arg(&args, "--out", "bench/out/sheets")))
+        }),
+        Some("frame1") => entries(&corpus)
+            .and_then(|list| sheet::frame1(&list, Path::new(&arg(&args, "--out", "bench/out/scripts.json")))),
         _ => {
-            eprintln!("usage: flint-census <run|check> [--corpus DIR] [--out DIR]");
+            eprintln!("usage: flint-census <run|check|sheet|frame1> [--corpus DIR] [--out DIR] [--game ID]");
             return ExitCode::from(2);
         }
     };

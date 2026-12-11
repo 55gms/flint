@@ -7,6 +7,13 @@
 // (`flash-page` and `ruffle` -> ruffle, `waflash` -> waflash). Each game
 // is shown at its stage's aspect ratio fitted inside 800x600, DPR 1, so
 // no player letterboxes. A game that fails gets <ms>.error.txt instead.
+//
+//   node tools/bench/capture.mjs --sheet --game <id|all> --player flint|ref [--at 1000]
+//
+// captures library contact sheets instead, one shot per page, into
+// <out>/sheet/<player>/<id>/<page>.png: Flint draws web/sheet.html, and the
+// reference is always Ruffle, drawing the page SWFs `flint-census sheet`
+// wrote to <out>/sheets/<id>/ (run that first).
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -14,9 +21,9 @@ import { chromium } from "playwright";
 import { serve } from "./serve.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
-const PORT = 8787 + 10;
+const PORT = Number(arg("port", "8797"));
 const READY_TIMEOUT = 60000;
-const JOBS = 3;
+const JOBS = Number(arg("jobs", "3"));
 
 function arg(name, def) {
   const i = process.argv.indexOf(`--${name}`);
@@ -24,6 +31,7 @@ function arg(name, def) {
 }
 
 const game = arg("game", "all");
+const sheetMode = process.argv.includes("--sheet");
 const which = arg("player");
 const at = (arg("at", "1500") || "").split(",").map(Number).filter((n) => n >= 0).sort((a, b) => a - b);
 const out = path.resolve(root, arg("out", "bench/out"));
@@ -48,6 +56,43 @@ export function fitSize(stage) {
   const [sw, sh] = stage && stage[0] > 0 && stage[1] > 0 ? stage : [800, 600];
   const s = Math.min(800 / sw, 600 / sh);
   return [Math.max(1, Math.round(sw * s)), Math.max(1, Math.round(sh * s))];
+}
+
+async function captureSheet(browser, g) {
+  const player = which === "flint" ? "flint" : "ruffle";
+  const index = path.join(out, "sheets", g.id, "index.json");
+  if (!fs.existsSync(index)) {
+    console.log(`${g.id}: no ${path.relative(root, index)}; run flint-census sheet`);
+    return;
+  }
+  const { width: w, height: h, pages } = JSON.parse(fs.readFileSync(index, "utf8"));
+  const dir = path.join(out, "sheet", player, g.id);
+  fs.mkdirSync(dir, { recursive: true });
+  for (const f of fs.readdirSync(dir)) fs.rmSync(path.join(dir, f));
+  const settle = at[0];
+  for (let n = 0; n < pages.length; n++) {
+    const page = await browser.newPage({ viewport: { width: w, height: h }, deviceScaleFactor: 1 });
+    const errors = [];
+    page.on("pageerror", (e) => errors.push(`pageerror: ${e.message}`));
+    const url =
+      player === "flint"
+        ? `/web/sheet.html?${new URLSearchParams({ game: g.id, page: n, bench: 1 })}`
+        : `/tools/bench/harness/ruffle.html?${new URLSearchParams({ swf: `/bench/out/sheets/${g.id}/${n}.swf`, w, h })}`;
+    try {
+      await page.goto(`http://127.0.0.1:${PORT}${url}`);
+      await page.waitForFunction(() => window.__bench, null, { timeout: READY_TIMEOUT });
+      await page.evaluate((t) => Promise.race([window.__bench.ready, new Promise((_, r) => setTimeout(() => r(new Error("not ready")), t))]), READY_TIMEOUT);
+      if (player !== "flint") await page.waitForTimeout(settle);
+      const el = page.locator(player === "flint" ? "#wrap" : "#player").first();
+      await el.screenshot({ path: path.join(dir, `${n}.png`), animations: "allow" });
+    } catch (e) {
+      fs.writeFileSync(path.join(dir, `${n}.error.txt`), [e.message, ...errors].join("\n") + "\n");
+      console.log(`${player} ${g.id} page ${n} FAILED: ${e.message.split("\n")[0]}`);
+    } finally {
+      await page.close();
+    }
+  }
+  console.log(`${player} ${g.id} ${pages.length} pages`);
 }
 
 async function captureOne(browser, g) {
@@ -96,7 +141,7 @@ const browser = await chromium.launch({
 const queue = [...games];
 await Promise.all(
   Array.from({ length: Math.min(JOBS, queue.length) }, async () => {
-    while (queue.length) await captureOne(browser, queue.shift());
+    while (queue.length) await (sheetMode ? captureSheet : captureOne)(browser, queue.shift());
   }),
 );
 await browser.close();
