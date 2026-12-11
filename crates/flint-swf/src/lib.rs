@@ -1,5 +1,7 @@
 //! Flint SWF parser.
 
+pub mod abc;
+pub mod avm1;
 pub mod error;
 pub mod read;
 pub mod stream;
@@ -20,3 +22,5 @@ pub use tags::text::{EditText, Font, Glyph, Text, TextLayout, TextRecord};
 pub use tags::shape::{
     FillStyle, LineStyle, MorphShape, Shape, ShapeRecord, ShapeStyles, read_shape, read_shape_records,
 };
+pub use avm1::{Action, CatchVar, PushValue, action_name, decode_actions};
+pub use abc::{AbcFile, Op, decode_ops, op_name, parse_abc};
