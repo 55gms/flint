@@ -31,6 +31,7 @@ function arg(name, def) {
 }
 
 const game = arg("game", "all");
+const resume = process.argv.includes("--resume");
 const sheetMode = process.argv.includes("--sheet");
 const which = arg("player");
 const at = (arg("at", "1500") || "").split(",").map(Number).filter((n) => n >= 0).sort((a, b) => a - b);
@@ -43,7 +44,7 @@ if (!["flint", "ref"].includes(which) || !at.length) {
 const manifest = JSON.parse(fs.readFileSync(path.join(root, "corpus/manifest.json"), "utf8"));
 const census = JSON.parse(fs.readFileSync(path.join(root, "census/census.json"), "utf8"));
 const stages = new Map(census.games.map((g) => [g.id, g.stage]));
-const games = manifest.filter((g) => g.status === "ok" && (game === "all" || g.id === game));
+const games = manifest.filter((g) => g.status === "ok" && (game === "all" || game.split(",").includes(g.id)));
 if (!games.length) {
   console.error(`no corpus game ${game}`);
   process.exit(2);
@@ -68,9 +69,19 @@ async function captureSheet(browser, g) {
   const { width: w, height: h, pages } = JSON.parse(fs.readFileSync(index, "utf8"));
   const dir = path.join(out, "sheet", player, g.id);
   fs.mkdirSync(dir, { recursive: true });
-  for (const f of fs.readdirSync(dir)) fs.rmSync(path.join(dir, f));
+  if (!resume) for (const f of fs.readdirSync(dir)) fs.rmSync(path.join(dir, f));
   const settle = at[0];
   for (let n = 0; n < pages.length; n++) {
+    if (resume && fs.existsSync(path.join(dir, `${n}.png`))) continue;
+    fs.rmSync(path.join(dir, `${n}.error.txt`), { force: true });
+    if (!(await sheetPage(browser, player, g, n, w, h, dir, settle))) await sheetPage(browser, player, g, n, w, h, dir, settle);
+  }
+  console.log(`${player} ${g.id} ${pages.length} pages`);
+}
+
+/** One contact-sheet page; false (and <page>.error.txt) when it fails. */
+async function sheetPage(browser, player, g, n, w, h, dir, settle) {
+  {
     const page = await browser.newPage({ viewport: { width: w, height: h }, deviceScaleFactor: 1 });
     const errors = [];
     page.on("pageerror", (e) => errors.push(`pageerror: ${e.message}`));
@@ -84,15 +95,17 @@ async function captureSheet(browser, g) {
       await page.evaluate((t) => Promise.race([window.__bench.ready, new Promise((_, r) => setTimeout(() => r(new Error("not ready")), t))]), READY_TIMEOUT);
       if (player !== "flint") await page.waitForTimeout(settle);
       const el = page.locator(player === "flint" ? "#wrap" : "#player").first();
-      await el.screenshot({ path: path.join(dir, `${n}.png`), animations: "allow" });
+      await el.screenshot({ path: path.join(dir, `${n}.png`), animations: "allow", timeout: 120000 });
+      fs.rmSync(path.join(dir, `${n}.error.txt`), { force: true });
+      return true;
     } catch (e) {
       fs.writeFileSync(path.join(dir, `${n}.error.txt`), [e.message, ...errors].join("\n") + "\n");
       console.log(`${player} ${g.id} page ${n} FAILED: ${e.message.split("\n")[0]}`);
+      return false;
     } finally {
       await page.close();
     }
   }
-  console.log(`${player} ${g.id} ${pages.length} pages`);
 }
 
 async function captureOne(browser, g) {
