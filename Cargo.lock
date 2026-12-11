@@ -141,6 +141,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "flint-avm1"
+version = "0.1.0"
+dependencies = [
+ "flint-heap",
+ "flint-swf",
+]
+
+[[package]]
 name = "flint-census"
 version = "0.1.0"
 dependencies = [

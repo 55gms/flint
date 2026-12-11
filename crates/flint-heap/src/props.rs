@@ -188,6 +188,13 @@ impl<V> PropMap<V> {
         }
     }
 
+    pub fn values_mut(&mut self) -> Box<dyn Iterator<Item = &mut V> + '_> {
+        match self {
+            PropMap::Shaped { slots, .. } => Box::new(slots.iter_mut()),
+            PropMap::Dict { values, .. } => Box::new(values.iter_mut().flatten()),
+        }
+    }
+
     pub fn values(&self) -> Box<dyn Iterator<Item = &V> + '_> {
         match self {
             PropMap::Shaped { slots, .. } => Box::new(slots.iter()),
