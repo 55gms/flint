@@ -1,0 +1,12 @@
+[workspace]
+resolver = "2"
+members = ["crates/flint-swf", "tools/flint-census"]
+
+[workspace.package]
+edition = "2024"
+license = "AGPL-3.0-only"
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1

@@ -1,0 +1,642 @@
+[
+  {
+    "id": "bloxrz",
+    "player": "waflash",
+    "page": "misc/bloxrz/index.html",
+    "url": "https://cdn.jsdelivr.net/gh/iceconey14/the_swf_archive@main/bloxorz.swf",
+    "file": "corpus/bloxrz.swf",
+    "sha256": "b9f58fee0c22f4cb7bf6b6d78c9042902204c41820748a4e3861a3c60281148c",
+    "bytes": 2207385,
+    "status": "ok"
+  },
+  {
+    "id": "deal-or-no-deal",
+    "player": "waflash",
+    "page": "misc/deal-or-no-deal/index.html",
+    "url": "https://cdn.jsdelivr.net/gh/kfm5/a@main/deal-or-no-deal/dealornodeal.swf",
+    "file": "corpus/deal-or-no-deal.swf",
+    "sha256": "d0f8c97b421d49cb30520ae1c0b8b5b54632fc7637e6551bcd00ef7239a8e4a4",
+    "bytes": 830651,
+    "status": "ok"
+  },
+  {
+    "id": "flash-1on1soccer",
+    "player": "flash-page",
+    "page": null,
+    "url": "https://cdn.jsdelivr.net/gh/55gms/assets@28f2cc395f1ef1e4b81711e0e99ceab58ce29bb1/misc/flash/swf/1on1soccer.swf",
+    "file": "corpus/flash-1on1soccer.swf",
+    "sha256": "e5973e1e4b3cbffec858f9e53461f19b9aa1416533f5407aa52c61bfbb6c739f",
+    "bytes": 299590,
+    "status": "ok"
+  },
+  {
+    "id": "flash-alien-hominid",
+    "player": "flash-page",
+    "page": null,
+    "url": "https://cdn.jsdelivr.net/gh/55gms/assets@28f2cc395f1ef1e4b81711e0e99ceab58ce29bb1/misc/flash/swf/alien-hominid.swf",
+    "file": "corpus/flash-alien-hominid.swf",
+    "sha256": "06c8bf04fd9a3d49fa9e1fe7bb54e4f085aae4163f7f9fbca55c8622bc2a6278",
+    "bytes": 2037879,
+    "status": "ok"
+  },
+  {
+    "id": "flash-bloons-tower-defense-2",
+    "player": "flash-page",
+    "page": null,
+    "url": "https://cdn.jsdelivr.net/gh/55gms/assets@28f2cc395f1ef1e4b81711e0e99ceab58ce29bb1/misc/flash/swf/bloons-tower-defense-2.swf",
+    "file": "corpus/flash-bloons-tower-defense-2.swf",
+    "sha256": "172c22458d7d81a0f0f8b2073c7f317ea2bb11bbd4ea1736b84848a39668e456",
+    "bytes": 778215,
+    "status": "ok"
+  },
+  {
+    "id": "flash-bloonstd1",
+    "player": "flash-page",
+    "page": null,
+    "url": "https://cdn.jsdelivr.net/gh/55gms/assets@28f2cc395f1ef1e4b81711e0e99ceab58ce29bb1/misc/flash/swf/bloonstd1.swf",
+    "file": "corpus/flash-bloonstd1.swf",
+    "sha256": "557161b713d5697b6567860c93eb3da5492b3fe1e7f9080ea93f33438daa9f8a",
+    "bytes": 471570,
+    "status": "ok"
+  },
+  {
+    "id": "flash-bloonstd3",
+    "player": "flash-page",
+    "page": null,
+    "url": "https://cdn.jsdelivr.net/gh/55gms/assets@28f2cc395f1ef1e4b81711e0e99ceab58ce29bb1/misc/flash/swf/bloonstd3.swf",
+    "file": "corpus/flash-bloonstd3.swf",
+    "sha256": "78d464fcb52f6119c97a674aceebb2005753d5d1a0a8d4fa8f6218604f7b3849",
+    "bytes": 1400848,
+    "status": "ok"
+  },
+  {
+    "id": "flash-cubefield",
+    "player": "flash-page",
+    "page": null,
+    "url": "https://cdn.jsdelivr.net/gh/55gms/assets@28f2cc395f1ef1e4b81711e0e99ceab58ce29bb1/misc/flash/swf/cubefield.swf",
+    "file": "corpus/flash-cubefield.swf",
+    "sha256": "95dff8b0428e886fe33394fee40c6b53473157f6d5b00ceb1bdb7d382ee71fda",
+    "bytes": 80711,
+    "status": "ok"
+  },
+  {
+    "id": "flash-duck-life",
+    "player": "flash-page",
+    "page": null,
+    "url": "https://cdn.jsdelivr.net/gh/55gms/assets@28f2cc395f1ef1e4b81711e0e99ceab58ce29bb1/misc/flash/swf/duck-life.swf",
+    "file": "corpus/flash-duck-life.swf",
+    "sha256": "8a4b700285066913a405e2f1fdc31de0d222c99cb688c20feb57646592513031",
+    "bytes": 1282227,
+    "status": "ok"
+  },
+  {
+    "id": "flash-duck-life-2",
+    "player": "flash-page",
+    "page": null,
+    "url": "https://cdn.jsdelivr.net/gh/55gms/assets@28f2cc395f1ef1e4b81711e0e99ceab58ce29bb1/misc/flash/swf/duck-life-2.swf",
+    "file": "corpus/flash-duck-life-2.swf",
+    "sha256": "14b319363d1ab550f2f220ae977b71d3d52e299945054df008b147c93480af89",
+    "bytes": 1860020,
+    "status": "ok"
+  },
+  {
+    "id": "flash-duck-life-3",
+    "player": "flash-page",
+    "page": null,
+    "url": "https://cdn.jsdelivr.net/gh/55gms/assets@28f2cc395f1ef1e4b81711e0e99ceab58ce29bb1/misc/flash/swf/duck-life-3.swf",
+    "file": "corpus/flash-duck-life-3.swf",
+    "sha256": "96394b2c99f8c4a9235736a0b56f4b36d8e3cdd9d5b73dc5abfa20e8de59d622",
+    "bytes": 6051049,
+    "status": "ok"
+  },
+  {
+    "id": "flash-duck-life-4",
+    "player": "flash-page",
+    "page": null,
+    "url": "https://cdn.jsdelivr.net/gh/55gms/assets@28f2cc395f1ef1e4b81711e0e99ceab58ce29bb1/misc/flash/swf/duck-life-4.swf",
+    "file": "corpus/flash-duck-life-4.swf",
+    "sha256": "6b339df269dc7ea3741599c1d71378e16450a5a15fa64334a28f7acfea5ecab3",
+    "bytes": 8874311,
+    "status": "ok"
+  },
+  {
+    "id": "flash-fancy-pants-adventure2",
+    "player": "flash-page",
+    "page": null,
+    "url": "https://cdn.jsdelivr.net/gh/55gms/assets@28f2cc395f1ef1e4b81711e0e99ceab58ce29bb1/misc/flash/swf/fancy-pants-adventure2.swf",
+    "file": "corpus/flash-fancy-pants-adventure2.swf",
+    "sha256": "cd1b51038135333a520109f146f93c2be03e6d6694130fd2bc0ce2352610f17a",
+    "bytes": 9472177,
+    "status": "ok"
+  },
+  {
+    "id": "flash-fancypantsadventure",
+    "player": "flash-page",
+    "page": null,
+    "url": "https://cdn.jsdelivr.net/gh/55gms/assets@28f2cc395f1ef1e4b81711e0e99ceab58ce29bb1/misc/flash/swf/fancypantsadventure.swf",
+    "file": "corpus/flash-fancypantsadventure.swf",
+    "sha256": "eb8988d34ead8a2c28819442af6c0eb58d93b16b6810e3e05f125252d45f3642",
+    "bytes": 2690822,
+    "status": "ok"
+  },
+  {
+    "id": "flash-gmayhem2",
+    "player": "flash-page",
+    "page": null,
+    "url": "https://cdn.jsdelivr.net/gh/55gms/assets@28f2cc395f1ef1e4b81711e0e99ceab58ce29bb1/misc/flash/swf/gmayhem2.swf",
+    "file": "corpus/flash-gmayhem2.swf",
+    "sha256": "86ada75cbc7c9f06e8e03e3f38df326b2847c766de79d52188a5c293879f1f38",
+    "bytes": 8882538,
+    "status": "ok"
+  },
+  {
+    "id": "flash-gun-mayhem-3",
+    "player": "flash-page",
+    "page": null,
+    "url": "https://cdn.jsdelivr.net/gh/55gms/assets@28f2cc395f1ef1e4b81711e0e99ceab58ce29bb1/misc/flash/swf/gun-mayhem-3.swf",
+    "file": "corpus/flash-gun-mayhem-3.swf",
+    "sha256": "6a52c8c105afc1f65b938d27e4ab8c4a0de959fd2e6cfdc5520776b75ee266c8",
+    "bytes": 7268278,
+    "status": "ok"
+  },
+  {
+    "id": "flash-happywheels",
+    "player": "flash-page",
+    "page": null,
+    "url": "https://cdn.jsdelivr.net/gh/55gms/assets@28f2cc395f1ef1e4b81711e0e99ceab58ce29bb1/misc/flash/swf/happywheels.swf",
+    "file": "corpus/flash-happywheels.swf",
+    "sha256": "07acb26c6a47b878ebcae4c9be1f700d6cef3302d07c707b61210f74a9a34495",
+    "bytes": 3894899,
+    "status": "ok"
+  },
+  {
+    "id": "flash-hobo",
+    "player": "flash-page",
+    "page": null,
+    "url": "https://cdn.jsdelivr.net/gh/55gms/assets@28f2cc395f1ef1e4b81711e0e99ceab58ce29bb1/misc/flash/swf/hobo.swf",
+    "file": "corpus/flash-hobo.swf",
+    "sha256": "bac2ce02a078dad91d91144a576bacdfb4e872fd2d6ef2b053eb472df84cba35",
+    "bytes": 4967978,
+    "status": "ok"
+  },
+  {
+    "id": "flash-hobo-2",
+    "player": "flash-page",
+    "page": null,
+    "url": "https://cdn.jsdelivr.net/gh/55gms/assets@28f2cc395f1ef1e4b81711e0e99ceab58ce29bb1/misc/flash/swf/hobo-2.swf",
+    "file": "corpus/flash-hobo-2.swf",
+    "sha256": "9a59e49481c35a9a9f8475300eb6683afb8ab247b629eca143a34a518286116a",
+    "bytes": 5147172,
+    "status": "ok"
+  },
+  {
+    "id": "flash-hobo-3",
+    "player": "flash-page",
+    "page": null,
+    "url": "https://cdn.jsdelivr.net/gh/55gms/assets@28f2cc395f1ef1e4b81711e0e99ceab58ce29bb1/misc/flash/swf/hobo-3.swf",
+    "file": "corpus/flash-hobo-3.swf",
+    "sha256": "27fd29d4fc1bc7b5cb66f5787921f57e6c166362afc5e049bbf7ba4d5c617457",
+    "bytes": 5694921,
+    "status": "ok"
+  },
+  {
+    "id": "flash-hobo-4",
+    "player": "flash-page",
+    "page": null,
+    "url": "https://cdn.jsdelivr.net/gh/55gms/assets@28f2cc395f1ef1e4b81711e0e99ceab58ce29bb1/misc/flash/swf/hobo-4.swf",
+    "file": "corpus/flash-hobo-4.swf",
+    "sha256": "fb42eb259601a52bf07d6f65cb6e7eaf80b47256dc6e1077ba8c32c2d361771a",
+    "bytes": 6330237,
+    "status": "ok"
+  },
+  {
+    "id": "flash-hobo-5",
+    "player": "flash-page",
+    "page": null,
+    "url": "https://cdn.jsdelivr.net/gh/55gms/assets@28f2cc395f1ef1e4b81711e0e99ceab58ce29bb1/misc/flash/swf/hobo-5.swf",
+    "file": "corpus/flash-hobo-5.swf",
+    "sha256": "50be7ec0857ac26e8b65bdb3c995b84c50b88fe74d5b3bc19580fff77e6abc6c",
+    "bytes": 8110172,
+    "status": "ok"
+  },
+  {
+    "id": "flash-hobo-6",
+    "player": "flash-page",
+    "page": null,
+    "url": "https://cdn.jsdelivr.net/gh/55gms/assets@28f2cc395f1ef1e4b81711e0e99ceab58ce29bb1/misc/flash/swf/hobo-6.swf",
+    "file": "corpus/flash-hobo-6.swf",
+    "sha256": "032c63a45a39961d7ec1d7345fa36cd2b5692c36778baca61734f2de92843aec",
+    "bytes": 6783068,
+    "status": "ok"
+  },
+  {
+    "id": "flash-hobo-7",
+    "player": "flash-page",
+    "page": null,
+    "url": "https://cdn.jsdelivr.net/gh/55gms/assets@28f2cc395f1ef1e4b81711e0e99ceab58ce29bb1/misc/flash/swf/hobo-7.swf",
+    "file": "corpus/flash-hobo-7.swf",
+    "sha256": "4cf8c3be580c7e14baa4281c4b99d3ebe263ffa7261249389d5a91d04e86d42f",
+    "bytes": 7170232,
+    "status": "ok"
+  },
+  {
+    "id": "flash-learn-to-fly-2",
+    "player": "flash-page",
+    "page": null,
+    "url": "https://cdn.jsdelivr.net/gh/55gms/assets@28f2cc395f1ef1e4b81711e0e99ceab58ce29bb1/misc/flash/swf/learn-to-fly-2.swf",
+    "file": "corpus/flash-learn-to-fly-2.swf",
+    "sha256": "9e074e19931e5e1c02fa0e51c872dc27b8913fa4e9874f856d0fa952479ee6a6",
+    "bytes": 5368783,
+    "status": "ok"
+  },
+  {
+    "id": "flash-tetris",
+    "player": "flash-page",
+    "page": null,
+    "url": "https://cdn.jsdelivr.net/gh/55gms/assets@28f2cc395f1ef1e4b81711e0e99ceab58ce29bb1/misc/flash/swf/tetris.swf",
+    "file": "corpus/flash-tetris.swf",
+    "sha256": "3e84eb3747a556f32aa145d402601f6164252a5b5974f5db6a39ef5d31253223",
+    "bytes": 14461,
+    "status": "ok"
+  },
+  {
+    "id": "flash-thebindingofisaac",
+    "player": "flash-page",
+    "page": null,
+    "url": "https://cdn.jsdelivr.net/gh/55gms/assets@28f2cc395f1ef1e4b81711e0e99ceab58ce29bb1/misc/flash/swf/thebindingofisaac.swf",
+    "file": "corpus/flash-thebindingofisaac.swf",
+    "sha256": "789263064d381cf9221612891b3b6c516274024ee9629aa1a0920310806182b1",
+    "bytes": 9253069,
+    "status": "ok"
+  },
+  {
+    "id": "flash-whack_your_computer_12_ways",
+    "player": "flash-page",
+    "page": null,
+    "url": "https://cdn.jsdelivr.net/gh/55gms/assets@28f2cc395f1ef1e4b81711e0e99ceab58ce29bb1/misc/flash/swf/whack_your_computer_12_ways.swf",
+    "file": "corpus/flash-whack_your_computer_12_ways.swf",
+    "sha256": "cf8569d002d4f1e941eb84664638b6c479f665e5f8a03900d68251fbb10c25f5",
+    "bytes": 2146978,
+    "status": "ok"
+  },
+  {
+    "id": "flash-whack-your-boss-24",
+    "player": "flash-page",
+    "page": null,
+    "url": "https://cdn.jsdelivr.net/gh/55gms/assets@28f2cc395f1ef1e4b81711e0e99ceab58ce29bb1/misc/flash/swf/whack-your-boss-24.swf",
+    "file": "corpus/flash-whack-your-boss-24.swf",
+    "sha256": "a2ca85603e77314fcc0a944f7adb5d48ffcd6c39d7be80c0695369a72c6521e8",
+    "bytes": 3935042,
+    "status": "ok"
+  },
+  {
+    "id": "flash-whack-your-ex",
+    "player": "flash-page",
+    "page": null,
+    "url": "https://cdn.jsdelivr.net/gh/55gms/assets@28f2cc395f1ef1e4b81711e0e99ceab58ce29bb1/misc/flash/swf/whack-your-ex.swf",
+    "file": "corpus/flash-whack-your-ex.swf",
+    "sha256": "6f548c28091ea01766f268ede9e482c8367dce61d9c4015d5d7cfadf8a787f46",
+    "bytes": 1796896,
+    "status": "ok"
+  },
+  {
+    "id": "flash-worlds-hardest-game-2",
+    "player": "flash-page",
+    "page": null,
+    "url": "https://cdn.jsdelivr.net/gh/55gms/assets@28f2cc395f1ef1e4b81711e0e99ceab58ce29bb1/misc/flash/swf/worlds-hardest-game-2.swf",
+    "file": "corpus/flash-worlds-hardest-game-2.swf",
+    "sha256": "ac53e85871cb9fd18e5b32dd4209286632275023ad197b68ea165e439f820e0f",
+    "bytes": 2377358,
+    "status": "ok"
+  },
+  {
+    "id": "gunblood",
+    "player": "waflash",
+    "page": "misc/gunblood/index.html",
+    "url": "https://cdn.jsdelivr.net/gh/55gms/assets@e6dafba78d77deea9bf03d88e4d94efec394ef58/misc/gunblood/swf.swf",
+    "file": "corpus/gunblood.swf",
+    "sha256": "4ed3f9be4dc31e9968947fc09e4e7f65c96b26199b8107dc6c18f5f9bebb4d6c",
+    "bytes": 1898732,
+    "status": "ok"
+  },
+  {
+    "id": "henry-stickmin-breaking-the-bank",
+    "player": "ruffle",
+    "page": "misc/henry-stickmin-breaking-the-bank/index.html",
+    "url": "https://cdn.jsdelivr.net/gh/55gms/assets@e6dafba78d77deea9bf03d88e4d94efec394ef58/misc/henry-stickmin-breaking-the-bank/breaking-the-bank.swf",
+    "file": "corpus/henry-stickmin-breaking-the-bank.swf",
+    "sha256": "dfbd9ae58e9e505aae7d0edb26e7c2aa5d46e63815ccfbcbb8158dc982f7e835",
+    "bytes": 3143678,
+    "status": "ok"
+  },
+  {
+    "id": "henry-stickmin-escaping-the-prison",
+    "player": "ruffle",
+    "page": "misc/henry-stickmin-escaping-the-prison/index.html",
+    "url": "https://cdn.jsdelivr.net/gh/55gms/assets@e6dafba78d77deea9bf03d88e4d94efec394ef58/misc/henry-stickmin-escaping-the-prison/escapingtheprison.swf",
+    "file": "corpus/henry-stickmin-escaping-the-prison.swf",
+    "sha256": "8802816b7cd80255e6588c539a70edde61270e7be77b482fc0cdebe385537705",
+    "bytes": 9734373,
+    "status": "ok"
+  },
+  {
+    "id": "henry-stickmin-fleeing-the-complex",
+    "player": "ruffle",
+    "page": "misc/henry-stickmin-fleeing-the-complex/index.html",
+    "url": "https://cdn.jsdelivr.net/gh/55gms/assets@e6dafba78d77deea9bf03d88e4d94efec394ef58/misc/henry-stickmin-fleeing-the-complex/5.swf",
+    "file": "corpus/henry-stickmin-fleeing-the-complex.swf",
+    "sha256": "",
+    "bytes": 0,
+    "status": "http-404"
+  },
+  {
+    "id": "henry-stickmin-infiltrating-the-airship",
+    "player": "ruffle",
+    "page": "misc/henry-stickmin-infiltrating-the-airship/index.html",
+    "url": "https://cdn.jsdelivr.net/gh/55gms/assets@e6dafba78d77deea9bf03d88e4d94efec394ef58/misc/henry-stickmin-infiltrating-the-airship/infiltratingtheairship.swf",
+    "file": "corpus/henry-stickmin-infiltrating-the-airship.swf",
+    "sha256": "",
+    "bytes": 0,
+    "status": "http-404"
+  },
+  {
+    "id": "henry-stickmin-stealing-the-diamond",
+    "player": "ruffle",
+    "page": "misc/henry-stickmin-stealing-the-diamond/index.html",
+    "url": "https://cdn.jsdelivr.net/gh/55gms/assets@e6dafba78d77deea9bf03d88e4d94efec394ef58/misc/henry-stickmin-stealing-the-diamond/stealingthediamond.swf",
+    "file": "corpus/henry-stickmin-stealing-the-diamond.swf",
+    "sha256": "5352d5302dec2049cf29920a7929c32a921e492c8fbec12d357be18de2bd9b8f",
+    "bytes": 14589227,
+    "status": "ok"
+  },
+  {
+    "id": "impossible-quiz",
+    "player": "waflash",
+    "page": "misc/impossible-quiz/index.html",
+    "url": "https://cdn.jsdelivr.net/gh/55gms/assets@e6dafba78d77deea9bf03d88e4d94efec394ef58/misc/impossible-quiz/swf.swf",
+    "file": "corpus/impossible-quiz.swf",
+    "sha256": "03d860b0f0bcdea0620bbb0fd4e771113fd2f72639fc8b9725ed9e4c14ef1121",
+    "bytes": 8369962,
+    "status": "ok"
+  },
+  {
+    "id": "impossible-quiz2",
+    "player": "waflash",
+    "page": "misc/impossible-quiz2/index.html",
+    "url": "https://cdn.jsdelivr.net/gh/55gms/assets@ebf9186ef591082d1704bdb3a8a834263b164368/misc/impossible-quiz2/swf.swf",
+    "file": "corpus/impossible-quiz2.swf",
+    "sha256": "e74c784e23d5e00b765955573bc51ec73ae563516235ce8eb020e9b43c1eb648",
+    "bytes": 9814030,
+    "status": "ok"
+  },
+  {
+    "id": "learn-to-fly",
+    "player": "waflash",
+    "page": "misc/learn-to-fly/index.html",
+    "url": "https://cdn.jsdelivr.net/gh/55gms/assets@58a8abcbb34a8f5f220ee1fd564aa76ecf5a7917/misc/learn-to-fly/swf.swf",
+    "file": "corpus/learn-to-fly.swf",
+    "sha256": "0b266f35fd6566a633a0cc1af249db2692ad50341244454d8475b2fc458b7bc7",
+    "bytes": 20396835,
+    "status": "ok"
+  },
+  {
+    "id": "learntofly",
+    "player": "ruffle",
+    "page": "misc/learntofly/index.html",
+    "url": "https://cdn.jsdelivr.net/gh/55gms/assets@e6dafba78d77deea9bf03d88e4d94efec394ef58/misc/learntofly/learntofly.swf",
+    "file": "corpus/learntofly.swf",
+    "sha256": "1793925d71e001907651599ea0ba787da6123cb06b2cec5669bc60900c1b4750",
+    "bytes": 892238,
+    "status": "ok"
+  },
+  {
+    "id": "murder",
+    "player": "ruffle",
+    "page": "misc/murder/index.html",
+    "url": "https://cdn.jsdelivr.net/gh/55gms/assets@e6dafba78d77deea9bf03d88e4d94efec394ef58/misc/murder/murder.swf",
+    "file": "corpus/murder.swf",
+    "sha256": "32056ecdf140d4bfbc4486f29288797883713b9ad1743006d5263ce47c5efda6",
+    "bytes": 7924723,
+    "status": "ok"
+  },
+  {
+    "id": "papas-papas-cheeseria",
+    "player": "waflash",
+    "page": "misc/papas/papas-cheeseria/index.html",
+    "url": "https://cdn.jsdelivr.net/gh/55gms/assets@613e64206592aeed6abb31dac727edbc99fd263e/misc/papas/papas-cheeseria/papascheeseria.swf",
+    "file": "corpus/papas-papas-cheeseria.swf",
+    "sha256": "bcd49a30f8831922fbcc0059c65ec8bf1fdd9d21eea2a026c4a173cfcbb83691",
+    "bytes": 12339497,
+    "status": "ok"
+  },
+  {
+    "id": "papas-papas-cupcakeria",
+    "player": "waflash",
+    "page": "misc/papas/papas-cupcakeria/index.html",
+    "url": "https://cdn.jsdelivr.net/gh/rednotsus/papas-games@main/storage/papas-cupcakeria.swf",
+    "file": "corpus/papas-papas-cupcakeria.swf",
+    "sha256": "24ab664ccb2c3d9a2b25d25f09b4a2656efc0d23fde4a8599b698663b0f35ddb",
+    "bytes": 8915548,
+    "status": "ok"
+  },
+  {
+    "id": "papas-papas-donuteria",
+    "player": "waflash",
+    "page": "misc/papas/papas-donuteria/index.html",
+    "url": "https://cdn.jsdelivr.net/gh/rednotsus/papas-games@main/storage/papas-donuteria.swf",
+    "file": "corpus/papas-papas-donuteria.swf",
+    "sha256": "a9bca4dbccc9583e68709875336e509faf795459fec2ca5da502d882e552044c",
+    "bytes": 12211903,
+    "status": "ok"
+  },
+  {
+    "id": "papas-papas-freezeria",
+    "player": "waflash",
+    "page": "misc/papas/papas-freezeria/index.html",
+    "url": "https://cdn.jsdelivr.net/gh/rednotsus/papas-games@main/storage/papas-freezeria.swf",
+    "file": "corpus/papas-papas-freezeria.swf",
+    "sha256": "b42a8f2c38718a84c3035aec3a46890f7d5746381db4ef521f3f67b91a82da7c",
+    "bytes": 5774429,
+    "status": "ok"
+  },
+  {
+    "id": "papas-papas-hot-doggeria",
+    "player": "waflash",
+    "page": "misc/papas/papas-hot-doggeria/index.html",
+    "url": "https://cdn.jsdelivr.net/gh/rednotsus/papas-games@main/storage/papas-hot-doggeria.swf",
+    "file": "corpus/papas-papas-hot-doggeria.swf",
+    "sha256": "e5b0c568ee006c6b096680dfb773dedbad2194882c9ba261954e2cbe03e22007",
+    "bytes": 8692568,
+    "status": "ok"
+  },
+  {
+    "id": "papas-papas-pancakeria",
+    "player": "waflash",
+    "page": "misc/papas/papas-pancakeria/index.html",
+    "url": "https://cdn.jsdelivr.net/gh/rednotsus/papas-games@main/storage/papas-pancakeria.swf",
+    "file": "corpus/papas-papas-pancakeria.swf",
+    "sha256": "",
+    "bytes": 0,
+    "status": "http-403"
+  },
+  {
+    "id": "papas-papas-pastaria",
+    "player": "waflash",
+    "page": "misc/papas/papas-pastaria/index.html",
+    "url": "https://cdn.jsdelivr.net/gh/rednotsus/papas-games@main/storage/papas-pastaria.swf",
+    "file": "corpus/papas-papas-pastaria.swf",
+    "sha256": "107a7df8f8ad45aa19071257cc110fe233af62de66f21dd9395e60b8e50014ce",
+    "bytes": 10578833,
+    "status": "ok"
+  },
+  {
+    "id": "papas-papas-pizzaria",
+    "player": "waflash",
+    "page": "misc/papas/papas-pizzaria/index.html",
+    "url": "https://cdn.jsdelivr.net/gh/rednotsus/papas-games@main/storage/papas-pizzeria.swf",
+    "file": "corpus/papas-papas-pizzaria.swf",
+    "sha256": "86ebb12d28020e534ebd5c9a04788f971cff08a4c73b900c40abff137a40d2c4",
+    "bytes": 2842151,
+    "status": "ok"
+  },
+  {
+    "id": "papas-papas-scooperia",
+    "player": "waflash",
+    "page": "misc/papas/papas-scooperia/index.html",
+    "url": "https://cdn.jsdelivr.net/gh/rednotsus/papas-games@main/storage/papas-scooperia.swf",
+    "file": "corpus/papas-papas-scooperia.swf",
+    "sha256": "349613f1f1af46624a2380856af7a5f73ee98f530078b471adcbc25b336a3711",
+    "bytes": 20327416,
+    "status": "ok"
+  },
+  {
+    "id": "papas-papas-sushiria",
+    "player": "waflash",
+    "page": "misc/papas/papas-sushiria/index.html",
+    "url": "https://cdn.jsdelivr.net/gh/rednotsus/papas-games@main/storage/papas-sushiria.swf",
+    "file": "corpus/papas-papas-sushiria.swf",
+    "sha256": "91b31bec57008658189dcccd2b23210ea6333cb4b1d819bac54c3e153a783947",
+    "bytes": 15583308,
+    "status": "ok"
+  },
+  {
+    "id": "papas-papas-taco-mia",
+    "player": "waflash",
+    "page": "misc/papas/papas-taco-mia/index.html",
+    "url": "https://cdn.jsdelivr.net/gh/rednotsus/papas-games@main/storage/papastacomia_v2.swf",
+    "file": "corpus/papas-papas-taco-mia.swf",
+    "sha256": "1d2cf49e6787f855c20003eb7b57e136c9a462ab65f2d17e0e91ae494ed5409b",
+    "bytes": 5394199,
+    "status": "ok"
+  },
+  {
+    "id": "papas-papas-wingeria",
+    "player": "waflash",
+    "page": "misc/papas/papas-wingeria/index.html",
+    "url": "https://cdn.jsdelivr.net/gh/rednotsus/papas-games@main/storage/papas-wingeria.swf",
+    "file": "corpus/papas-papas-wingeria.swf",
+    "sha256": "98dd36e7e9211f34d25251a68da887ebb9d73361183d0bb6b8e9c941ee8544d9",
+    "bytes": 7687087,
+    "status": "ok"
+  },
+  {
+    "id": "pvz",
+    "player": "waflash",
+    "page": "misc/pvz/index.html",
+    "url": "https://cdn.jsdelivr.net/gh/55gms/assets@e6dafba78d77deea9bf03d88e4d94efec394ef58/misc/pvz/swf.swf",
+    "file": "corpus/pvz.swf",
+    "sha256": "4204d0a0726c975ec3b66968caae29f7eeebbe8f7e0e2fdff91cd6d98591bf7b",
+    "bytes": 462840,
+    "status": "ok"
+  },
+  {
+    "id": "riddleschool",
+    "player": "ruffle",
+    "page": "misc/riddleschool/index.html",
+    "url": "https://cdn.jsdelivr.net/gh/55gms/assets@e6dafba78d77deea9bf03d88e4d94efec394ef58/misc/riddleschool/riddleschool.swf",
+    "file": "corpus/riddleschool.swf",
+    "sha256": "caabbf8dbf8dddb029ed168d452bcd37680af43dc5d88feb1ae7b91635973523",
+    "bytes": 627624,
+    "status": "ok"
+  },
+  {
+    "id": "riddleschool2",
+    "player": "ruffle",
+    "page": "misc/riddleschool2/index.html",
+    "url": "https://cdn.jsdelivr.net/gh/55gms/assets@86dba3822eb145dd1780438a918249e111dc9cae/misc/riddleschool2/riddleschool2.swf",
+    "file": "corpus/riddleschool2.swf",
+    "sha256": "e651a0356ef9debca916962ef3a0c6c8bb59abd49b36f2342e1f7e36f81135ff",
+    "bytes": 1495672,
+    "status": "ok"
+  },
+  {
+    "id": "riddleschool3",
+    "player": "ruffle",
+    "page": "misc/riddleschool3/index.html",
+    "url": "https://cdn.jsdelivr.net/gh/55gms/assets@e6dafba78d77deea9bf03d88e4d94efec394ef58/misc/riddleschool3/riddleschool3.swf",
+    "file": "corpus/riddleschool3.swf",
+    "sha256": "925df57627a6dbae3355b021ce945b024db6126c6a9b15a441c37867ce0b3110",
+    "bytes": 7701743,
+    "status": "ok"
+  },
+  {
+    "id": "riddleschool4",
+    "player": "ruffle",
+    "page": "misc/riddleschool4/index.html",
+    "url": "https://cdn.jsdelivr.net/gh/55gms/assets@86dba3822eb145dd1780438a918249e111dc9cae/misc/riddleschool4/riddleschool4.swf",
+    "file": "corpus/riddleschool4.swf",
+    "sha256": "99416694fe8fc145257b48e2084e0caf7c83b36ae327568978348b896e55dea0",
+    "bytes": 6167736,
+    "status": "ok"
+  },
+  {
+    "id": "riddleschool5",
+    "player": "ruffle",
+    "page": "misc/riddleschool5/index.html",
+    "url": "https://cdn.jsdelivr.net/gh/55gms/assets@e6dafba78d77deea9bf03d88e4d94efec394ef58/misc/riddleschool5/riddleschool5.swf",
+    "file": "corpus/riddleschool5.swf",
+    "sha256": "984dabe55715d9cb9be5e1802e7ebbca48890aa3aa4db4c366e043ca53b35e5f",
+    "bytes": 14539355,
+    "status": "ok"
+  },
+  {
+    "id": "riddletransfer",
+    "player": "ruffle",
+    "page": "misc/riddletransfer/index.html",
+    "url": "https://cdn.jsdelivr.net/gh/55gms/assets@e6dafba78d77deea9bf03d88e4d94efec394ef58/misc/riddletransfer/riddle-transfer.swf",
+    "file": "corpus/riddletransfer.swf",
+    "sha256": "36050352c7651c5f9830521f2d2cbe6017fb7c4f621aabda8ae7c3168bf2a01b",
+    "bytes": 15645136,
+    "status": "ok"
+  },
+  {
+    "id": "riddletransfer2",
+    "player": "ruffle",
+    "page": "misc/riddletransfer2/index.html",
+    "url": "https://cdn.jsdelivr.net/gh/55gms/assets@86dba3822eb145dd1780438a918249e111dc9cae/misc/riddletransfer2/riddle-transfer-2.swf",
+    "file": "corpus/riddletransfer2.swf",
+    "sha256": "a6e7e8953e7e9badf7eb8691397a14bb95d5bf804e8bd2a4223997e7cbec14be",
+    "bytes": 18355090,
+    "status": "ok"
+  },
+  {
+    "id": "tosstheturtle",
+    "player": "waflash",
+    "page": "misc/tosstheturtle/index.html",
+    "url": "https://cdn.jsdelivr.net/gh/55gms/assets@ebf9186ef591082d1704bdb3a8a834263b164368/misc/tosstheturtle/tosstheturtle.swf",
+    "file": "corpus/tosstheturtle.swf",
+    "sha256": "6981ccb2bfd5eb11c6ff54abd07971c71d4388f38498a1a2362bdaa7e1df06a8",
+    "bytes": 5147170,
+    "status": "ok"
+  },
+  {
+    "id": "unfair-mario",
+    "player": "waflash",
+    "page": "misc/unfair-mario/index.html",
+    "url": "https://cdn.jsdelivr.net/gh/kfm5/a@main/unfair-mario/Unfair%20Mario.swf",
+    "file": "corpus/unfair-mario.swf",
+    "sha256": "5fcbbd089a279a9ae3f005b96743aedd05533000346786f07e23d2605097d25c",
+    "bytes": 1658941,
+    "status": "ok"
+  }
+]

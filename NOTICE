@@ -1,0 +1,9 @@
+Flint
+Copyright (C) 55GMS. Licensed under AGPL-3.0-only (see LICENSE).
+
+Flint is written from scratch. Ruffle (https://github.com/ruffle-rs/ruffle,
+MIT OR Apache-2.0) is used as a reference. Any code adapted from Ruffle keeps
+its original notice, listed here and in a comment at the top of the file.
+
+Adapted files:
+(none yet)
