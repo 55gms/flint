@@ -3,6 +3,7 @@ resolver = "2"
 members = [
     "crates/flint-swf",
     "crates/flint-core",
+    "crates/flint-render",
     "tools/flint-census",
 ]
 

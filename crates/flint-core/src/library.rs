@@ -93,7 +93,7 @@ impl ShapeDef {
         let mut lines: Vec<LineStyle> = styles.lines.clone();
         let mut layers = Vec::new();
         let (mut fill_base, mut line_base) = (0u32, 0u32);
-        let (mut f0, mut f1, mut ln) = (0u32, 0u32, 0u32);
+        let (mut r0, mut r1, mut rl) = (0u32, 0u32, 0u32);
         let mut pos = (0i32, 0i32);
         let mut paths: Vec<ShapePath> = Vec::new();
         let mut cur = ShapePath { fill0: 0, fill1: 0, line: 0, start: pos, edges: Vec::new() };
@@ -122,22 +122,24 @@ impl ShapeDef {
                         line_base = lines.len() as u32;
                         fills.extend(ns.fills.iter().cloned());
                         lines.extend(ns.lines.iter().cloned());
-                        f0 = 0;
-                        f1 = 0;
-                        ln = 0;
+                    }
+                    // Like Flash (and Ruffle), selected style indices carry over a
+                    // StateNewStyles record and then point into the new lists.
+                    if let Some(v) = fill0 {
+                        r0 = *v;
+                    }
+                    if let Some(v) = fill1 {
+                        r1 = *v;
+                    }
+                    if let Some(v) = line {
+                        rl = *v;
                     }
                     let fill_count = fills.len() as u32 - fill_base;
                     let line_count = lines.len() as u32 - line_base;
                     let resolve = |v: u32, base: u32, count: u32| if v == 0 || v > count { 0 } else { base + v };
-                    if let Some(v) = fill0 {
-                        f0 = resolve(*v, fill_base, fill_count);
-                    }
-                    if let Some(v) = fill1 {
-                        f1 = resolve(*v, fill_base, fill_count);
-                    }
-                    if let Some(v) = line {
-                        ln = resolve(*v, line_base, line_count);
-                    }
+                    let f0 = resolve(r0, fill_base, fill_count);
+                    let f1 = resolve(r1, fill_base, fill_count);
+                    let ln = resolve(rl, line_base, line_count);
                     if let Some(m) = move_to {
                         pos = *m;
                     }

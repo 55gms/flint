@@ -8,6 +8,7 @@ pub mod display;
 pub mod geom;
 pub mod library;
 pub mod morph;
+pub mod render;
 pub mod timeline;
 
 use std::rc::Rc;
