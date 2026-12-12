@@ -17,7 +17,9 @@ fn id_of(avm: &Avm1, this: &Value) -> Option<u32> {
 fn construct(avm: &mut Avm1, h: &mut dyn Avm1Host, this: Value, args: &[Value]) -> R {
     let w = num(avm, h, args, 0)?;
     let hh = num(avm, h, args, 1)?;
-    if !(w >= 1.0 && hh >= 1.0 && w <= 2880.0 && hh <= 2880.0) {
+    // Flash Player 10 raised the limit for movies made for it.
+    let fits = if avm.version >= 10 { w <= 8191.0 && hh <= 8191.0 && w * hh <= 16_777_215.0 } else { w <= 2880.0 && hh <= 2880.0 };
+    if !(w >= 1.0 && hh >= 1.0 && fits) {
         return Ok(Value::Undefined);
     }
     let transparent = args.get(2).map(|v| v.as_bool(avm.version)).unwrap_or(true);
