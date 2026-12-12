@@ -1,0 +1,313 @@
+{
+ "id": "riddleschool",
+ "recorded": "programmatic",
+ "player": "script",
+ "size": [
+  800,
+  582
+ ],
+ "events": [
+  {
+   "t": 2500,
+   "type": "move",
+   "x": 400,
+   "y": 246
+  },
+  {
+   "t": 2540,
+   "type": "down"
+  },
+  {
+   "t": 2600,
+   "type": "up"
+  },
+  {
+   "t": 4100,
+   "type": "move",
+   "x": 510,
+   "y": 198
+  },
+  {
+   "t": 4140,
+   "type": "down"
+  },
+  {
+   "t": 4200,
+   "type": "up"
+  },
+  {
+   "t": 7200,
+   "type": "move",
+   "x": 600,
+   "y": 551
+  },
+  {
+   "t": 7240,
+   "type": "down"
+  },
+  {
+   "t": 7300,
+   "type": "up"
+  },
+  {
+   "t": 8800,
+   "type": "move",
+   "x": 600,
+   "y": 551
+  },
+  {
+   "t": 8840,
+   "type": "down"
+  },
+  {
+   "t": 8900,
+   "type": "up"
+  },
+  {
+   "t": 10400,
+   "type": "move",
+   "x": 600,
+   "y": 551
+  },
+  {
+   "t": 10440,
+   "type": "down"
+  },
+  {
+   "t": 10500,
+   "type": "up"
+  },
+  {
+   "t": 12000,
+   "type": "move",
+   "x": 600,
+   "y": 551
+  },
+  {
+   "t": 12040,
+   "type": "down"
+  },
+  {
+   "t": 12100,
+   "type": "up"
+  },
+  {
+   "t": 13600,
+   "type": "move",
+   "x": 600,
+   "y": 551
+  },
+  {
+   "t": 13640,
+   "type": "down"
+  },
+  {
+   "t": 13700,
+   "type": "up"
+  },
+  {
+   "t": 15200,
+   "type": "move",
+   "x": 600,
+   "y": 551
+  },
+  {
+   "t": 15240,
+   "type": "down"
+  },
+  {
+   "t": 15300,
+   "type": "up"
+  },
+  {
+   "t": 16800,
+   "type": "move",
+   "x": 600,
+   "y": 551
+  },
+  {
+   "t": 16840,
+   "type": "down"
+  },
+  {
+   "t": 16900,
+   "type": "up"
+  },
+  {
+   "t": 18400,
+   "type": "move",
+   "x": 600,
+   "y": 551
+  },
+  {
+   "t": 18440,
+   "type": "down"
+  },
+  {
+   "t": 18500,
+   "type": "up"
+  },
+  {
+   "t": 20000,
+   "type": "move",
+   "x": 600,
+   "y": 551
+  },
+  {
+   "t": 20040,
+   "type": "down"
+  },
+  {
+   "t": 20100,
+   "type": "up"
+  },
+  {
+   "t": 21600,
+   "type": "move",
+   "x": 600,
+   "y": 551
+  },
+  {
+   "t": 21640,
+   "type": "down"
+  },
+  {
+   "t": 21700,
+   "type": "up"
+  },
+  {
+   "t": 23200,
+   "type": "move",
+   "x": 600,
+   "y": 551
+  },
+  {
+   "t": 23240,
+   "type": "down"
+  },
+  {
+   "t": 23300,
+   "type": "up"
+  },
+  {
+   "t": 24800,
+   "type": "move",
+   "x": 600,
+   "y": 551
+  },
+  {
+   "t": 24840,
+   "type": "down"
+  },
+  {
+   "t": 24900,
+   "type": "up"
+  },
+  {
+   "t": 26400,
+   "type": "move",
+   "x": 600,
+   "y": 551
+  },
+  {
+   "t": 26440,
+   "type": "down"
+  },
+  {
+   "t": 26500,
+   "type": "up"
+  },
+  {
+   "t": 28000,
+   "type": "move",
+   "x": 600,
+   "y": 551
+  },
+  {
+   "t": 28040,
+   "type": "down"
+  },
+  {
+   "t": 28100,
+   "type": "up"
+  },
+  {
+   "t": 29600,
+   "type": "move",
+   "x": 600,
+   "y": 551
+  },
+  {
+   "t": 29640,
+   "type": "down"
+  },
+  {
+   "t": 29700,
+   "type": "up"
+  },
+  {
+   "t": 31200,
+   "type": "move",
+   "x": 600,
+   "y": 551
+  },
+  {
+   "t": 31240,
+   "type": "down"
+  },
+  {
+   "t": 31300,
+   "type": "up"
+  },
+  {
+   "t": 32800,
+   "type": "move",
+   "x": 600,
+   "y": 551
+  },
+  {
+   "t": 32840,
+   "type": "down"
+  },
+  {
+   "t": 32900,
+   "type": "up"
+  },
+  {
+   "t": 34400,
+   "type": "move",
+   "x": 600,
+   "y": 551
+  },
+  {
+   "t": 34440,
+   "type": "down"
+  },
+  {
+   "t": 34500,
+   "type": "up"
+  },
+  {
+   "t": 39000,
+   "type": "move",
+   "x": 300,
+   "y": 391
+  },
+  {
+   "t": 39040,
+   "type": "down"
+  },
+  {
+   "t": 39100,
+   "type": "up"
+  }
+ ],
+ "checkpoints": [
+  2500,
+  13600,
+  36000,
+  42100
+ ],
+ "tolerance": 2,
+ "notes": "Programmatic script (no human recording): menu, start, intro dialogue clicked through; checks the cutscene and the first room. Riddle School 1 does not save."
+}

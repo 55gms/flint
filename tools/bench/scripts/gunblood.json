@@ -1,0 +1,261 @@
+{
+ "id": "gunblood",
+ "recorded": "programmatic",
+ "player": "script",
+ "size": [
+  800,
+  472
+ ],
+ "events": [
+  {
+   "t": 4000,
+   "type": "move",
+   "x": 400,
+   "y": 236
+  },
+  {
+   "t": 4040,
+   "type": "down"
+  },
+  {
+   "t": 4100,
+   "type": "up"
+  },
+  {
+   "t": 7100,
+   "type": "move",
+   "x": 400,
+   "y": 220
+  },
+  {
+   "t": 7140,
+   "type": "down"
+  },
+  {
+   "t": 7200,
+   "type": "up"
+  },
+  {
+   "t": 10200,
+   "type": "move",
+   "x": 500,
+   "y": 432
+  },
+  {
+   "t": 10240,
+   "type": "down"
+  },
+  {
+   "t": 10300,
+   "type": "up"
+  },
+  {
+   "t": 14300,
+   "type": "move",
+   "x": 90,
+   "y": 426
+  },
+  {
+   "t": 16800,
+   "type": "move",
+   "x": 690,
+   "y": 166
+  },
+  {
+   "t": 16800,
+   "type": "move",
+   "x": 690,
+   "y": 166
+  },
+  {
+   "t": 16840,
+   "type": "down"
+  },
+  {
+   "t": 16900,
+   "type": "up"
+  },
+  {
+   "t": 17200,
+   "type": "move",
+   "x": 690,
+   "y": 166
+  },
+  {
+   "t": 17240,
+   "type": "down"
+  },
+  {
+   "t": 17300,
+   "type": "up"
+  },
+  {
+   "t": 21300,
+   "type": "move",
+   "x": 90,
+   "y": 426
+  },
+  {
+   "t": 23800,
+   "type": "move",
+   "x": 690,
+   "y": 166
+  },
+  {
+   "t": 23800,
+   "type": "move",
+   "x": 690,
+   "y": 166
+  },
+  {
+   "t": 23840,
+   "type": "down"
+  },
+  {
+   "t": 23900,
+   "type": "up"
+  },
+  {
+   "t": 24200,
+   "type": "move",
+   "x": 690,
+   "y": 166
+  },
+  {
+   "t": 24240,
+   "type": "down"
+  },
+  {
+   "t": 24300,
+   "type": "up"
+  },
+  {
+   "t": 28300,
+   "type": "move",
+   "x": 90,
+   "y": 426
+  },
+  {
+   "t": 30800,
+   "type": "move",
+   "x": 690,
+   "y": 166
+  },
+  {
+   "t": 30800,
+   "type": "move",
+   "x": 690,
+   "y": 166
+  },
+  {
+   "t": 30840,
+   "type": "down"
+  },
+  {
+   "t": 30900,
+   "type": "up"
+  },
+  {
+   "t": 31200,
+   "type": "move",
+   "x": 690,
+   "y": 166
+  },
+  {
+   "t": 31240,
+   "type": "down"
+  },
+  {
+   "t": 31300,
+   "type": "up"
+  },
+  {
+   "t": 35300,
+   "type": "move",
+   "x": 90,
+   "y": 426
+  },
+  {
+   "t": 37800,
+   "type": "move",
+   "x": 690,
+   "y": 166
+  },
+  {
+   "t": 37800,
+   "type": "move",
+   "x": 690,
+   "y": 166
+  },
+  {
+   "t": 37840,
+   "type": "down"
+  },
+  {
+   "t": 37900,
+   "type": "up"
+  },
+  {
+   "t": 38200,
+   "type": "move",
+   "x": 690,
+   "y": 166
+  },
+  {
+   "t": 38240,
+   "type": "down"
+  },
+  {
+   "t": 38300,
+   "type": "up"
+  },
+  {
+   "t": 42300,
+   "type": "move",
+   "x": 90,
+   "y": 426
+  },
+  {
+   "t": 44800,
+   "type": "move",
+   "x": 690,
+   "y": 166
+  },
+  {
+   "t": 44800,
+   "type": "move",
+   "x": 690,
+   "y": 166
+  },
+  {
+   "t": 44840,
+   "type": "down"
+  },
+  {
+   "t": 44900,
+   "type": "up"
+  },
+  {
+   "t": 45200,
+   "type": "move",
+   "x": 690,
+   "y": 166
+  },
+  {
+   "t": 45240,
+   "type": "down"
+  },
+  {
+   "t": 45300,
+   "type": "up"
+  }
+ ],
+ "checkpoints": [
+  4000,
+  14300,
+  21300,
+  49300
+ ],
+ "tolerance": 2,
+ "notes": "Programmatic script (no human recording): Play, character select, five duel rounds (holster low, draw on the signal, fire at the opponent)."
+}

@@ -1,0 +1,447 @@
+{
+ "id": "flash-tetris",
+ "recorded": "programmatic",
+ "player": "script",
+ "size": [
+  603,
+  600
+ ],
+ "events": [
+  {
+   "t": 2500,
+   "type": "move",
+   "x": 302,
+   "y": 330
+  },
+  {
+   "t": 2540,
+   "type": "down"
+  },
+  {
+   "t": 2600,
+   "type": "up"
+  },
+  {
+   "t": 4100,
+   "type": "move",
+   "x": 302,
+   "y": 460
+  },
+  {
+   "t": 4140,
+   "type": "down"
+  },
+  {
+   "t": 4200,
+   "type": "up"
+  },
+  {
+   "t": 6700,
+   "type": "keydown",
+   "code": "ArrowLeft"
+  },
+  {
+   "t": 6800,
+   "type": "keyup",
+   "code": "ArrowLeft"
+  },
+  {
+   "t": 7100,
+   "type": "keydown",
+   "code": "Space"
+  },
+  {
+   "t": 7200,
+   "type": "keyup",
+   "code": "Space"
+  },
+  {
+   "t": 8700,
+   "type": "keydown",
+   "code": "ArrowRight"
+  },
+  {
+   "t": 8800,
+   "type": "keyup",
+   "code": "ArrowRight"
+  },
+  {
+   "t": 9100,
+   "type": "keydown",
+   "code": "Space"
+  },
+  {
+   "t": 9200,
+   "type": "keyup",
+   "code": "Space"
+  },
+  {
+   "t": 10700,
+   "type": "keydown",
+   "code": "ArrowUp"
+  },
+  {
+   "t": 10800,
+   "type": "keyup",
+   "code": "ArrowUp"
+  },
+  {
+   "t": 11100,
+   "type": "keydown",
+   "code": "Space"
+  },
+  {
+   "t": 11200,
+   "type": "keyup",
+   "code": "Space"
+  },
+  {
+   "t": 12700,
+   "type": "keydown",
+   "code": "ArrowLeft"
+  },
+  {
+   "t": 12800,
+   "type": "keyup",
+   "code": "ArrowLeft"
+  },
+  {
+   "t": 13100,
+   "type": "keydown",
+   "code": "Space"
+  },
+  {
+   "t": 13200,
+   "type": "keyup",
+   "code": "Space"
+  },
+  {
+   "t": 14700,
+   "type": "keydown",
+   "code": "ArrowRight"
+  },
+  {
+   "t": 14800,
+   "type": "keyup",
+   "code": "ArrowRight"
+  },
+  {
+   "t": 15100,
+   "type": "keydown",
+   "code": "Space"
+  },
+  {
+   "t": 15200,
+   "type": "keyup",
+   "code": "Space"
+  },
+  {
+   "t": 16700,
+   "type": "keydown",
+   "code": "ArrowUp"
+  },
+  {
+   "t": 16800,
+   "type": "keyup",
+   "code": "ArrowUp"
+  },
+  {
+   "t": 17100,
+   "type": "keydown",
+   "code": "Space"
+  },
+  {
+   "t": 17200,
+   "type": "keyup",
+   "code": "Space"
+  },
+  {
+   "t": 18700,
+   "type": "keydown",
+   "code": "ArrowLeft"
+  },
+  {
+   "t": 18800,
+   "type": "keyup",
+   "code": "ArrowLeft"
+  },
+  {
+   "t": 19100,
+   "type": "keydown",
+   "code": "Space"
+  },
+  {
+   "t": 19200,
+   "type": "keyup",
+   "code": "Space"
+  },
+  {
+   "t": 20700,
+   "type": "keydown",
+   "code": "ArrowRight"
+  },
+  {
+   "t": 20800,
+   "type": "keyup",
+   "code": "ArrowRight"
+  },
+  {
+   "t": 21100,
+   "type": "keydown",
+   "code": "Space"
+  },
+  {
+   "t": 21200,
+   "type": "keyup",
+   "code": "Space"
+  },
+  {
+   "t": 22700,
+   "type": "keydown",
+   "code": "ArrowUp"
+  },
+  {
+   "t": 22800,
+   "type": "keyup",
+   "code": "ArrowUp"
+  },
+  {
+   "t": 23100,
+   "type": "keydown",
+   "code": "Space"
+  },
+  {
+   "t": 23200,
+   "type": "keyup",
+   "code": "Space"
+  },
+  {
+   "t": 24700,
+   "type": "keydown",
+   "code": "ArrowLeft"
+  },
+  {
+   "t": 24800,
+   "type": "keyup",
+   "code": "ArrowLeft"
+  },
+  {
+   "t": 25100,
+   "type": "keydown",
+   "code": "Space"
+  },
+  {
+   "t": 25200,
+   "type": "keyup",
+   "code": "Space"
+  },
+  {
+   "t": 26700,
+   "type": "keydown",
+   "code": "ArrowRight"
+  },
+  {
+   "t": 26800,
+   "type": "keyup",
+   "code": "ArrowRight"
+  },
+  {
+   "t": 27100,
+   "type": "keydown",
+   "code": "Space"
+  },
+  {
+   "t": 27200,
+   "type": "keyup",
+   "code": "Space"
+  },
+  {
+   "t": 28700,
+   "type": "keydown",
+   "code": "ArrowUp"
+  },
+  {
+   "t": 28800,
+   "type": "keyup",
+   "code": "ArrowUp"
+  },
+  {
+   "t": 29100,
+   "type": "keydown",
+   "code": "Space"
+  },
+  {
+   "t": 29200,
+   "type": "keyup",
+   "code": "Space"
+  },
+  {
+   "t": 30700,
+   "type": "keydown",
+   "code": "ArrowLeft"
+  },
+  {
+   "t": 30800,
+   "type": "keyup",
+   "code": "ArrowLeft"
+  },
+  {
+   "t": 31100,
+   "type": "keydown",
+   "code": "Space"
+  },
+  {
+   "t": 31200,
+   "type": "keyup",
+   "code": "Space"
+  },
+  {
+   "t": 32700,
+   "type": "keydown",
+   "code": "ArrowRight"
+  },
+  {
+   "t": 32800,
+   "type": "keyup",
+   "code": "ArrowRight"
+  },
+  {
+   "t": 33100,
+   "type": "keydown",
+   "code": "Space"
+  },
+  {
+   "t": 33200,
+   "type": "keyup",
+   "code": "Space"
+  },
+  {
+   "t": 34700,
+   "type": "keydown",
+   "code": "ArrowUp"
+  },
+  {
+   "t": 34800,
+   "type": "keyup",
+   "code": "ArrowUp"
+  },
+  {
+   "t": 35100,
+   "type": "keydown",
+   "code": "Space"
+  },
+  {
+   "t": 35200,
+   "type": "keyup",
+   "code": "Space"
+  },
+  {
+   "t": 36700,
+   "type": "keydown",
+   "code": "ArrowLeft"
+  },
+  {
+   "t": 36800,
+   "type": "keyup",
+   "code": "ArrowLeft"
+  },
+  {
+   "t": 37100,
+   "type": "keydown",
+   "code": "Space"
+  },
+  {
+   "t": 37200,
+   "type": "keyup",
+   "code": "Space"
+  },
+  {
+   "t": 38700,
+   "type": "keydown",
+   "code": "ArrowRight"
+  },
+  {
+   "t": 38800,
+   "type": "keyup",
+   "code": "ArrowRight"
+  },
+  {
+   "t": 39100,
+   "type": "keydown",
+   "code": "Space"
+  },
+  {
+   "t": 39200,
+   "type": "keyup",
+   "code": "Space"
+  },
+  {
+   "t": 40700,
+   "type": "keydown",
+   "code": "ArrowUp"
+  },
+  {
+   "t": 40800,
+   "type": "keyup",
+   "code": "ArrowUp"
+  },
+  {
+   "t": 41100,
+   "type": "keydown",
+   "code": "Space"
+  },
+  {
+   "t": 41200,
+   "type": "keyup",
+   "code": "Space"
+  },
+  {
+   "t": 42700,
+   "type": "keydown",
+   "code": "ArrowLeft"
+  },
+  {
+   "t": 42800,
+   "type": "keyup",
+   "code": "ArrowLeft"
+  },
+  {
+   "t": 43100,
+   "type": "keydown",
+   "code": "Space"
+  },
+  {
+   "t": 43200,
+   "type": "keyup",
+   "code": "Space"
+  },
+  {
+   "t": 44700,
+   "type": "keydown",
+   "code": "ArrowRight"
+  },
+  {
+   "t": 44800,
+   "type": "keyup",
+   "code": "ArrowRight"
+  },
+  {
+   "t": 45100,
+   "type": "keydown",
+   "code": "Space"
+  },
+  {
+   "t": 45200,
+   "type": "keyup",
+   "code": "Space"
+  }
+ ],
+ "checkpoints": [
+  4100,
+  6700,
+  26700,
+  46700
+ ],
+ "tolerance": 2,
+ "notes": "Programmatic script (no human recording): menu, level 1, 20 pieces moved and dropped over 40 s."
+}

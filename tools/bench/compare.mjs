@@ -15,7 +15,7 @@
 // cell over the tolerance, and for each such character a crop with Flint's
 // three cells over Ruffle's at <out>/sheet/flagged/<id>/<page>-<char>.png.
 //
-//   node tools/bench/compare.mjs --checkpoints [--game <id|avm1|all>]
+//   node tools/bench/compare.mjs --checkpoints [--game <id|avm1|all>] [--scripts dir]
 //
 // compares the checkpoints play.mjs captured (<out>/<player>/<id>/cp<n>.png)
 // and writes <out>/compare.md with one row per (game, checkpoint). A row
@@ -214,7 +214,7 @@ function sideBySide(a, b, group, cell) {
 }
 
 function compareCheckpoints() {
-  const scriptsDir = path.join(root, "tools/bench/scripts");
+  const scriptsDir = path.resolve(root, arg("scripts", "tools/bench/scripts"));
   const rows = [];
   const missing = [];
   let pass = 0;

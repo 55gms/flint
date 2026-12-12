@@ -1,0 +1,346 @@
+{
+ "id": "bloxrz",
+ "recorded": "programmatic",
+ "player": "script",
+ "size": [
+  800,
+  436
+ ],
+ "events": [
+  {
+   "t": 18000,
+   "type": "move",
+   "x": 300,
+   "y": 260
+  },
+  {
+   "t": 18040,
+   "type": "down"
+  },
+  {
+   "t": 18100,
+   "type": "up"
+  },
+  {
+   "t": 23100,
+   "type": "move",
+   "x": 670,
+   "y": 410
+  },
+  {
+   "t": 23140,
+   "type": "down"
+  },
+  {
+   "t": 23200,
+   "type": "up"
+  },
+  {
+   "t": 28200,
+   "type": "keydown",
+   "code": "ArrowRight"
+  },
+  {
+   "t": 28300,
+   "type": "keyup",
+   "code": "ArrowRight"
+  },
+  {
+   "t": 29300,
+   "type": "keydown",
+   "code": "ArrowRight"
+  },
+  {
+   "t": 29400,
+   "type": "keyup",
+   "code": "ArrowRight"
+  },
+  {
+   "t": 30400,
+   "type": "keydown",
+   "code": "ArrowDown"
+  },
+  {
+   "t": 30500,
+   "type": "keyup",
+   "code": "ArrowDown"
+  },
+  {
+   "t": 31500,
+   "type": "keydown",
+   "code": "ArrowRight"
+  },
+  {
+   "t": 31600,
+   "type": "keyup",
+   "code": "ArrowRight"
+  },
+  {
+   "t": 32600,
+   "type": "keydown",
+   "code": "ArrowRight"
+  },
+  {
+   "t": 32700,
+   "type": "keyup",
+   "code": "ArrowRight"
+  },
+  {
+   "t": 33700,
+   "type": "keydown",
+   "code": "ArrowRight"
+  },
+  {
+   "t": 33800,
+   "type": "keyup",
+   "code": "ArrowRight"
+  },
+  {
+   "t": 34800,
+   "type": "keydown",
+   "code": "ArrowDown"
+  },
+  {
+   "t": 34900,
+   "type": "keyup",
+   "code": "ArrowDown"
+  },
+  {
+   "t": 35900,
+   "type": "keydown",
+   "code": "ArrowUp"
+  },
+  {
+   "t": 36000,
+   "type": "keyup",
+   "code": "ArrowUp"
+  },
+  {
+   "t": 37000,
+   "type": "keydown",
+   "code": "ArrowLeft"
+  },
+  {
+   "t": 37100,
+   "type": "keyup",
+   "code": "ArrowLeft"
+  },
+  {
+   "t": 38100,
+   "type": "keydown",
+   "code": "ArrowDown"
+  },
+  {
+   "t": 38200,
+   "type": "keyup",
+   "code": "ArrowDown"
+  },
+  {
+   "t": 39200,
+   "type": "keydown",
+   "code": "ArrowRight"
+  },
+  {
+   "t": 39300,
+   "type": "keyup",
+   "code": "ArrowRight"
+  },
+  {
+   "t": 40300,
+   "type": "keydown",
+   "code": "ArrowDown"
+  },
+  {
+   "t": 40400,
+   "type": "keyup",
+   "code": "ArrowDown"
+  },
+  {
+   "t": 41400,
+   "type": "keydown",
+   "code": "ArrowRight"
+  },
+  {
+   "t": 41500,
+   "type": "keyup",
+   "code": "ArrowRight"
+  },
+  {
+   "t": 42500,
+   "type": "keydown",
+   "code": "ArrowRight"
+  },
+  {
+   "t": 42600,
+   "type": "keyup",
+   "code": "ArrowRight"
+  },
+  {
+   "t": 43600,
+   "type": "keydown",
+   "code": "ArrowDown"
+  },
+  {
+   "t": 43700,
+   "type": "keyup",
+   "code": "ArrowDown"
+  },
+  {
+   "t": 44700,
+   "type": "keydown",
+   "code": "ArrowRight"
+  },
+  {
+   "t": 44800,
+   "type": "keyup",
+   "code": "ArrowRight"
+  },
+  {
+   "t": 45800,
+   "type": "keydown",
+   "code": "ArrowRight"
+  },
+  {
+   "t": 45900,
+   "type": "keyup",
+   "code": "ArrowRight"
+  },
+  {
+   "t": 46900,
+   "type": "keydown",
+   "code": "ArrowRight"
+  },
+  {
+   "t": 47000,
+   "type": "keyup",
+   "code": "ArrowRight"
+  },
+  {
+   "t": 48000,
+   "type": "keydown",
+   "code": "ArrowDown"
+  },
+  {
+   "t": 48100,
+   "type": "keyup",
+   "code": "ArrowDown"
+  },
+  {
+   "t": 49100,
+   "type": "keydown",
+   "code": "ArrowUp"
+  },
+  {
+   "t": 49200,
+   "type": "keyup",
+   "code": "ArrowUp"
+  },
+  {
+   "t": 50200,
+   "type": "keydown",
+   "code": "ArrowLeft"
+  },
+  {
+   "t": 50300,
+   "type": "keyup",
+   "code": "ArrowLeft"
+  },
+  {
+   "t": 51300,
+   "type": "keydown",
+   "code": "ArrowDown"
+  },
+  {
+   "t": 51400,
+   "type": "keyup",
+   "code": "ArrowDown"
+  },
+  {
+   "t": 52400,
+   "type": "keydown",
+   "code": "ArrowRight"
+  },
+  {
+   "t": 52500,
+   "type": "keyup",
+   "code": "ArrowRight"
+  },
+  {
+   "t": 53500,
+   "type": "keydown",
+   "code": "ArrowDown"
+  },
+  {
+   "t": 53600,
+   "type": "keyup",
+   "code": "ArrowDown"
+  },
+  {
+   "t": 54600,
+   "type": "keydown",
+   "code": "ArrowRight"
+  },
+  {
+   "t": 54700,
+   "type": "keyup",
+   "code": "ArrowRight"
+  },
+  {
+   "t": 55700,
+   "type": "keydown",
+   "code": "ArrowRight"
+  },
+  {
+   "t": 55800,
+   "type": "keyup",
+   "code": "ArrowRight"
+  },
+  {
+   "t": 56800,
+   "type": "keydown",
+   "code": "ArrowDown"
+  },
+  {
+   "t": 56900,
+   "type": "keyup",
+   "code": "ArrowDown"
+  },
+  {
+   "t": 57900,
+   "type": "keydown",
+   "code": "ArrowRight"
+  },
+  {
+   "t": 58000,
+   "type": "keyup",
+   "code": "ArrowRight"
+  },
+  {
+   "t": 59000,
+   "type": "keydown",
+   "code": "ArrowRight"
+  },
+  {
+   "t": 59100,
+   "type": "keyup",
+   "code": "ArrowRight"
+  },
+  {
+   "t": 60100,
+   "type": "keydown",
+   "code": "ArrowRight"
+  },
+  {
+   "t": 60200,
+   "type": "keyup",
+   "code": "ArrowRight"
+  }
+ ],
+ "checkpoints": [
+  28200,
+  38100,
+  61200
+ ],
+ "tolerance": 2,
+ "notes": "Programmatic script (no human recording): intro, Start New Game, Skip Instructions, 30 block moves on stage 1 (falling off restarts the stage)."
+}

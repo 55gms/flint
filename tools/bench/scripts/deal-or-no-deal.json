@@ -1,0 +1,131 @@
+{
+ "id": "deal-or-no-deal",
+ "recorded": "programmatic",
+ "player": "script",
+ "size": [
+  800,
+  600
+ ],
+ "events": [
+  {
+   "t": 3000,
+   "type": "move",
+   "x": 400,
+   "y": 316
+  },
+  {
+   "t": 3040,
+   "type": "down"
+  },
+  {
+   "t": 3100,
+   "type": "up"
+  },
+  {
+   "t": 13100,
+   "type": "move",
+   "x": 400,
+   "y": 530
+  },
+  {
+   "t": 13140,
+   "type": "down"
+  },
+  {
+   "t": 13200,
+   "type": "up"
+  },
+  {
+   "t": 19200,
+   "type": "move",
+   "x": 248,
+   "y": 110
+  },
+  {
+   "t": 19240,
+   "type": "down"
+  },
+  {
+   "t": 19300,
+   "type": "up"
+  },
+  {
+   "t": 22300,
+   "type": "move",
+   "x": 325,
+   "y": 110
+  },
+  {
+   "t": 22340,
+   "type": "down"
+  },
+  {
+   "t": 22400,
+   "type": "up"
+  },
+  {
+   "t": 26400,
+   "type": "move",
+   "x": 398,
+   "y": 132
+  },
+  {
+   "t": 26440,
+   "type": "down"
+  },
+  {
+   "t": 26500,
+   "type": "up"
+  },
+  {
+   "t": 30500,
+   "type": "move",
+   "x": 470,
+   "y": 132
+  },
+  {
+   "t": 30540,
+   "type": "down"
+  },
+  {
+   "t": 30600,
+   "type": "up"
+  },
+  {
+   "t": 34600,
+   "type": "move",
+   "x": 548,
+   "y": 132
+  },
+  {
+   "t": 34640,
+   "type": "down"
+  },
+  {
+   "t": 34700,
+   "type": "up"
+  },
+  {
+   "t": 38700,
+   "type": "move",
+   "x": 246,
+   "y": 190
+  },
+  {
+   "t": 38740,
+   "type": "down"
+  },
+  {
+   "t": 38800,
+   "type": "up"
+  }
+ ],
+ "checkpoints": [
+  19200,
+  22300,
+  42800,
+  47800
+ ],
+ "tolerance": 2,
+ "notes": "Programmatic script (no human recording): PLAY, title, Deal!, YOUR CASE 1, then five cases removed (banker offer follows)."
+}

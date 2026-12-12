@@ -1,0 +1,551 @@
+{
+ "id": "flash-duck-life",
+ "recorded": "programmatic",
+ "player": "script",
+ "size": [
+  800,
+  600
+ ],
+ "events": [
+  {
+   "t": 18000,
+   "type": "move",
+   "x": 400,
+   "y": 300
+  },
+  {
+   "t": 18040,
+   "type": "down"
+  },
+  {
+   "t": 18100,
+   "type": "up"
+  },
+  {
+   "t": 21100,
+   "type": "move",
+   "x": 203,
+   "y": 557
+  },
+  {
+   "t": 21140,
+   "type": "down"
+  },
+  {
+   "t": 21200,
+   "type": "up"
+  },
+  {
+   "t": 24200,
+   "type": "move",
+   "x": 406,
+   "y": 73
+  },
+  {
+   "t": 24240,
+   "type": "down"
+  },
+  {
+   "t": 24300,
+   "type": "up"
+  },
+  {
+   "t": 27300,
+   "type": "keydown",
+   "code": "Space"
+  },
+  {
+   "t": 27400,
+   "type": "keyup",
+   "code": "Space"
+  },
+  {
+   "t": 28400,
+   "type": "keydown",
+   "code": "ArrowUp"
+  },
+  {
+   "t": 28520,
+   "type": "keyup",
+   "code": "ArrowUp"
+  },
+  {
+   "t": 30400,
+   "type": "keydown",
+   "code": "ArrowUp"
+  },
+  {
+   "t": 30520,
+   "type": "keyup",
+   "code": "ArrowUp"
+  },
+  {
+   "t": 32400,
+   "type": "keydown",
+   "code": "ArrowUp"
+  },
+  {
+   "t": 32520,
+   "type": "keyup",
+   "code": "ArrowUp"
+  },
+  {
+   "t": 34400,
+   "type": "keydown",
+   "code": "ArrowUp"
+  },
+  {
+   "t": 34520,
+   "type": "keyup",
+   "code": "ArrowUp"
+  },
+  {
+   "t": 36400,
+   "type": "keydown",
+   "code": "ArrowUp"
+  },
+  {
+   "t": 36520,
+   "type": "keyup",
+   "code": "ArrowUp"
+  },
+  {
+   "t": 38400,
+   "type": "keydown",
+   "code": "ArrowUp"
+  },
+  {
+   "t": 38520,
+   "type": "keyup",
+   "code": "ArrowUp"
+  },
+  {
+   "t": 40400,
+   "type": "keydown",
+   "code": "ArrowUp"
+  },
+  {
+   "t": 40520,
+   "type": "keyup",
+   "code": "ArrowUp"
+  },
+  {
+   "t": 42400,
+   "type": "keydown",
+   "code": "ArrowUp"
+  },
+  {
+   "t": 42520,
+   "type": "keyup",
+   "code": "ArrowUp"
+  },
+  {
+   "t": 44400,
+   "type": "keydown",
+   "code": "ArrowUp"
+  },
+  {
+   "t": 44520,
+   "type": "keyup",
+   "code": "ArrowUp"
+  },
+  {
+   "t": 46400,
+   "type": "keydown",
+   "code": "ArrowUp"
+  },
+  {
+   "t": 46520,
+   "type": "keyup",
+   "code": "ArrowUp"
+  },
+  {
+   "t": 48400,
+   "type": "keydown",
+   "code": "ArrowUp"
+  },
+  {
+   "t": 48520,
+   "type": "keyup",
+   "code": "ArrowUp"
+  },
+  {
+   "t": 50400,
+   "type": "keydown",
+   "code": "ArrowUp"
+  },
+  {
+   "t": 50520,
+   "type": "keyup",
+   "code": "ArrowUp"
+  },
+  {
+   "t": 52400,
+   "type": "keydown",
+   "code": "ArrowUp"
+  },
+  {
+   "t": 52520,
+   "type": "keyup",
+   "code": "ArrowUp"
+  },
+  {
+   "t": 54400,
+   "type": "keydown",
+   "code": "ArrowUp"
+  },
+  {
+   "t": 54520,
+   "type": "keyup",
+   "code": "ArrowUp"
+  },
+  {
+   "t": 56400,
+   "type": "keydown",
+   "code": "ArrowUp"
+  },
+  {
+   "t": 56520,
+   "type": "keyup",
+   "code": "ArrowUp"
+  },
+  {
+   "t": 58400,
+   "type": "keydown",
+   "code": "ArrowUp"
+  },
+  {
+   "t": 58520,
+   "type": "keyup",
+   "code": "ArrowUp"
+  },
+  {
+   "t": 60400,
+   "type": "keydown",
+   "code": "ArrowUp"
+  },
+  {
+   "t": 60520,
+   "type": "keyup",
+   "code": "ArrowUp"
+  },
+  {
+   "t": 62400,
+   "type": "keydown",
+   "code": "ArrowUp"
+  },
+  {
+   "t": 62520,
+   "type": "keyup",
+   "code": "ArrowUp"
+  },
+  {
+   "t": 64400,
+   "type": "keydown",
+   "code": "ArrowUp"
+  },
+  {
+   "t": 64520,
+   "type": "keyup",
+   "code": "ArrowUp"
+  },
+  {
+   "t": 66400,
+   "type": "keydown",
+   "code": "ArrowUp"
+  },
+  {
+   "t": 66520,
+   "type": "keyup",
+   "code": "ArrowUp"
+  },
+  {
+   "t": 68400,
+   "type": "keydown",
+   "code": "ArrowUp"
+  },
+  {
+   "t": 68520,
+   "type": "keyup",
+   "code": "ArrowUp"
+  },
+  {
+   "t": 70400,
+   "type": "keydown",
+   "code": "ArrowUp"
+  },
+  {
+   "t": 70520,
+   "type": "keyup",
+   "code": "ArrowUp"
+  },
+  {
+   "t": 72400,
+   "type": "keydown",
+   "code": "ArrowUp"
+  },
+  {
+   "t": 72520,
+   "type": "keyup",
+   "code": "ArrowUp"
+  },
+  {
+   "t": 74400,
+   "type": "keydown",
+   "code": "ArrowUp"
+  },
+  {
+   "t": 74520,
+   "type": "keyup",
+   "code": "ArrowUp"
+  },
+  {
+   "t": 76400,
+   "type": "keydown",
+   "code": "ArrowUp"
+  },
+  {
+   "t": 76520,
+   "type": "keyup",
+   "code": "ArrowUp"
+  },
+  {
+   "t": 78400,
+   "type": "keydown",
+   "code": "ArrowUp"
+  },
+  {
+   "t": 78520,
+   "type": "keyup",
+   "code": "ArrowUp"
+  },
+  {
+   "t": 80400,
+   "type": "keydown",
+   "code": "ArrowUp"
+  },
+  {
+   "t": 80520,
+   "type": "keyup",
+   "code": "ArrowUp"
+  },
+  {
+   "t": 82400,
+   "type": "keydown",
+   "code": "ArrowUp"
+  },
+  {
+   "t": 82520,
+   "type": "keyup",
+   "code": "ArrowUp"
+  },
+  {
+   "t": 84400,
+   "type": "keydown",
+   "code": "ArrowUp"
+  },
+  {
+   "t": 84520,
+   "type": "keyup",
+   "code": "ArrowUp"
+  },
+  {
+   "t": 86400,
+   "type": "keydown",
+   "code": "ArrowUp"
+  },
+  {
+   "t": 86520,
+   "type": "keyup",
+   "code": "ArrowUp"
+  },
+  {
+   "t": 88400,
+   "type": "keydown",
+   "code": "ArrowUp"
+  },
+  {
+   "t": 88520,
+   "type": "keyup",
+   "code": "ArrowUp"
+  },
+  {
+   "t": 90400,
+   "type": "keydown",
+   "code": "ArrowUp"
+  },
+  {
+   "t": 90520,
+   "type": "keyup",
+   "code": "ArrowUp"
+  },
+  {
+   "t": 92400,
+   "type": "keydown",
+   "code": "ArrowUp"
+  },
+  {
+   "t": 92520,
+   "type": "keyup",
+   "code": "ArrowUp"
+  },
+  {
+   "t": 94400,
+   "type": "keydown",
+   "code": "ArrowUp"
+  },
+  {
+   "t": 94520,
+   "type": "keyup",
+   "code": "ArrowUp"
+  },
+  {
+   "t": 96400,
+   "type": "keydown",
+   "code": "ArrowUp"
+  },
+  {
+   "t": 96520,
+   "type": "keyup",
+   "code": "ArrowUp"
+  },
+  {
+   "t": 98400,
+   "type": "keydown",
+   "code": "ArrowUp"
+  },
+  {
+   "t": 98520,
+   "type": "keyup",
+   "code": "ArrowUp"
+  },
+  {
+   "t": 100400,
+   "type": "keydown",
+   "code": "ArrowUp"
+  },
+  {
+   "t": 100520,
+   "type": "keyup",
+   "code": "ArrowUp"
+  },
+  {
+   "t": 102400,
+   "type": "keydown",
+   "code": "ArrowUp"
+  },
+  {
+   "t": 102520,
+   "type": "keyup",
+   "code": "ArrowUp"
+  },
+  {
+   "t": 104400,
+   "type": "keydown",
+   "code": "ArrowUp"
+  },
+  {
+   "t": 104520,
+   "type": "keyup",
+   "code": "ArrowUp"
+  },
+  {
+   "t": 106400,
+   "type": "keydown",
+   "code": "ArrowUp"
+  },
+  {
+   "t": 106520,
+   "type": "keyup",
+   "code": "ArrowUp"
+  },
+  {
+   "t": 108400,
+   "type": "keydown",
+   "code": "ArrowUp"
+  },
+  {
+   "t": 108520,
+   "type": "keyup",
+   "code": "ArrowUp"
+  },
+  {
+   "t": 110400,
+   "type": "keydown",
+   "code": "ArrowUp"
+  },
+  {
+   "t": 110520,
+   "type": "keyup",
+   "code": "ArrowUp"
+  },
+  {
+   "t": 112400,
+   "type": "keydown",
+   "code": "ArrowUp"
+  },
+  {
+   "t": 112520,
+   "type": "keyup",
+   "code": "ArrowUp"
+  },
+  {
+   "t": 114400,
+   "type": "keydown",
+   "code": "ArrowUp"
+  },
+  {
+   "t": 114520,
+   "type": "keyup",
+   "code": "ArrowUp"
+  },
+  {
+   "t": 116400,
+   "type": "keydown",
+   "code": "ArrowUp"
+  },
+  {
+   "t": 116520,
+   "type": "keyup",
+   "code": "ArrowUp"
+  },
+  {
+   "t": 118400,
+   "type": "keydown",
+   "code": "ArrowUp"
+  },
+  {
+   "t": 118520,
+   "type": "keyup",
+   "code": "ArrowUp"
+  },
+  {
+   "t": 120400,
+   "type": "keydown",
+   "code": "ArrowUp"
+  },
+  {
+   "t": 120520,
+   "type": "keyup",
+   "code": "ArrowUp"
+  },
+  {
+   "t": 122400,
+   "type": "keydown",
+   "code": "ArrowUp"
+  },
+  {
+   "t": 122520,
+   "type": "keyup",
+   "code": "ArrowUp"
+  }
+ ],
+ "checkpoints": [
+  24200,
+  27300,
+  50400,
+  138400
+ ],
+ "tolerance": 2,
+ "notes": "Programmatic script (no human recording): Play, Skip, Train Running, space, a 100 s run jumping every 2 s, Training Over (the game saves there; last checkpoint)."
+}

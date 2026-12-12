@@ -1,7 +1,7 @@
 // Replays a recorded input script and captures the player at each
 // checkpoint.
 //
-//   node tools/bench/play.mjs --game <id|avm1|all> --player flint|ref [--out bench/out] [--jobs 2] [--realtime]
+//   node tools/bench/play.mjs --game <id|avm1|all> --player flint|ref [--out bench/out] [--jobs 2] [--realtime] [--scripts dir] [--angle swiftshader]
 //
 // Reads tools/bench/scripts/<id>.json:
 //   { id, events: [{ t, type, x, y, code }], checkpoints: [t, …],
@@ -42,6 +42,8 @@ const game = arg("game", "avm1");
 const which = arg("player");
 const out = path.resolve(root, arg("out", "bench/out"));
 const realtime = process.argv.includes("--realtime");
+// swiftshader draws the same on every machine; a GPU (metal, gl) is faster.
+const angle = arg("angle", "swiftshader");
 const JOBS = Number(arg("jobs", "2"));
 const PORT = Number(arg("port", "8798"));
 if (!["flint", "ref"].includes(which)) {
@@ -52,7 +54,7 @@ if (!["flint", "ref"].includes(which)) {
 const manifest = JSON.parse(fs.readFileSync(path.join(root, "corpus/manifest.json"), "utf8"));
 const census = JSON.parse(fs.readFileSync(path.join(root, "census/census.json"), "utf8"));
 const info = new Map(census.games.map((g) => [g.id, g]));
-const scriptsDir = path.join(root, "tools/bench/scripts");
+const scriptsDir = path.resolve(root, arg("scripts", "tools/bench/scripts"));
 const picked = manifest.filter((g) => {
   if (g.status !== "ok") return false;
   if (game === "all") return true;
@@ -170,7 +172,7 @@ async function playOne(browser, g) {
 
 const server = await serve(PORT);
 const browser = await chromium.launch({
-  args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--autoplay-policy=no-user-gesture-required"],
+  args: [...(angle === "swiftshader" ? ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"] : [`--use-angle=${angle}`]), "--ignore-gpu-blocklist", "--autoplay-policy=no-user-gesture-required"],
 });
 const queue = [...games];
 await Promise.all(

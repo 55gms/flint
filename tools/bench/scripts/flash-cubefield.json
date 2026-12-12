@@ -1,0 +1,183 @@
+{
+ "id": "flash-cubefield",
+ "recorded": "programmatic",
+ "player": "script",
+ "size": [
+  800,
+  600
+ ],
+ "events": [
+  {
+   "t": 4000,
+   "type": "move",
+   "x": 245,
+   "y": 248
+  },
+  {
+   "t": 4040,
+   "type": "down"
+  },
+  {
+   "t": 4100,
+   "type": "up"
+  },
+  {
+   "t": 7100,
+   "type": "keydown",
+   "code": "ArrowLeft"
+  },
+  {
+   "t": 7700,
+   "type": "keyup",
+   "code": "ArrowLeft"
+  },
+  {
+   "t": 9100,
+   "type": "keydown",
+   "code": "ArrowRight"
+  },
+  {
+   "t": 9700,
+   "type": "keyup",
+   "code": "ArrowRight"
+  },
+  {
+   "t": 11100,
+   "type": "keydown",
+   "code": "ArrowLeft"
+  },
+  {
+   "t": 11700,
+   "type": "keyup",
+   "code": "ArrowLeft"
+  },
+  {
+   "t": 13100,
+   "type": "keydown",
+   "code": "ArrowRight"
+  },
+  {
+   "t": 13700,
+   "type": "keyup",
+   "code": "ArrowRight"
+  },
+  {
+   "t": 15100,
+   "type": "keydown",
+   "code": "ArrowLeft"
+  },
+  {
+   "t": 15700,
+   "type": "keyup",
+   "code": "ArrowLeft"
+  },
+  {
+   "t": 17100,
+   "type": "keydown",
+   "code": "ArrowRight"
+  },
+  {
+   "t": 17700,
+   "type": "keyup",
+   "code": "ArrowRight"
+  },
+  {
+   "t": 19100,
+   "type": "keydown",
+   "code": "ArrowLeft"
+  },
+  {
+   "t": 19700,
+   "type": "keyup",
+   "code": "ArrowLeft"
+  },
+  {
+   "t": 21100,
+   "type": "keydown",
+   "code": "ArrowRight"
+  },
+  {
+   "t": 21700,
+   "type": "keyup",
+   "code": "ArrowRight"
+  },
+  {
+   "t": 23100,
+   "type": "keydown",
+   "code": "ArrowLeft"
+  },
+  {
+   "t": 23700,
+   "type": "keyup",
+   "code": "ArrowLeft"
+  },
+  {
+   "t": 25100,
+   "type": "keydown",
+   "code": "ArrowRight"
+  },
+  {
+   "t": 25700,
+   "type": "keyup",
+   "code": "ArrowRight"
+  },
+  {
+   "t": 27100,
+   "type": "keydown",
+   "code": "ArrowLeft"
+  },
+  {
+   "t": 27700,
+   "type": "keyup",
+   "code": "ArrowLeft"
+  },
+  {
+   "t": 29100,
+   "type": "keydown",
+   "code": "ArrowRight"
+  },
+  {
+   "t": 29700,
+   "type": "keyup",
+   "code": "ArrowRight"
+  },
+  {
+   "t": 31100,
+   "type": "keydown",
+   "code": "ArrowLeft"
+  },
+  {
+   "t": 31700,
+   "type": "keyup",
+   "code": "ArrowLeft"
+  },
+  {
+   "t": 33100,
+   "type": "keydown",
+   "code": "ArrowRight"
+  },
+  {
+   "t": 33700,
+   "type": "keyup",
+   "code": "ArrowRight"
+  },
+  {
+   "t": 35100,
+   "type": "keydown",
+   "code": "ArrowLeft"
+  },
+  {
+   "t": 35700,
+   "type": "keyup",
+   "code": "ArrowLeft"
+  }
+ ],
+ "checkpoints": [
+  4000,
+  7100,
+  19100,
+  37100
+ ],
+ "tolerance": 2,
+ "notes": "Programmatic script (no human recording): New Game, steering left and right for 30 s (a crash returns to the menu)."
+}

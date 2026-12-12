@@ -1,0 +1,62 @@
+{
+ "id": "riddleschool4",
+ "recorded": "programmatic",
+ "player": "script",
+ "size": [
+  800,
+  600
+ ],
+ "events": [
+  {
+   "t": 8000,
+   "type": "move",
+   "x": 405,
+   "y": 297
+  },
+  {
+   "t": 8040,
+   "type": "down"
+  },
+  {
+   "t": 8100,
+   "type": "up"
+  },
+  {
+   "t": 10600,
+   "type": "move",
+   "x": 496,
+   "y": 248
+  },
+  {
+   "t": 10640,
+   "type": "down"
+  },
+  {
+   "t": 10700,
+   "type": "up"
+  },
+  {
+   "t": 48700,
+   "type": "move",
+   "x": 300,
+   "y": 300
+  },
+  {
+   "t": 48740,
+   "type": "down"
+  },
+  {
+   "t": 48800,
+   "type": "up"
+  }
+ ],
+ "checkpoints": [
+  8000,
+  10600,
+  18700,
+  48700,
+  52800
+ ],
+ "tolerance": 2,
+ "notes": "Programmatic script (no human recording): MAIN MENU, START GAME, the intro plays to roomOne, which flushes the save (cp4 is after it)."
+}
