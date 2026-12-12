@@ -241,6 +241,8 @@ pub struct SpriteDef {
     pub frame_count: u16,
     pub timeline: Timeline,
     pub labels: Vec<(u16, String)>,
+    /// (first frame, name).
+    pub scenes: Vec<(u16, String)>,
     /// Index 0 is frame 1.
     pub frame_actions: Vec<Vec<ActionRef>>,
     /// How many of each frame's DoAction blocks came before any

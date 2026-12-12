@@ -112,6 +112,8 @@ pub struct Node {
     pub blend: BlendMode,
     pub visible: bool,
     pub cache_as_bitmap: bool,
+    /// scrollRect, in the node's twips: what shows, at its origin.
+    pub scroll: Option<crate::geom::Bounds>,
     pub placed_by_timeline: bool,
     pub parent: Option<NodeId>,
     pub children: BTreeMap<i32, NodeId>,
@@ -133,6 +135,14 @@ pub struct Node {
 }
 
 impl Node {
+    /// The node's matrix for what is in it: scrolled by its scrollRect.
+    pub fn inner_matrix(&self) -> Matrix {
+        match &self.scroll {
+            Some(r) => self.matrix.mul(&Matrix::translate(-r.x0, -r.y0)),
+            None => self.matrix,
+        }
+    }
+
     /// The children in drawing order, back to front.
     pub fn kids(&self) -> Kids<'_> {
         match &self.list {
@@ -154,6 +164,7 @@ impl Node {
             blend: BlendMode::Normal,
             visible: true,
             cache_as_bitmap: false,
+            scroll: None,
             placed_by_timeline: false,
             parent: None,
             children: BTreeMap::new(),

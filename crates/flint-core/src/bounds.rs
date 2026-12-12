@@ -34,6 +34,9 @@ pub fn subtree_bounds(tree: &DisplayTree, library: &Library, id: NodeId, m: &Mat
     let Some(n) = tree.get(id) else {
         return Bounds::EMPTY;
     };
+    if let Some(r) = n.scroll {
+        return r.transform(m);
+    }
     match n.kind {
         NodeKind::Clip(_) | NodeKind::Button(_) => {
             let mut b = match &n.script.drawing {
@@ -42,10 +45,10 @@ pub fn subtree_bounds(tree: &DisplayTree, library: &Library, id: NodeId, m: &Mat
             };
             for c in n.kids() {
                 if let Some(cn) = tree.get(c) {
-                    if !cn.visible || cn.clip_depth.is_some() {
+                    if (!cn.visible || cn.clip_depth.is_some()) && n.list.is_none() {
                         continue;
                     }
-                    b = b.union(&subtree_bounds(tree, library, c, &m.mul(&cn.matrix)));
+                    b = b.union(&subtree_bounds(tree, library, c, &m.mul(&cn.inner_matrix())));
                 }
             }
             b

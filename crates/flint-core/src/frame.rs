@@ -194,7 +194,7 @@ impl Ctx<'_> {
     }
 
     /// Queues frame `f`'s StartSound tags and stream block.
-    fn frame_sounds(out: &mut Vec<crate::audio::SoundCmd>, s: &SpriteDef, node: NodeId, f: u16) {
+    pub fn frame_sounds(out: &mut Vec<crate::audio::SoundCmd>, s: &SpriteDef, node: NodeId, f: u16) {
         use crate::audio::SoundCmd;
         if let Some(list) = s.frame_sounds.get(f as usize - 1) {
             for (id, info) in list {
@@ -335,7 +335,7 @@ impl Ctx<'_> {
     }
 
     /// Brings a timeline instance up to its placement.
-    fn update(&mut self, id: NodeId, p: &Placement) {
+    pub fn update(&mut self, id: NodeId, p: &Placement) {
         let lib = self.lib;
         let Some(n) = self.tree.get_mut(id) else {
             return;

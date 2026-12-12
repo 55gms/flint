@@ -157,10 +157,13 @@ pub fn node_hit(tree: &DisplayTree, lib: &Library, id: NodeId, x: f32, y: f32, s
     if visible_only && !n.visible {
         return false;
     }
-    let Some(inv) = n.matrix.invert() else {
+    let Some(inv) = n.inner_matrix().invert() else {
         return false;
     };
     let (lx, ly) = inv.apply(x, y);
+    if n.scroll.is_some_and(|r| !contains(&r, lx, ly)) {
+        return false;
+    }
     if !shape {
         let b = crate::bounds::subtree_bounds(tree, lib, id, &Matrix::IDENTITY);
         return contains(&b, lx, ly);

@@ -49,7 +49,7 @@ class flash.display::InteractiveObject < DisplayObject
  m requestSoftKeyboard:Boolean
 class flash.display::DisplayObjectContainer < InteractiveObject
  g numChildren:int textSnapshot:TextSnapshot
- p mouseChildren:Boolean tabChildren:Boolean
+ p mouseChildren:Boolean tabChildren:Boolean=true
  m addChild:DisplayObject addChildAt:DisplayObject contains:Boolean getChildAt:DisplayObject
  m getChildByName:DisplayObject getChildIndex:int removeChild:DisplayObject removeChildAt:DisplayObject
  m removeChildren:void setChildIndex:void swapChildren:void swapChildrenAt:void stopAllMovieClips:void
@@ -59,6 +59,7 @@ class flash.display::FrameLabel < EventDispatcher final
 class flash.display::GradientType final
  c LINEAR:String=linear RADIAL:String=radial
 class flash.display::Graphics final
+ v $of:DisplayObject
  m beginBitmapFill:void beginFill:void beginGradientFill:void beginShaderFill:void clear:void curveTo:void
  m drawCircle:void drawEllipse:void drawRect:void drawRoundRect:void endFill:void lineStyle:void lineTo:void
  m moveTo:void lineGradientStyle:void cubicCurveTo:void copyFrom:void drawPath:void drawRoundRectComplex:void
@@ -99,7 +100,7 @@ class flash.display::Sprite < DisplayObjectContainer
 class flash.display::MovieClip < Sprite dynamic
  g currentFrame:int currentFrameLabel:String currentLabel:String currentLabels:Array currentScene:Scene
  g framesLoaded:int isPlaying:Boolean scenes:Array totalFrames:int
- p enabled:Boolean trackAsMenu:Boolean
+ p enabled:Boolean=true trackAsMenu:Boolean
  m addFrameScript:void gotoAndPlay:void gotoAndStop:void stop:void play:void prevFrame:void nextFrame:void
  m prevScene:void nextScene:void
 class flash.display::PixelSnapping final
@@ -109,7 +110,7 @@ class flash.display::Shader
 class flash.display::Shape < DisplayObject
  g graphics:Graphics
 class flash.display::SimpleButton < InteractiveObject
- p downState:DisplayObject enabled:Boolean hitTestState:DisplayObject overState:DisplayObject trackAsMenu:Boolean
+ p downState:DisplayObject enabled:Boolean=true hitTestState:DisplayObject overState:DisplayObject trackAsMenu:Boolean
  p upState:DisplayObject useHandCursor:Boolean soundTransform:SoundTransform
 class flash.display::SpreadMethod final
  c PAD:String=pad REFLECT:String=reflect REPEAT:String=repeat
@@ -321,6 +322,7 @@ class flash.geom::Rectangle
  m contains:Boolean containsPoint:Boolean containsRect:Boolean intersection:Rectangle intersects:Boolean
  m union:Rectangle equals:Boolean toString:String copyFrom:void setTo:void
 class flash.geom::Transform
+ v $of:DisplayObject
  g concatenatedColorTransform:ColorTransform concatenatedMatrix:Matrix pixelBounds:Rectangle
  p colorTransform:ColorTransform matrix:Matrix matrix3D:Matrix3D perspectiveProjection:PerspectiveProjection
  m getRelativeMatrix3D:Matrix3D

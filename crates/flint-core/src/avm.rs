@@ -184,6 +184,10 @@ impl Player {
 
     /// Runs every queued script event to completion.
     pub(crate) fn run_scripts(&mut self) {
+        #[cfg(feature = "avm2")]
+        if self.as3.is_some() {
+            return crate::avm2::field_events(self);
+        }
         if self.script_events.is_empty() {
             return;
         }
@@ -197,6 +201,10 @@ impl Player {
     }
 
     pub(crate) fn run_timers(&mut self) {
+        #[cfg(feature = "avm2")]
+        if self.as3.is_some() {
+            return crate::avm2::run_timers(self);
+        }
         let Some(mut avm) = self.avm.take() else {
             return;
         };
@@ -233,6 +241,10 @@ impl Player {
     }
 
     pub(crate) fn collect_garbage(&mut self) {
+        #[cfg(feature = "avm2")]
+        if self.as3.is_some() {
+            return;
+        }
         if let Some(avm) = self.avm.as_mut() {
             let tree = &self.tree;
             avm.maybe_collect(|d| tree.contains(unpack(d)));

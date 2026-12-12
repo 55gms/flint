@@ -171,6 +171,8 @@ pub struct Player {
     script_bitmaps: HashMap<CharacterId, bool>,
     /// Bitmaps attached with smoothing on.
     smooth_bitmaps: HashSet<CharacterId>,
+    /// Registered bitmaps whose new pixels the renderer does not have yet.
+    stale_bitmaps: HashSet<CharacterId>,
     /// DoInitAction blocks of the root, by frame.
     init: InitActions,
     backend: Option<Box<dyn RenderBackend>>,
@@ -229,6 +231,11 @@ pub struct Player {
     avm: Option<Box<flint_avm1::Avm1>>,
     #[cfg(feature = "avm1")]
     loads: avm::Loads,
+    /// The ActionScript 3 VM and what it keeps; only for AS3 movies.
+    #[cfg(feature = "avm2")]
+    vm2: Option<Box<flint_avm2::Avm2>>,
+    #[cfg(feature = "avm2")]
+    as3: Option<Box<avm2::State>>,
 }
 
 /// What a registered shape was made from.
@@ -282,6 +289,7 @@ impl Player {
             pending_images: Vec::new(),
             script_bitmaps: HashMap::new(),
             smooth_bitmaps: HashSet::new(),
+            stale_bitmaps: HashSet::new(),
             init: InitActions::default(),
             backend: None,
             shapes: HashMap::new(),
@@ -318,6 +326,10 @@ impl Player {
             avm: Some(Box::new(flint_avm1::Avm1::new())),
             #[cfg(feature = "avm1")]
             loads: avm::Loads::default(),
+            #[cfg(feature = "avm2")]
+            vm2: None,
+            #[cfg(feature = "avm2")]
+            as3: None,
         }
     }
 
@@ -404,7 +416,10 @@ impl Player {
 
     /// The root's current frame (0 before the first).
     pub fn frame(&self) -> u16 {
-        match self.tree.get(self.tree.root()).map(|n| n.kind) {
+        let root = self.tree.root();
+        #[cfg(feature = "avm2")]
+        let root = if self.started { self.as3.as_ref().map_or(root, |s| s.main) } else { root };
+        match self.tree.get(root).map(|n| n.kind) {
             Some(NodeKind::Clip(s)) => s.frame,
             _ => 0,
         }
@@ -439,6 +454,21 @@ impl Player {
         };
         match &tag {
             Tag::End => self.complete = true,
+            #[cfg(feature = "avm2")]
+            Tag::FileAttributes { is_as3: true, .. } if version >= 9 && !self.started => {
+                self.as3 = Some(Box::new(avm2::State::new()));
+            }
+            #[cfg(feature = "avm2")]
+            Tag::DoAbc { .. } => {
+                let f = self.root.timeline.building_frame();
+                avm2::script_tag(self, 0, f, &tag);
+            }
+            #[cfg(feature = "avm2")]
+            Tag::SymbolClass(_) => {
+                let f = self.root.timeline.building_frame();
+                avm2::script_tag(self, 0, f, &tag);
+                frame_tag(&mut self.library, &mut self.root, &tag, version);
+            }
             Tag::Unknown { data, .. } => {
                 self.library.add_actions(data);
             }
@@ -507,6 +537,8 @@ impl Player {
 
     fn frame_ms(&self) -> f64 {
         let fps = self.header.as_ref().map(|h| h.frame_rate).unwrap_or(24.0);
+        #[cfg(feature = "avm2")]
+        let fps = self.as3.as_ref().and_then(|s| s.frame_rate).map_or(fps, |f| f as f32);
         let fps = if fps.is_finite() && fps >= 0.01 { fps } else { 12.0 };
         1000.0 / fps as f64
     }
@@ -514,6 +546,10 @@ impl Player {
     /// The root's first frame: placements, its actions, then its load
     /// event (after the actions, so `_root.onLoad` set there runs).
     fn start(&mut self) {
+        #[cfg(feature = "avm2")]
+        if self.as3.is_some() {
+            return avm2::start(self);
+        }
         let root = self.tree.root();
         let mut c = self.ctx();
         c.exec.push(root);
@@ -536,6 +572,10 @@ impl Player {
     /// enterFrame event and moves its timeline on; then the queued
     /// actions run.
     fn run_frame(&mut self) {
+        #[cfg(feature = "avm2")]
+        if self.as3.is_some() {
+            return avm2::run_frame(self);
+        }
         self.exec.retain(|id| self.tree.get(*id).is_some_and(|n| !n.script.removed));
         let list: Vec<NodeId> = self.exec.iter().rev().copied().collect();
         for id in list {
@@ -765,6 +805,11 @@ impl Player {
 
     /// The page finished a `Request::Load`: the body, or why it failed.
     pub fn load_done(&mut self, id: u32, result: Result<Vec<u8>, String>) {
+        #[cfg(feature = "avm2")]
+        if let Some(s) = self.as3.as_mut() {
+            s.net.done.push((id, result));
+            return;
+        }
         #[cfg(feature = "avm1")]
         self.loads.done.push((id, result));
         #[cfg(not(feature = "avm1"))]
@@ -774,6 +819,10 @@ impl Player {
     /// Writes every SharedObject to storage (the page is being hidden or
     /// closed), as Ruffle does on unload.
     pub fn flush_shared_objects(&mut self) {
+        #[cfg(feature = "avm2")]
+        if self.as3.is_some() {
+            return avm2::flush(self);
+        }
         #[cfg(feature = "avm1")]
         if let Some(mut avm) = self.avm.take() {
             avm.flush_shared_objects(self);
@@ -972,7 +1021,8 @@ impl Drawer<'_> {
         let Some(n) = self.p.tree.get(id) else {
             return;
         };
-        let m = parent_m.mul(&n.matrix);
+        let scroll = n.scroll;
+        let m = parent_m.mul(&n.inner_matrix());
         let cx = parent_cx.mul(&n.cxform);
         let kind = n.kind;
         let ratio = n.ratio;
@@ -1003,6 +1053,11 @@ impl Drawer<'_> {
                 pushed_layer = true;
             }
         }
+        if let (Some(r), false) = (scroll, in_mask) {
+            self.emit(Command::PushMask);
+            self.rect(&m, r, 0, &ColorTransform::IDENTITY);
+            self.emit(Command::ActivateMask);
+        }
         match kind {
             NodeKind::Clip(_) => {
                 self.drawing(id, &m, &cx);
@@ -1011,6 +1066,11 @@ impl Drawer<'_> {
             NodeKind::Button(_) => self.children(id, &m, &cx, in_mask),
             NodeKind::EditText(_) => self.edit_text(id, &m, &cx),
             k => self.character(k.character(), ratio, &m, &cx),
+        }
+        if let (Some(r), false) = (scroll, in_mask) {
+            self.emit(Command::DeactivateMask);
+            self.rect(&m, r, 0, &ColorTransform::IDENTITY);
+            self.emit(Command::PopMask);
         }
         if pushed_layer {
             self.emit(Command::PopLayer);
@@ -1033,6 +1093,9 @@ impl Drawer<'_> {
         }
         let version = d.version;
         let def = d.shape();
+        for dep in def.bitmap_deps.iter() {
+            self.bitmap(*dep);
+        }
         let Some(backend) = self.p.backend.as_mut() else {
             return;
         };
@@ -1231,8 +1294,14 @@ impl Drawer<'_> {
 
     /// The bitmap's handle, registering it once its pixels are in.
     fn bitmap(&mut self, id: CharacterId) -> Option<BitmapHandle> {
-        if let Some(h) = self.p.bitmap_handles.get(&id) {
-            return Some(*h);
+        if let Some(h) = self.p.bitmap_handles.get(&id).copied() {
+            // A script changed its pixels since it was last drawn.
+            if self.p.stale_bitmaps.remove(&id) {
+                if let (Some(img), Some(b)) = (self.p.library.bitmap(id).and_then(|b| b.image()), self.p.backend.as_mut()) {
+                    b.update_bitmap(h, &img);
+                }
+            }
+            return Some(h);
         }
         let b = self.p.library.bitmap(id)?.clone();
         b.request(self.p.config.image_decoder.as_mut());
@@ -1348,6 +1417,9 @@ fn frame_tag(lib: &mut Library, sprite: &mut SpriteDef, tag: &Tag, version: u8) 
         Tag::ShowFrame => {
             tl.show_frame();
             sprite.placed_in_frame = false;
+        }
+        Tag::DefineSceneAndFrameLabelData { scenes, .. } => {
+            sprite.scenes = scenes.iter().map(|(f, n)| (*f as u16 + 1, n.decode(version).into_owned())).collect();
         }
         Tag::FrameLabel { name, .. } => sprite.labels.push((tl.building_frame(), name.decode(version).into_owned())),
         Tag::DoAction(bytes) => {

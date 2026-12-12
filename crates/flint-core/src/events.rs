@@ -328,7 +328,7 @@ impl Player {
         while let Some(c) = cur {
             match self.tree.get(c) {
                 Some(n) => {
-                    m = n.matrix.mul(&m);
+                    m = n.inner_matrix().mul(&m);
                     cur = n.parent;
                 }
                 None => break,
@@ -457,6 +457,10 @@ impl Player {
         if !self.started {
             return;
         }
+        #[cfg(feature = "avm2")]
+        if self.as3.is_some() {
+            return crate::avm2::mouse_move(self);
+        }
         self.update_drag();
         self.field_mouse_move();
         self.broadcast_clip_event(ClipEvent::MouseMove);
@@ -470,6 +474,10 @@ impl Player {
             return;
         }
         self.mouse_down = true;
+        #[cfg(feature = "avm2")]
+        if self.as3.is_some() {
+            return crate::avm2::mouse_down(self);
+        }
         self.broadcast_clip_event(ClipEvent::MouseDown);
         self.script_events.push(ScriptEvent::Broadcast { to: Listeners::Mouse, name: "onMouseDown" });
         self.update_hover();
@@ -487,6 +495,10 @@ impl Player {
             return;
         }
         self.mouse_down = false;
+        #[cfg(feature = "avm2")]
+        if self.as3.is_some() {
+            return crate::avm2::mouse_up(self);
+        }
         self.field_mouse_up();
         self.broadcast_clip_event(ClipEvent::MouseUp);
         self.script_events.push(ScriptEvent::Broadcast { to: Listeners::Mouse, name: "onMouseUp" });
@@ -511,6 +523,10 @@ impl Player {
         if !self.started {
             return;
         }
+        #[cfg(feature = "avm2")]
+        if self.as3.is_some() {
+            return crate::avm2::key(self, code, ch, true);
+        }
         self.field_key_down(code, ch);
         self.broadcast_clip_event(ClipEvent::KeyDown);
         self.script_events.push(ScriptEvent::Broadcast { to: Listeners::Key, name: "onKeyDown" });
@@ -526,6 +542,10 @@ impl Player {
         self.last_key = (code, ch);
         if !self.started {
             return;
+        }
+        #[cfg(feature = "avm2")]
+        if self.as3.is_some() {
+            return crate::avm2::key(self, code, ch, false);
         }
         self.broadcast_clip_event(ClipEvent::KeyUp);
         self.script_events.push(ScriptEvent::Broadcast { to: Listeners::Key, name: "onKeyUp" });
@@ -591,6 +611,10 @@ impl Player {
 
     /// The CSS cursor the page should show.
     pub fn cursor(&self) -> &'static str {
+        #[cfg(feature = "avm2")]
+        if let Some(s) = &self.as3 {
+            return crate::avm2::cursor(self, s);
+        }
         match self.hover {
             Some(_) => "pointer",
             None if self.over_field() => "text",
