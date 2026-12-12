@@ -696,6 +696,9 @@ pub struct Avm1 {
     /// Problems for the host to report (script timeouts …).
     pub errors: Vec<(String, String)>,
     pub empty_pool: Rc<[AvmStr]>,
+    /// The pool the last ConstantPool action set: code that sets none
+    /// starts with it.
+    pub(crate) last_pool: Rc<[AvmStr]>,
     /// Bench mode: deterministic random.
     pub seed: u64,
     /// The latest `return` value from a frame run on behalf of Rust.

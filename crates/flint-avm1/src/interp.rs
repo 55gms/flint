@@ -2,6 +2,7 @@
 //! recurse in Rust), scope chains, with/try, registers, and the timeout and
 //! recursion limits.
 
+use std::cell::OnceCell;
 use std::rc::Rc;
 
 use flint_heap::{Atom, ObjRef};
@@ -83,6 +84,8 @@ pub(crate) struct Frame {
     /// tellTarget's clip; None while it is the base.
     target: Option<DisplayId>,
     version: u8,
+    /// The constant pool in force, for `PushConst`.
+    pool: Rc<[AvmStr]>,
     stack_base: usize,
     ret: RetMode,
     callee: Option<ObjRef>,
@@ -184,6 +187,7 @@ impl Avm1 {
             base: Some(clip),
             target: None,
             version,
+            pool: self.last_pool.clone(),
             stack_base: self.stack.len(),
             ret: RetMode::Discard,
             callee: None,
@@ -221,6 +225,7 @@ impl Avm1 {
             base: Some(clip),
             target: None,
             version,
+            pool: self.last_pool.clone(),
             stack_base: self.stack.len(),
             ret: RetMode::Discard,
             callee: None,
@@ -534,6 +539,7 @@ impl Avm1 {
             base,
             target: None,
             version,
+            pool: sf.def.pool.clone(),
             stack_base: self.stack.len(),
             ret,
             callee: Some(callee),
@@ -1613,6 +1619,19 @@ impl Avm1 {
                 }
             }
             I::DefineFunction(def) => {
+                let own;
+                let def = if def.dynamic_pool {
+                    own = Rc::new(FuncDef {
+                        name: def.name.clone(),
+                        params: def.params.clone(),
+                        pool: self.frames[fi].pool.clone(),
+                        code: OnceCell::new(),
+                        ..**def
+                    });
+                    &own
+                } else {
+                    def
+                };
                 let fo = self.make_function(host, fi, def);
                 if def.name.is_empty() {
                     self.push(Value::Object(fo));
@@ -1898,6 +1917,14 @@ impl Avm1 {
                         self.run_block(host, b, t)?;
                     }
                 }
+            }
+            I::PushConst(i) => {
+                let c = self.frames[fi].pool.get(*i as usize).map_or(Value::Undefined, |s| Value::String(s.clone()));
+                self.push(c);
+            }
+            I::SetPool(p) => {
+                self.frames[fi].pool = p.clone();
+                self.last_pool = p.clone();
             }
             I::Nop => {}
         }

@@ -43,6 +43,9 @@ pub struct TryInfo {
 pub enum Instr {
     Push(Value),
     PushReg(u8),
+    /// A constant looked up when it runs (`Builder::dynamic`).
+    PushConst(u16),
+    SetPool(Rc<[AvmStr]>),
     Pop,
     Dup,
     Swap,
@@ -161,6 +164,8 @@ pub struct FuncDef {
     pub version: u8,
     pub pool: Rc<[AvmStr]>,
     pub code: OnceCell<Rc<Code>>,
+    /// Takes the pool in force where it is defined, not `pool`.
+    pub dynamic_pool: bool,
 }
 
 pub const F2_PRELOAD_THIS: u16 = 0x0001;
@@ -199,6 +204,10 @@ struct Builder<'a> {
     /// Pools by the offset of the ConstantPool that set them.
     pools: BTreeMap<u32, Rc<[AvmStr]>>,
     initial_pool: Rc<[AvmStr]>,
+    /// Constants are resolved as the code runs, not here. Obfuscated code
+    /// needs it: which pool is in force depends on the path taken.
+    dynamic: bool,
+    left_block: bool,
     raws: HashMap<u32, Raw>,
     /// Each straight run in decode order: offsets, then where it falls
     /// through to (an offset decoded by an earlier run), if anywhere.
@@ -211,8 +220,6 @@ struct Builder<'a> {
     /// code jumps out of its tag into others and back. Offsets outside the
     /// block are relative to it all the same, wrapping below its start.
     outside: &'a dyn Fn(u32) -> Option<Vec<u8>>,
-    /// The constant pool in force at a jump that left the block.
-    pool_hints: HashMap<u32, Rc<[AvmStr]>>,
 }
 
 fn header_len(data: &[u8], off: usize) -> usize {
@@ -257,10 +264,7 @@ impl Builder<'_> {
         };
         let at = |i: usize| shift.wrapping_add(i as u32);
         let mut off = start.wrapping_sub(shift) as usize;
-        let mut pool = match self.pool_hints.get(&start) {
-            Some(p) => p.clone(),
-            None => self.pool_at(start),
-        };
+        let mut pool = self.pool_at(start);
         loop {
             if self.raws.contains_key(&at(off)) {
                 if at(off) != start {
@@ -301,6 +305,7 @@ impl Builder<'_> {
                             PushValue::Undefined => Instr::Push(Value::Undefined),
                             PushValue::Bool(b) => Instr::Push(Value::Bool(b)),
                             PushValue::Register(r) => Instr::PushReg(r),
+                            PushValue::Constant(i) if self.dynamic => Instr::PushConst(i),
                             PushValue::Constant(i) => Instr::Push(
                                 pool.get(i as usize).map(|s| Value::String(s.clone())).unwrap_or(Value::Undefined),
                             ),
@@ -310,19 +315,19 @@ impl Builder<'_> {
                 Action::ConstantPool(list) => {
                     let p: Rc<[AvmStr]> = list.iter().map(|s| self.s(*s)).collect::<Vec<_>>().into();
                     pool = p.clone();
-                    self.pools.insert(o, p);
-                    v.push(Instr::Nop);
+                    self.pools.insert(o, p.clone());
+                    v.push(Instr::SetPool(p));
                 }
                 Action::Jump(d) => {
                     let t = at(next).wrapping_add(d as i32 as u32);
-                    self.leaving(t, &pool);
+                    self.leaving(t);
                     jumps.push((0, t));
                     v.push(Instr::Jump(0));
                     stop = true;
                 }
                 Action::If(d) => {
                     let t = at(next).wrapping_add(d as i32 as u32);
-                    self.leaving(t, &pool);
+                    self.leaving(t);
                     jumps.push((0, t));
                     v.push(Instr::If(0));
                 }
@@ -340,6 +345,7 @@ impl Builder<'_> {
                         version: self.version,
                         pool: pool.clone(),
                         code: OnceCell::new(),
+                        dynamic_pool: self.dynamic,
                     })));
                 }
                 Action::DefineFunction2 { name, register_count, flags, params, body } => {
@@ -356,6 +362,7 @@ impl Builder<'_> {
                         version: self.version,
                         pool: pool.clone(),
                         code: OnceCell::new(),
+                        dynamic_pool: self.dynamic,
                     })));
                 }
                 Action::With { body } => {
@@ -434,12 +441,9 @@ impl Builder<'_> {
         off
     }
 
-    /// Notes the pool for a jump out of the block: pools are looked up by
-    /// position, which says nothing about other tags.
-    fn leaving(&mut self, t: u32, pool: &Rc<[AvmStr]>) {
-        if t as usize >= self.data.len() {
-            self.pool_hints.entry(t).or_insert_with(|| pool.clone());
-        }
+    /// Notes a jump out of the block.
+    fn leaving(&mut self, t: u32) {
+        self.left_block |= t as usize > self.data.len();
     }
 
     fn push_raw(&mut self, off: u32, instrs: Vec<Instr>, jumps: Vec<(usize, u32)>) {
@@ -561,6 +565,20 @@ pub fn compile(
     atoms: &mut Atoms,
     outside: &dyn Fn(u32) -> Option<Vec<u8>>,
 ) -> Code {
+    compile_with(data, base, version, pool.clone(), atoms, outside, false)
+        .unwrap_or_else(|| compile_with(data, base, version, pool, atoms, outside, true).unwrap())
+}
+
+/// `None` when the block needs its constants resolved as it runs.
+fn compile_with(
+    data: &[u8],
+    base: BlockRef,
+    version: u8,
+    pool: Rc<[AvmStr]>,
+    atoms: &mut Atoms,
+    outside: &dyn Fn(u32) -> Option<Vec<u8>>,
+    dynamic: bool,
+) -> Option<Code> {
     let mut b = Builder {
         data,
         base,
@@ -568,19 +586,23 @@ pub fn compile(
         atoms,
         pools: BTreeMap::new(),
         initial_pool: pool,
+        dynamic,
+        left_block: false,
         raws: HashMap::new(),
         runs: Vec::new(),
         marks: BTreeMap::new(),
         pending: Vec::new(),
         targets: HashSet::new(),
         outside,
-        pool_hints: HashMap::new(),
     };
     b.run(0);
     while let Some(t) = b.pending.pop() {
         if !b.raws.contains_key(&t) {
             b.run(t);
         }
+    }
+    if !dynamic && (b.left_block || b.pools.len() > 1) {
+        return None;
     }
     // Lay out each run in decode order; boundary markers go before the
     // action at their offset, the first time a run reaches it.
@@ -682,5 +704,5 @@ pub fn compile(
             _ => {}
         }
     }
-    Code { instrs: out, offsets: out_off, ics: (0..ic).map(|_| Cell::new((0, 0, 0))).collect(), version }
+    Some(Code { instrs: out, offsets: out_off, ics: (0..ic).map(|_| Cell::new((0, 0, 0))).collect(), version })
 }

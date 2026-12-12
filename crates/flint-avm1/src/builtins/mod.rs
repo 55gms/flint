@@ -187,6 +187,7 @@ pub fn create() -> Avm1 {
         reentry: 0,
         errors: Vec::new(),
         empty_pool: Rc::from(Vec::new()),
+        last_pool: Rc::from(Vec::new()),
         seed: 0,
         ret: Value::Undefined,
         sounds: HashMap::new(),
