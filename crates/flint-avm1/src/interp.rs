@@ -399,10 +399,13 @@ impl Avm1 {
                 Queued::Call { f, this, args } => {
                     self.call_top(host, f, this, &args);
                 }
-                Queued::Construct { clip, ctor, events } => {
+                Queued::Construct { clip, events } => {
                     if !host.alive(clip) {
                         continue;
                     }
+                    // Looked up now, not when queued: the frame's init actions,
+                    // which run first, may have just registered the class.
+                    let ctor = host.symbol_name(clip).and_then(|n| self.registered_class(&n, host.version_of(clip)));
                     if let Some(c) = ctor {
                         let o = self.clip_object(host, clip);
                         let pa = self.names.prototype;

@@ -24,8 +24,7 @@ impl Avm1 {
                 for b in init {
                     self.construct_queue.push_back(Queued::Block { clip, block: b, unload: false });
                 }
-                let ctor = host.symbol_name(clip).and_then(|n| self.registered_class(&n, host.version_of(clip)));
-                self.construct_queue.push_back(Queued::Construct { clip, ctor, events: construct });
+                self.construct_queue.push_back(Queued::Construct { clip, events: construct });
             }
             HostEvent::InitAction { clip, block } => {
                 self.construct_queue.push_back(Queued::Block { clip, block, unload: false });

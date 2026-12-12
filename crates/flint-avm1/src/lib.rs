@@ -661,7 +661,7 @@ pub enum Queued {
     /// Call a function with `this`.
     Call { f: Value, this: Value, args: Vec<Value> },
     /// Construct a registered class on a timeline-placed clip.
-    Construct { clip: DisplayId, ctor: Option<ObjRef>, events: Vec<BlockRef> },
+    Construct { clip: DisplayId, events: Vec<BlockRef> },
 }
 
 pub struct Timer {
@@ -765,7 +765,6 @@ impl Avm1 {
                     push_v(this, &mut r);
                     args.iter().for_each(|a| push_v(a, &mut r));
                 }
-                Queued::Construct { ctor: Some(c), .. } => r.push(*c),
                 _ => {}
             }
         }
