@@ -414,6 +414,7 @@ impl Player {
 
     fn root_tag(&mut self, rec: TagRecord) {
         let version = self.version();
+        self.library.begin_tag(&rec);
         let tag = match parse_tag(&rec, version) {
             Ok((t, _)) => t,
             Err(e) => {
@@ -423,6 +424,9 @@ impl Player {
         };
         match &tag {
             Tag::End => self.complete = true,
+            Tag::Unknown { data, .. } => {
+                self.library.add_actions(data);
+            }
             Tag::SetBackgroundColor(c) => self.background = *c,
             Tag::DoInitAction { sprite_id, actions } => {
                 let r = self.library.add_actions(actions);
@@ -431,7 +435,7 @@ impl Player {
                 self.init.done.push(false);
             }
             Tag::DefineSprite { id, frame_count, tags } => {
-                let sprite = build_sprite(&mut self.library, *id, *frame_count, tags, rec.offset, version);
+                let sprite = build_sprite(&mut self.library, *id, *frame_count, tags, rec.data_offset() + 4, version);
                 self.library.insert(*id, Character::Sprite(Rc::new(sprite)));
             }
             Tag::DefineSound { id, .. } => {
@@ -1290,6 +1294,9 @@ fn frame_tag(lib: &mut Library, sprite: &mut SpriteDef, tag: &Tag, version: u8) 
             sprite.placed_in_frame = true;
         }
         Tag::RemoveObject { depth, .. } => tl.remove(*depth),
+        Tag::Unknown { data, .. } => {
+            lib.add_actions(data);
+        }
         Tag::ShowFrame => {
             tl.show_frame();
             sprite.placed_in_frame = false;
@@ -1348,6 +1355,7 @@ fn build_sprite(lib: &mut Library, id: CharacterId, frame_count: u16, tags: &[u8
         let Ok(rec) = rec else {
             break;
         };
+        lib.begin_tag(&rec);
         match parse_tag(&rec, version) {
             Ok((Tag::End, _)) => break,
             // Sprites cannot nest definitions of sprites.

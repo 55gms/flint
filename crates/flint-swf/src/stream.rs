@@ -40,10 +40,19 @@ pub struct TagRecord {
     /// Where the tag header starts in the uncompressed stream, counted from
     /// the start of the file.
     pub offset: usize,
+    /// The header has a 4-byte length (6 bytes in all, else 2).
+    pub long: bool,
     pub data: Vec<u8>,
     /// The stream ended before the tag's declared length; `data` holds what
     /// there was.
     pub truncated: bool,
+}
+
+impl TagRecord {
+    /// Where `data` starts in the uncompressed file.
+    pub fn data_offset(&self) -> usize {
+        self.offset + if self.long { 6 } else { 2 }
+    }
 }
 
 enum Body {
@@ -312,7 +321,7 @@ impl StreamDecoder {
         if code == 0 || truncated {
             self.done = true;
         }
-        Some(TagRecord { code, offset, data, truncated })
+        Some(TagRecord { code, offset, long: hdr == 6, data, truncated })
     }
 
     /// Call once the last chunk is in. Tags still buffered, including a
@@ -426,6 +435,7 @@ pub fn tag_records(
         let rec = TagRecord {
             code,
             offset: base_offset + pos,
+            long: hdr == 6,
             data: avail[hdr..hdr + take].to_vec(),
             truncated,
         };

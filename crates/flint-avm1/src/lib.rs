@@ -544,6 +544,11 @@ pub trait Avm1Host {
 
     /// The bytes of an action block.
     fn action_bytes(&self, b: BlockRef) -> Option<Vec<u8>>;
+    /// The movie's bytes from a file position to the end of the block or
+    /// unknown tag it is in, for code that jumps out of its own block.
+    fn movie_bytes(&self, swf: SwfId, at: u32) -> Option<Vec<u8>> {
+        None
+    }
     /// A new BitmapData (its id) holding a movie's exported bitmap, for
     /// BitmapData.loadBitmap.
     fn library_bitmap(&mut self, swf: SwfId, name: &str) -> Option<u32> {

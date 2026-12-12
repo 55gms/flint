@@ -207,6 +207,12 @@ struct Builder<'a> {
     marks: BTreeMap<u32, Vec<Instr>>,
     pending: Vec<u32>,
     targets: HashSet<u32>,
+    /// The movie's bytes outside the block, by file position: obfuscated
+    /// code jumps out of its tag into others and back. Offsets outside the
+    /// block are relative to it all the same, wrapping below its start.
+    outside: &'a dyn Fn(u32) -> Option<Vec<u8>>,
+    /// The constant pool in force at a jump that left the block.
+    pool_hints: HashMap<u32, Rc<[AvmStr]>>,
 }
 
 fn header_len(data: &[u8], off: usize) -> usize {
@@ -231,34 +237,55 @@ impl Builder<'_> {
     /// Decodes a straight run of actions from `start` until End, the end of
     /// the data, an undecodable action, or an offset decoded already.
     fn run(&mut self, start: u32) {
-        let mut off = start as usize;
-        let mut pool = self.pool_at(start);
         self.runs.push((Vec::new(), None));
+        // `data` is the block, or the bytes a jump out of it landed in;
+        // `at` turns a position in it into an offset relative to the block.
+        let outer;
+        let (data, shift): (&[u8], u32) = if (start as usize) < self.data.len() {
+            (self.data, 0)
+        } else {
+            match if start as usize == self.data.len() { None } else { (self.outside)(self.base.start.wrapping_add(start)) } {
+                Some(v) => {
+                    outer = v;
+                    (&outer, start)
+                }
+                None => {
+                    self.push_raw(start, vec![Instr::End], vec![]);
+                    return;
+                }
+            }
+        };
+        let at = |i: usize| shift.wrapping_add(i as u32);
+        let mut off = start.wrapping_sub(shift) as usize;
+        let mut pool = match self.pool_hints.get(&start) {
+            Some(p) => p.clone(),
+            None => self.pool_at(start),
+        };
         loop {
-            if self.raws.contains_key(&(off as u32)) {
-                if off as u32 != start {
+            if self.raws.contains_key(&at(off)) {
+                if at(off) != start {
                     // Falls through into code decoded before.
-                    self.targets.insert(off as u32);
-                    self.runs.last_mut().unwrap().1 = Some(off as u32);
+                    self.targets.insert(at(off));
+                    self.runs.last_mut().unwrap().1 = Some(at(off));
                 }
                 return;
             }
-            if off >= self.data.len() {
-                self.push_raw(off as u32, vec![Instr::End], vec![]);
+            if off >= data.len() {
+                self.push_raw(at(off), vec![Instr::End], vec![]);
                 return;
             }
-            let action = decode_actions(&self.data[off..], self.version).next();
+            let action = decode_actions(&data[off..], self.version).next();
             let (_, action) = match action {
                 Some(Ok(a)) => a,
                 // ActionEnd (None) or a broken record: stop.
                 _ => {
-                    self.push_raw(off as u32, vec![Instr::End], vec![]);
+                    self.push_raw(at(off), vec![Instr::End], vec![]);
                     return;
                 }
             };
-            let hl = header_len(self.data, off);
+            let hl = header_len(data, off);
             let mut next = off + hl;
-            let o = off as u32;
+            let o = at(off);
             let mut jumps = Vec::new();
             let mut stop = false;
             let mut v: Vec<Instr> = Vec::with_capacity(1);
@@ -287,13 +314,15 @@ impl Builder<'_> {
                     v.push(Instr::Nop);
                 }
                 Action::Jump(d) => {
-                    let t = (next as i64 + d as i64).max(0) as u32;
+                    let t = at(next).wrapping_add(d as i32 as u32);
+                    self.leaving(t, &pool);
                     jumps.push((0, t));
                     v.push(Instr::Jump(0));
                     stop = true;
                 }
                 Action::If(d) => {
-                    let t = (next as i64 + d as i64).max(0) as u32;
+                    let t = at(next).wrapping_add(d as i32 as u32);
+                    self.leaving(t, &pool);
                     jumps.push((0, t));
                     v.push(Instr::If(0));
                 }
@@ -307,7 +336,7 @@ impl Builder<'_> {
                         register_count: 4,
                         flags: 0,
                         v2: false,
-                        body: BlockRef { swf: self.base.swf, start: self.base.start + body_off as u32, len: body.len() as u32 },
+                        body: BlockRef { swf: self.base.swf, start: self.base.start.wrapping_add(at(body_off)), len: body.len() as u32 },
                         version: self.version,
                         pool: pool.clone(),
                         code: OnceCell::new(),
@@ -323,19 +352,19 @@ impl Builder<'_> {
                         register_count,
                         flags,
                         v2: true,
-                        body: BlockRef { swf: self.base.swf, start: self.base.start + body_off as u32, len: body.len() as u32 },
+                        body: BlockRef { swf: self.base.swf, start: self.base.start.wrapping_add(at(body_off)), len: body.len() as u32 },
                         version: self.version,
                         pool: pool.clone(),
                         code: OnceCell::new(),
                     })));
                 }
                 Action::With { body } => {
-                    let end = (off + hl + body.len()) as u32;
-                    v.push(Instr::With { start: next as u32, end });
+                    let end = at(off + hl + body.len());
+                    v.push(Instr::With { start: at(next), end });
                     self.marks.entry(end).or_default().push(Instr::WithEnd(end));
                 }
                 Action::Try { catch_var, try_body, catch_body, finally_body } => {
-                    let start = next as u32;
+                    let start = at(next);
                     // Sizes come from the record; bodies are clamped slices.
                     let try_end = start + try_body.len() as u32;
                     let catch_len = catch_body.map(|b| b.len()).unwrap_or(0) as u32;
@@ -360,12 +389,12 @@ impl Builder<'_> {
                     self.marks.entry(finally_end).or_default().push(Instr::TryMark(start, TryMark::FinallyEnd));
                 }
                 Action::WaitForFrame { frame, skip } => {
-                    let t = self.skip_target(next, skip);
+                    let t = at(self.skip_target(data, next, skip));
                     jumps.push((0, t));
                     v.push(Instr::WaitForFrame { frame, skip_to: 0 });
                 }
                 Action::WaitForFrame2 { skip } => {
-                    let t = self.skip_target(next, skip);
+                    let t = at(self.skip_target(data, next, skip));
                     jumps.push((0, t));
                     v.push(Instr::WaitForFrame2 { skip_to: 0 });
                 }
@@ -387,14 +416,14 @@ impl Builder<'_> {
     }
 
     /// The offset after skipping `n` actions from `from`.
-    fn skip_target(&self, from: usize, n: u8) -> u32 {
+    fn skip_target(&self, data: &[u8], from: usize, n: u8) -> usize {
         let mut off = from;
         for _ in 0..n {
-            if off >= self.data.len() {
+            if off >= data.len() {
                 break;
             }
-            let hl = header_len(self.data, off);
-            let extra = match decode_actions(&self.data[off..], self.version).next() {
+            let hl = header_len(data, off);
+            let extra = match decode_actions(&data[off..], self.version).next() {
                 Some(Ok((_, Action::DefineFunction { body, .. }))) | Some(Ok((_, Action::DefineFunction2 { body, .. }))) => {
                     body.len()
                 }
@@ -402,7 +431,15 @@ impl Builder<'_> {
             };
             off += hl + extra;
         }
-        off as u32
+        off
+    }
+
+    /// Notes the pool for a jump out of the block: pools are looked up by
+    /// position, which says nothing about other tags.
+    fn leaving(&mut self, t: u32, pool: &Rc<[AvmStr]>) {
+        if t as usize >= self.data.len() {
+            self.pool_hints.entry(t).or_insert_with(|| pool.clone());
+        }
     }
 
     fn push_raw(&mut self, off: u32, instrs: Vec<Instr>, jumps: Vec<(usize, u32)>) {
@@ -514,8 +551,16 @@ impl Builder<'_> {
     }
 }
 
-/// Compiles `data` (the bytes of `base`).
-pub fn compile(data: &[u8], base: BlockRef, version: u8, pool: Rc<[AvmStr]>, atoms: &mut Atoms) -> Code {
+/// Compiles `data` (the bytes of `base`). `outside` gives the movie's bytes
+/// from a file position to the end of the tag it is in.
+pub fn compile(
+    data: &[u8],
+    base: BlockRef,
+    version: u8,
+    pool: Rc<[AvmStr]>,
+    atoms: &mut Atoms,
+    outside: &dyn Fn(u32) -> Option<Vec<u8>>,
+) -> Code {
     let mut b = Builder {
         data,
         base,
@@ -528,16 +573,13 @@ pub fn compile(data: &[u8], base: BlockRef, version: u8, pool: Rc<[AvmStr]>, ato
         marks: BTreeMap::new(),
         pending: Vec::new(),
         targets: HashSet::new(),
+        outside,
+        pool_hints: HashMap::new(),
     };
     b.run(0);
     while let Some(t) = b.pending.pop() {
         if !b.raws.contains_key(&t) {
-            if t as usize >= data.len() {
-                b.runs.push((Vec::new(), None));
-                b.push_raw(t, vec![Instr::End], vec![]);
-            } else {
-                b.run(t);
-            }
+            b.run(t);
         }
     }
     // Lay out each run in decode order; boundary markers go before the

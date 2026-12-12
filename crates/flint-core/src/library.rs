@@ -2,11 +2,12 @@
 //! definitions the display tree and the renderer use.
 
 use std::cell::RefCell;
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::rc::Rc;
 
 use flint_swf::{
     ButtonRecord, FillStyle, LineStyle, Rgba, ShapeRecord, ShapeStyles, SoundInfo, Tag, TextLayout, TextRecord,
+    TagRecord,
 };
 
 use crate::bitmap::BitmapSource;
@@ -16,7 +17,7 @@ use crate::timeline::Timeline;
 
 pub type CharacterId = u16;
 
-/// AVM1 action bytes: a range of `Library::action_data`.
+/// AVM1 action bytes, by position in the uncompressed file.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct ActionRef {
     pub start: u32,
@@ -362,8 +363,13 @@ pub struct Library {
     /// DefineScalingGrid rectangles, for plan 5.
     pub scaling_grids: HashMap<CharacterId, Bounds>,
     pub jpeg_tables: Option<Rc<[u8]>>,
-    /// Every AVM1 action block, end to end; `ActionRef`s index it.
-    pub action_data: Vec<u8>,
+    /// Every AVM1 action block and unknown tag (obfuscators hide code in
+    /// them), end to end, and where each starts: file position to (start in
+    /// `action_data`, length).
+    action_data: Vec<u8>,
+    action_spans: BTreeMap<u32, (u32, u32)>,
+    /// The tag being read: address of its bytes, length, file position.
+    reading: (usize, usize, u32),
     /// Definition tags that failed to parse: (tag name, offset, error).
     pub errors: Vec<String>,
     /// Fonts with glyphs, by lower-case name.
@@ -434,13 +440,34 @@ impl Library {
     }
 
     pub fn add_actions(&mut self, bytes: &[u8]) -> ActionRef {
-        let start = self.action_data.len() as u32;
+        let len = bytes.len() as u32;
+        let (base, size, at) = self.reading;
+        let off = (bytes.as_ptr() as usize).wrapping_sub(base);
+        // Tags borrow their bytes from the record being read.
+        let start = if off <= size { at + off as u32 } else { u32::MAX / 2 + self.action_data.len() as u32 };
+        self.action_spans.insert(start, (self.action_data.len() as u32, len));
         self.action_data.extend_from_slice(bytes);
-        ActionRef { start, len: bytes.len() as u32 }
+        ActionRef { start, len }
+    }
+
+    /// Names the tag whose definitions and actions come next.
+    pub fn begin_tag(&mut self, rec: &TagRecord) {
+        self.reading = (rec.data.as_ptr() as usize, rec.data.len(), rec.data_offset() as u32);
+    }
+
+    /// Bytes from a file position to the end of the block they are in.
+    pub fn movie_bytes(&self, at: u32) -> Option<&[u8]> {
+        let (start, (data, len)) = self.action_spans.range(..=at).next_back()?;
+        let skip = at - start;
+        // An empty block is at its own start, all the same.
+        if skip > 0 && skip >= *len {
+            return None;
+        }
+        self.action_data.get((data + skip) as usize..(data + len) as usize)
     }
 
     pub fn actions(&self, r: ActionRef) -> &[u8] {
-        &self.action_data[r.start as usize..(r.start + r.len) as usize]
+        self.movie_bytes(r.start).and_then(|b| b.get(..r.len as usize)).unwrap_or(&[])
     }
 
     pub fn bitmap(&self, id: CharacterId) -> Option<&Rc<BitmapSource>> {

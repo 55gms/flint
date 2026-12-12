@@ -10,6 +10,9 @@ use crate::object::{DONT_DELETE, DONT_ENUM, Func, Kind, Native, NativeFn, Object
 use crate::value::{AvmStr, Value, f64_to_string, to_i32};
 use crate::{Avm1, Avm1Error, Avm1Host, ClipProp, DisplayId, DisplayKind, Res};
 
+/// The longest array kept as a list; higher indices are plain properties.
+pub const MAX_ARRAY: usize = 1 << 24;
+
 /// A canonical array index ("0", "12", not "01" or "-1").
 pub fn parse_index(s: &str) -> Option<usize> {
     let b = s.as_bytes();
@@ -17,7 +20,7 @@ pub fn parse_index(s: &str) -> Option<usize> {
         return None;
     }
     let v: u64 = s.parse().ok()?;
-    (v < u32::MAX as u64).then_some(v as usize)
+    (v < MAX_ARRAY as u64).then_some(v as usize)
 }
 
 impl Avm1 {
@@ -206,7 +209,7 @@ impl Avm1 {
             if self.version >= 6 && eq("_global") {
                 return Some(Value::Object(self.global));
             }
-            if s.len() > 6 && (if ci { s[..6].eq_ignore_ascii_case("_level") } else { &s[..6] == "_level" }) {
+            if s.len() > 6 && (if ci { s.as_bytes()[..6].eq_ignore_ascii_case(b"_level") } else { s.starts_with("_level") }) {
                 let n: i32 = s[6..].parse().unwrap_or(0);
                 return Some(match host.level(n) {
                     Some(l) => Value::Object(self.clip_object(host, l)),
@@ -374,7 +377,7 @@ impl Avm1 {
             Kind::Array(_) => {
                 if a == self.names.length {
                     let n = self.to_number(host, &v)?;
-                    let n = to_i32(n).max(0) as usize;
+                    let n = (to_i32(n).max(0) as usize).min(MAX_ARRAY);
                     if let Kind::Array(arr) = &mut self.heap.get_mut(obj).kind {
                         arr.resize(n, Value::Undefined);
                     }

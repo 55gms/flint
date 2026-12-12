@@ -1579,8 +1579,11 @@ impl Avm1Host for Player {
     }
 
     fn action_bytes(&self, b: BlockRef) -> Option<Vec<u8>> {
-        let end = b.start as usize + b.len as usize;
-        self.library.action_data.get(b.start as usize..end).map(|s| s.to_vec())
+        self.library.movie_bytes(b.start)?.get(..b.len as usize).map(|s| s.to_vec())
+    }
+
+    fn movie_bytes(&self, _: SwfId, at: u32) -> Option<Vec<u8>> {
+        self.library.movie_bytes(at).map(|s| s.to_vec())
     }
 }
 

@@ -129,6 +129,8 @@ enum Flow {
 
 /// Instructions between deadline checks.
 const CHECK_EVERY: u32 = 4096;
+/// Values on the stack before a script counts as stuck.
+const MAX_STACK: usize = 1 << 22;
 
 impl Avm1 {
     fn code_for(&mut self, host: &mut dyn Avm1Host, b: BlockRef, version: u8, pool: Option<Rc<[AvmStr]>>) -> Rc<Code> {
@@ -139,7 +141,7 @@ impl Avm1 {
         }
         let bytes = host.action_bytes(b).unwrap_or_default();
         let pool = pool.unwrap_or_else(|| self.empty_pool.clone());
-        let code = Rc::new(compile::compile(&bytes, b, version, pool, &mut self.atoms));
+        let code = Rc::new(compile::compile(&bytes, b, version, pool, &mut self.atoms, &|at| host.movie_bytes(b.swf, at)));
         self.cache.insert(b, code.clone());
         code
     }
@@ -149,7 +151,7 @@ impl Avm1 {
             return c.clone();
         }
         let bytes = host.action_bytes(def.body).unwrap_or_default();
-        let code = Rc::new(compile::compile(&bytes, def.body, def.version, def.pool.clone(), &mut self.atoms));
+        let code = Rc::new(compile::compile(&bytes, def.body, def.version, def.pool.clone(), &mut self.atoms, &|at| host.movie_bytes(def.body.swf, at)));
         let _ = def.code.set(code.clone());
         code
     }
@@ -671,7 +673,7 @@ impl Avm1 {
                         }
                         None => Value::Undefined,
                     }
-                } else if first && name.len() > 6 && name[..6].eq_ignore_ascii_case("_level") {
+                } else if first && name.len() > 6 && name.as_bytes()[..6].eq_ignore_ascii_case(b"_level") {
                     let n: i32 = name[6..].parse().unwrap_or(0);
                     let l = host.level(n);
                     self.clip_value(host, l)
@@ -1017,7 +1019,8 @@ impl Avm1 {
                 count += 1;
                 if count >= CHECK_EVERY {
                     count = 0;
-                    if host.wall_ms() > self.deadline {
+                    // A runaway loop can also fill memory first.
+                    if host.wall_ms() > self.deadline || self.stack.len() > MAX_STACK {
                         return Err(Avm1Error::Timeout);
                     }
                 }
@@ -1423,7 +1426,7 @@ impl Avm1 {
                     return Ok(Flow::Next);
                 };
                 if let (Value::Number(i), Kind::Array(_)) = (&n, &self.heap.get(obj).kind) {
-                    if *i >= 0.0 && i.fract() == 0.0 && *i < 1e9 {
+                    if *i >= 0.0 && i.fract() == 0.0 && *i < crate::ops::MAX_ARRAY as f64 {
                         let i = *i as usize;
                         if let Kind::Array(arr) = &mut self.heap.get_mut(obj).kind {
                             if i >= arr.len() {
