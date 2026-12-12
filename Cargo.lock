@@ -181,6 +181,7 @@ version = "0.1.0"
 dependencies = [
  "flate2",
  "flint-audio",
+ "flint-avm2",
  "flint-core",
  "flint-swf",
  "lzma-rs",
@@ -196,6 +197,7 @@ dependencies = [
  "flate2",
  "flint-audio",
  "flint-avm1",
+ "flint-avm2",
  "flint-swf",
  "ttf-parser",
 ]

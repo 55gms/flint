@@ -15,6 +15,7 @@ mod dump;
 mod play;
 mod report;
 mod sheet;
+mod verify;
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -146,6 +147,10 @@ fn main() -> ExitCode {
             print!("{}", abc::dump(&b, &arg(&args, "--method", ""))?);
             Ok(true)
         }),
+        Some("verify") => bytes_of(&corpus, &args).and_then(|b| {
+            print!("{}", verify::verify(&b)?);
+            Ok(true)
+        }),
         Some("play") => entries(&corpus).and_then(|list| {
             let id = arg(&args, "--game", "");
             let e = list.iter().find(|e| e.id == id).ok_or(format!("no game {id}"))?;
@@ -161,7 +166,7 @@ fn main() -> ExitCode {
             Ok(true)
         }),
         _ => {
-            eprintln!("usage: flint-census <run|check|sheet|frame1|actions|abc|play> [--corpus DIR] [--out DIR] [--game ID]");
+            eprintln!("usage: flint-census <run|check|sheet|frame1|actions|abc|verify|play> [--corpus DIR] [--out DIR] [--game ID]");
             return ExitCode::from(2);
         }
     };

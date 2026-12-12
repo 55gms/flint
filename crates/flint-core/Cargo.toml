@@ -7,10 +7,13 @@ license.workspace = true
 [features]
 default = ["avm1"]
 avm1 = ["dep:flint-avm1"]
+# ActionScript 3; its display objects share the AVM1 host's code.
+avm2 = ["avm1", "dep:flint-avm2"]
 
 [dependencies]
 flint-swf = { path = "../flint-swf" }
 flint-audio = { path = "../flint-audio" }
 flint-avm1 = { path = "../flint-avm1", optional = true }
+flint-avm2 = { path = "../flint-avm2", optional = true }
 ttf-parser = { version = "0.25", default-features = false, features = ["std"] }
 flate2 = { version = "1", default-features = false, features = ["rust_backend"] }

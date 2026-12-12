@@ -5,6 +5,8 @@
 mod audio;
 #[cfg(feature = "avm1")]
 mod avm;
+#[cfg(feature = "avm2")]
+pub mod avm2;
 pub mod bitmap;
 pub mod bounds;
 pub mod display;

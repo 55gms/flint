@@ -1,0 +1,803 @@
+class flash.accessibility::Accessibility final
+ sg active:Boolean
+ sm sendEvent:void updateProperties:void
+class flash.accessibility::AccessibilityImplementation
+ v errno:uint stub:Boolean
+ m accDoDefaultAction:void accLocation:* accSelect:void get_accDefaultAction:String get_accFocus:uint
+ m get_accName:String get_accRole:uint get_accSelection:Array get_accState:uint get_accValue:String
+ m getChildIDArray:Array isLabeledBy:Boolean
+class flash.accessibility::AccessibilityProperties
+ v name:String description:String shortcut:String silent:Boolean forceSimple:Boolean noAutoLabeling:Boolean
+interface flash.events::IEventDispatcher
+ m addEventListener:void dispatchEvent:Boolean hasEventListener:Boolean removeEventListener:void willTrigger:Boolean
+class flash.events::EventDispatcher : IEventDispatcher
+ v $target:IEventDispatcher
+ m addEventListener:void removeEventListener:void hasEventListener:Boolean dispatchEvent:Boolean willTrigger:Boolean
+ m toString:String
+interface flash.display::IBitmapDrawable
+class flash.display::DisplayObject < EventDispatcher : IBitmapDrawable
+ g parent:DisplayObjectContainer root:DisplayObject stage:Stage mouseX:Number mouseY:Number loaderInfo:LoaderInfo
+ p accessibilityProperties:AccessibilityProperties alpha:Number blendMode:String height:Number scaleY:Number
+ p width:Number scaleX:Number x:Number y:Number z:Number rotation:Number rotationX:Number rotationY:Number
+ p rotationZ:Number scaleZ:Number scale9Grid:Rectangle name:String visible:Boolean metaData:Object filters:Array
+ p transform:Transform scrollRect:Rectangle mask:DisplayObject opaqueBackground:Object cacheAsBitmap:Boolean
+ p blendShader:Shader
+ m hitTestPoint:Boolean hitTestObject:Boolean localToGlobal:Point globalToLocal:Point local3DToGlobal:Point
+ m globalToLocal3D:Vector3D getBounds:Rectangle getRect:Rectangle
+class flash.display::Bitmap < DisplayObject
+ p bitmapData:BitmapData pixelSnapping:String smoothing:Boolean
+class flash.display::BitmapData : IBitmapDrawable
+ g height:int width:int rect:Rectangle transparent:Boolean
+ m copyPixelsToByteArray:void getPixel:uint setPixel:void getPixel32:uint setPixel32:void getPixels:ByteArray
+ m setPixels:void getVector:Vector<uint> setVector:void copyChannel:void floodFill:void noise:void
+ m colorTransform:void getColorBoundsRect:Rectangle scroll:void lock:void hitTest:Boolean histogram:* unlock:void
+ m copyPixels:void draw:void drawWithQuality:void fillRect:void dispose:void applyFilter:void clone:BitmapData
+ m paletteMap:void perlinNoise:void threshold:uint compare:Object pixelDissolve:int merge:void
+ m generateFilterRect:Rectangle encode:ByteArray
+class flash.display::BitmapDataChannel final
+ c RED:uint=1 GREEN:uint=2 BLUE:uint=4 ALPHA:uint=8
+class flash.display::BlendMode final
+ c NORMAL:String=normal LAYER:String=layer MULTIPLY:String=multiply SCREEN:String=screen LIGHTEN:String=lighten
+ c DARKEN:String=darken ADD:String=add SUBTRACT:String=subtract DIFFERENCE:String=difference INVERT:String=invert
+ c OVERLAY:String=overlay HARDLIGHT:String=hardlight ALPHA:String=alpha ERASE:String=erase SHADER:String=shader
+class flash.display::CapsStyle final
+ c ROUND:String=round NONE:String=none SQUARE:String=square
+class flash.display::InteractiveObject < DisplayObject
+ p accessibilityImplementation:AccessibilityImplementation mouseEnabled:Boolean needsSoftKeyboard:Boolean
+ p softKeyboardInputAreaOfInterest:Rectangle doubleClickEnabled:Boolean contextMenu:ContextMenu tabEnabled:Boolean
+ p tabIndex:int focusRect:Object
+ m requestSoftKeyboard:Boolean
+class flash.display::DisplayObjectContainer < InteractiveObject
+ g numChildren:int textSnapshot:TextSnapshot
+ p mouseChildren:Boolean tabChildren:Boolean
+ m addChild:DisplayObject addChildAt:DisplayObject contains:Boolean getChildAt:DisplayObject
+ m getChildByName:DisplayObject getChildIndex:int removeChild:DisplayObject removeChildAt:DisplayObject
+ m removeChildren:void setChildIndex:void swapChildren:void swapChildrenAt:void stopAllMovieClips:void
+ m getObjectsUnderPoint:Array areInaccessibleObjectsUnderPoint:Boolean
+class flash.display::FrameLabel < EventDispatcher final
+ v name:String frame:int
+class flash.display::GradientType final
+ c LINEAR:String=linear RADIAL:String=radial
+class flash.display::Graphics final
+ m beginBitmapFill:void beginFill:void beginGradientFill:void beginShaderFill:void clear:void curveTo:void
+ m drawCircle:void drawEllipse:void drawRect:void drawRoundRect:void endFill:void lineStyle:void lineTo:void
+ m moveTo:void lineGradientStyle:void cubicCurveTo:void copyFrom:void drawPath:void drawRoundRectComplex:void
+ m drawTriangles:void drawGraphicsData:void lineShaderStyle:void lineBitmapStyle:void
+ m readGraphicsData:Vector<IGraphicsData>
+interface flash.display::IGraphicsFill
+interface flash.display::IGraphicsData
+class flash.display::GraphicsGradientFill : IGraphicsFill IGraphicsData final
+ v type:String=linear colors:Array=null alphas:Array=null ratios:Array=null matrix:Matrix=null spreadMethod:String interpolationMethod:String focalPointRatio:Number=0.0
+class flash.display::GraphicsPathCommand final
+ c NO_OP:int=0 MOVE_TO:int=1 LINE_TO:int=2 CURVE_TO:int=3 WIDE_MOVE_TO:int=4 WIDE_LINE_TO:int=5 CUBIC_CURVE_TO:int=6
+class flash.display::GraphicsPathWinding final
+ c EVEN_ODD:String=evenOdd NON_ZERO:String=nonZero
+interface flash.display::IGraphicsStroke
+class flash.display::GraphicsStroke : IGraphicsStroke IGraphicsData final
+ v thickness:Number=NaN pixelHinting:Boolean=false scaleMode:String=normal caps:String=none joints:String=round miterLimit:Number=3.0 fill:IGraphicsFill=null
+class flash.display::JointStyle final
+ c ROUND:String=round BEVEL:String=bevel MITER:String=miter
+class flash.display::LineScaleMode final
+ c NORMAL:String=normal VERTICAL:String=vertical HORIZONTAL:String=horizontal NONE:String=none
+class flash.display::Loader < DisplayObjectContainer
+ g contentLoaderInfo:LoaderInfo content:DisplayObject uncaughtErrorEvents:UncaughtErrorEvents
+ m load:void loadBytes:void unload:void unloadAndStop:void close:void addChild:DisplayObject
+ m addChildAt:DisplayObject removeChild:DisplayObject removeChildAt:DisplayObject setChildIndex:void
+class flash.display::LoaderInfo < EventDispatcher
+ g actionScriptVersion:uint applicationDomain:ApplicationDomain bytesLoaded:uint bytesTotal:uint
+ g content:DisplayObject contentType:String frameRate:Number height:int isURLInaccessible:Boolean
+ g parentAllowsChild:Boolean swfVersion:uint url:String width:int bytes:ByteArray loader:Loader loaderURL:String
+ g parameters:Object sharedEvents:EventDispatcher sameDomain:Boolean childAllowsParent:Boolean
+ g uncaughtErrorEvents:UncaughtErrorEvents
+ p parentSandboxBridge:Object childSandboxBridge:Object
+ m dispatchEvent:Boolean
+ sm getLoaderInfoByDefinition:LoaderInfo
+class flash.display::Sprite < DisplayObjectContainer
+ g graphics:Graphics dropTarget:DisplayObject
+ p soundTransform:SoundTransform buttonMode:Boolean useHandCursor:Boolean hitArea:Sprite
+ m startDrag:void stopDrag:void startTouchDrag:void stopTouchDrag:void
+class flash.display::MovieClip < Sprite dynamic
+ g currentFrame:int currentFrameLabel:String currentLabel:String currentLabels:Array currentScene:Scene
+ g framesLoaded:int isPlaying:Boolean scenes:Array totalFrames:int
+ p enabled:Boolean trackAsMenu:Boolean
+ m addFrameScript:void gotoAndPlay:void gotoAndStop:void stop:void play:void prevFrame:void nextFrame:void
+ m prevScene:void nextScene:void
+class flash.display::PixelSnapping final
+ c NEVER:String=never ALWAYS:String=always AUTO:String=auto
+class flash.display::Shader
+ p byteCode:ByteArray data:* precisionHint:String
+class flash.display::Shape < DisplayObject
+ g graphics:Graphics
+class flash.display::SimpleButton < InteractiveObject
+ p downState:DisplayObject enabled:Boolean hitTestState:DisplayObject overState:DisplayObject trackAsMenu:Boolean
+ p upState:DisplayObject useHandCursor:Boolean soundTransform:SoundTransform
+class flash.display::SpreadMethod final
+ c PAD:String=pad REFLECT:String=reflect REPEAT:String=repeat
+class flash.display::Stage < DisplayObjectContainer
+ g numChildren:int textSnapshot:TextSnapshot browserZoomFactor:Number contentsScaleFactor:Number
+ g fullScreenHeight:uint fullScreenWidth:uint wmodeGPU:Boolean softKeyboardRect:Rectangle allowsFullScreen:Boolean
+ g allowsFullScreenInteractive:Boolean stageVideos:* stage3Ds:* colorCorrectionSupport:String
+ g supportedOrientations:Vector<String> orientation:String deviceOrientation:String displayContextInfo:String
+ g nativeWindow:*
+ p accessibilityImplementation:AccessibilityImplementation accessibilityProperties:AccessibilityProperties
+ p alpha:Number blendMode:String cacheAsBitmap:Boolean contextMenu:ContextMenu filters:Array focusRect:Object
+ p height:Number mask:DisplayObject mouseChildren:Boolean mouseEnabled:Boolean name:String opaqueBackground:Object
+ p rotation:Number rotationX:Number rotationY:Number rotationZ:Number scale9Grid:Rectangle scaleX:Number
+ p scaleY:Number scaleZ:Number scrollRect:Rectangle tabChildren:Boolean tabEnabled:Boolean tabIndex:int
+ p transform:Transform visible:Boolean width:Number x:Number y:Number z:Number align:String color:uint
+ p displayState:String focus:InteractiveObject frameRate:Number fullScreenSourceRect:Rectangle scaleMode:String
+ p showDefaultContextMenu:Boolean stageWidth:int stageHeight:int stageFocusRect:Boolean quality:String
+ p colorCorrection:String mouseLock:Boolean autoOrients:Boolean
+ m addChild:DisplayObject addChildAt:DisplayObject addEventListener:void dispatchEvent:Boolean
+ m hasEventListener:Boolean removeChildAt:DisplayObject setChildIndex:void swapChildrenAt:void willTrigger:Boolean
+ m isFocusInaccessible:Boolean invalidate:void setOrientation:void setAspectRatio:void
+ sg supportsOrientationChange:Boolean
+class flash.display::StageAlign final
+ c TOP:String=T LEFT:String=L BOTTOM:String=B RIGHT:String=R TOP_LEFT:String=TL TOP_RIGHT:String=TR
+ c BOTTOM_LEFT:String=BL BOTTOM_RIGHT:String=BR
+class flash.display::StageAspectRatio final
+ c ANY:String=any LANDSCAPE:String=landscape PORTRAIT:String=portrait
+class flash.display::StageDisplayState final
+ c FULL_SCREEN:String=fullScreen FULL_SCREEN_INTERACTIVE:String=fullScreenInteractive NORMAL:String=normal
+class flash.display::StageQuality final
+ c LOW:String=low MEDIUM:String=medium HIGH:String=high BEST:String=best HIGH_8X8:String=8x8
+ c HIGH_8X8_LINEAR:String=8x8linear HIGH_16X16:String=16x16 HIGH_16X16_LINEAR:String=16x16linear
+class flash.display::StageScaleMode final
+ c SHOW_ALL:String=showAll EXACT_FIT:String=exactFit NO_BORDER:String=noBorder NO_SCALE:String=noScale
+class flash.events::Event
+ v type:String bubbles:Boolean=false cancelable:Boolean=false currentTarget:Object eventPhase:uint target:Object $flags:int
+ m clone:Event toString:String formatToString:String isDefaultPrevented:Boolean preventDefault:void
+ m stopPropagation:void stopImmediatePropagation:void
+ c ACTIVATE:String=activate ADDED:String=added ADDED_TO_STAGE:String=addedToStage
+ c BROWSER_ZOOM_CHANGE:String=browserZoomChange CANCEL:String=cancel CHANGE:String=change CLEAR:String=clear
+ c CLOSE:String=close CLOSING:String=closing COMPLETE:String=complete CONNECT:String=connect COPY:String=copy
+ c CUT:String=cut DEACTIVATE:String=deactivate ENTER_FRAME:String=enterFrame
+ c FRAME_CONSTRUCTED:String=frameConstructed EXITING:String=exiting EXIT_FRAME:String=exitFrame
+ c FRAME_LABEL:String=frameLabel ID3:String=id3 INIT:String=init MOUSE_LEAVE:String=mouseLeave OPEN:String=open
+ c PASTE:String=paste REMOVED:String=removed REMOVED_FROM_STAGE:String=removedFromStage RENDER:String=render
+ c RESIZE:String=resize SCROLL:String=scroll TEXT_INTERACTION_MODE_CHANGE:String=textInteractionModeChange
+ c SELECT:String=select SELECT_ALL:String=selectAll SOUND_COMPLETE:String=soundComplete
+ c TAB_CHILDREN_CHANGE:String=tabChildrenChange TAB_ENABLED_CHANGE:String=tabEnabledChange
+ c TAB_INDEX_CHANGE:String=tabIndexChange UNLOAD:String=unload FULLSCREEN:String=fullScreen
+ c CONTEXT3D_CREATE:String=context3DCreate TEXTURE_READY:String=textureReady VIDEO_FRAME:String=videoFrame
+ c SUSPEND:String=suspend CHANNEL_MESSAGE:String=channelMessage CHANNEL_STATE:String=channelState
+ c WORKER_STATE:String=workerState
+class flash.events::TextEvent < Event
+ v text:String=
+ m clone:Event toString:String
+ c LINK:String=link TEXT_INPUT:String=textInput
+class flash.events::ErrorEvent < TextEvent
+ v errorID:int
+ m clone:Event toString:String
+ c ERROR:String=error
+class flash.events::AsyncErrorEvent < ErrorEvent
+ v error:Error=null
+ m clone:Event toString:String
+ c ASYNC_ERROR:String=asyncError
+class flash.events::ContextMenuEvent < Event
+ v mouseTarget:InteractiveObject=null contextMenuOwner:InteractiveObject=null isMouseTargetInaccessible:Boolean
+ m clone:Event toString:String
+ c MENU_ITEM_SELECT:String=menuItemSelect MENU_SELECT:String=menuSelect
+class flash.events::EventPhase final
+ c CAPTURING_PHASE:uint=1 AT_TARGET:uint=2 BUBBLING_PHASE:uint=3
+class flash.events::FocusEvent < Event
+ v relatedObject:InteractiveObject=null shiftKey:Boolean=false keyCode:uint=0 direction:String=none isRelatedObjectInaccessible:Boolean
+ m clone:Event toString:String
+ c FOCUS_IN:String=focusIn FOCUS_OUT:String=focusOut KEY_FOCUS_CHANGE:String=keyFocusChange
+ c MOUSE_FOCUS_CHANGE:String=mouseFocusChange
+class flash.events::ActivityEvent < Event
+ v activating:Boolean=false
+ m clone:Event toString:String
+ c ACTIVITY:String=activity
+class flash.events::FullScreenEvent < ActivityEvent
+ v fullScreen:Boolean=false interactive:Boolean=false
+ m clone:Event toString:String
+ c FULL_SCREEN:String=fullScreen FULL_SCREEN_INTERACTIVE_ACCEPTED:String=fullScreenInteractiveAccepted
+class flash.events::GestureEvent < Event
+ v phase:String=null localX:Number=0 localY:Number=0 ctrlKey:Boolean=false altKey:Boolean=false shiftKey:Boolean=false commandKey:Boolean=false controlKey:Boolean=false stageX:Number stageY:Number
+ m clone:Event toString:String updateAfterEvent:void
+ c GESTURE_TWO_FINGER_TAP:String=gestureTwoFingerTap
+class flash.events::HTTPStatusEvent < Event
+ v status:int=0 redirected:Boolean=false responseHeaders:Array responseURL:String
+ m clone:Event toString:String
+ c HTTP_RESPONSE_STATUS:String=httpResponseStatus HTTP_STATUS:String=httpStatus
+class flash.events::IMEEvent < TextEvent
+ v imeClient:*=null
+ m clone:Event toString:String
+ c IME_COMPOSITION:String=imeComposition IME_START_COMPOSITION:String=imeStartComposition
+class flash.events::IOErrorEvent < ErrorEvent
+ m clone:Event toString:String
+ c IO_ERROR:String=ioError NETWORK_ERROR:String=networkError DISK_ERROR:String=diskError
+ c VERIFY_ERROR:String=verifyError STANDARD_ERROR_IO_ERROR:String=standardErrorIoError
+ c STANDARD_INPUT_IO_ERROR:String=standardInputIoError STANDARD_OUTPUT_IO_ERROR:String=standardOutputIoError
+class flash.events::KeyboardEvent < Event
+ v charCode:uint keyCode:uint keyLocation:uint ctrlKey:Boolean altKey:Boolean shiftKey:Boolean controlKey:Boolean commandKey:Boolean
+ m clone:Event toString:String updateAfterEvent:void
+ c KEY_DOWN:String=keyDown KEY_UP:String=keyUp
+class flash.events::MouseEvent < Event
+ v localX:Number=NaN localY:Number=NaN relatedObject:InteractiveObject=null ctrlKey:Boolean=false altKey:Boolean=false shiftKey:Boolean=false buttonDown:Boolean=false delta:int=0 isRelatedObjectInaccessible:Boolean movementX:Number movementY:Number stageX:Number stageY:Number
+ m clone:Event toString:String updateAfterEvent:void
+ c CLICK:String=click DOUBLE_CLICK:String=doubleClick MOUSE_DOWN:String=mouseDown MOUSE_MOVE:String=mouseMove
+ c MOUSE_OUT:String=mouseOut MOUSE_OVER:String=mouseOver MOUSE_UP:String=mouseUp
+ c RELEASE_OUTSIDE:String=releaseOutside MOUSE_WHEEL:String=mouseWheel ROLL_OUT:String=rollOut
+ c ROLL_OVER:String=rollOver MIDDLE_CLICK:String=middleClick MIDDLE_MOUSE_DOWN:String=middleMouseDown
+ c MIDDLE_MOUSE_UP:String=middleMouseUp RIGHT_CLICK:String=rightClick RIGHT_MOUSE_DOWN:String=rightMouseDown
+ c RIGHT_MOUSE_UP:String=rightMouseUp CONTEXT_MENU:String=contextMenu
+class flash.events::NetStatusEvent < Event
+ v info:Object=null
+ m clone:Event toString:String
+ c NET_STATUS:String=netStatus
+class flash.events::PressAndTapGestureEvent < GestureEvent
+ v tapLocalX:Number=0 tapLocalY:Number=0 tapStageX:Number tapStageY:Number
+ m clone:Event toString:String
+ c GESTURE_PRESS_AND_TAP:String=gesturePressAndTap
+class flash.events::ProgressEvent < Event
+ v bytesLoaded:Number=0 bytesTotal:Number=0
+ m clone:Event toString:String
+ c PROGRESS:String=progress SOCKET_DATA:String=socketData
+class flash.events::SecurityErrorEvent < ErrorEvent
+ m clone:Event toString:String
+ c SECURITY_ERROR:String=securityError
+class flash.events::SoftKeyboardEvent < Event
+ v relatedObject:InteractiveObject triggerType:String
+ m clone:Event toString:String
+ c SOFT_KEYBOARD_ACTIVATE:String=softKeyboardActivate SOFT_KEYBOARD_ACTIVATING:String=softKeyboardActivating
+ c SOFT_KEYBOARD_DEACTIVATE:String=softKeyboardDeactivate
+class flash.events::TimerEvent < Event
+ m clone:Event toString:String updateAfterEvent:void
+ c TIMER:String=timer TIMER_COMPLETE:String=timerComplete
+class flash.events::TouchEvent < Event
+ v touchPointID:int=0 isPrimaryTouchPoint:Boolean=false localX:Number=NaN localY:Number=NaN sizeX:Number=NaN sizeY:Number=NaN pressure:Number=NaN relatedObject:InteractiveObject=null ctrlKey:Boolean=false altKey:Boolean=false shiftKey:Boolean=false isRelatedObjectInaccessible:Boolean stageX:Number stageY:Number
+ m clone:Event getSamples:uint isToolButtonDown:Boolean toString:String updateAfterEvent:void
+ c PROXIMITY_BEGIN:String=proximityBegin PROXIMITY_END:String=proximityEnd PROXIMITY_MOVE:String=proximityMove
+ c PROXIMITY_OUT:String=proximityOut PROXIMITY_OVER:String=proximityOver PROXIMITY_ROLL_OUT:String=proximityRollOut
+ c PROXIMITY_ROLL_OVER:String=proximityRollOver TOUCH_BEGIN:String=touchBegin TOUCH_END:String=touchEnd
+ c TOUCH_MOVE:String=touchMove TOUCH_OUT:String=touchOut TOUCH_OVER:String=touchOver
+ c TOUCH_ROLL_OUT:String=touchRollOut TOUCH_ROLL_OVER:String=touchRollOver TOUCH_TAP:String=touchTap
+class flash.events::TransformGestureEvent < GestureEvent
+ v scaleX:Number=1.0 scaleY:Number=1.0 rotation:Number=0 offsetX:Number=0 offsetY:Number=0 velocity:Number=0
+ m clone:Event toString:String
+ c GESTURE_PAN:String=gesturePan GESTURE_ROTATE:String=gestureRotate GESTURE_SWIPE:String=gestureSwipe
+ c GESTURE_ZOOM:String=gestureZoom
+class flash.events::UncaughtErrorEvent < ErrorEvent
+ v error:*
+ m clone:Event toString:String
+ c UNCAUGHT_ERROR:String=uncaughtError
+class flash.external::ExternalInterface final
+ sg available:Boolean objectID:String
+ sm addCallback:void call:*
+class flash.filters::BitmapFilter
+ m clone:BitmapFilter
+class flash.filters::BevelFilter < BitmapFilter final
+ v distance:Number=4.0 angle:Number=45 highlightColor:uint=0xFFFFFF highlightAlpha:Number=1.0 shadowColor:uint=0x000000 shadowAlpha:Number=1.0 blurX:Number=4.0 blurY:Number=4.0 strength:Number=1 quality:int=1 type:String=inner knockout:Boolean=false
+ m clone:BitmapFilter
+class flash.filters::BitmapFilterQuality final
+ c LOW:int=1 MEDIUM:int=2 HIGH:int=3
+class flash.filters::BlurFilter < BitmapFilter final
+ v blurX:Number=4.0 blurY:Number=4.0 quality:int=1
+ m clone:BitmapFilter
+class flash.filters::ColorMatrixFilter < BitmapFilter final
+ v matrix:Array=null
+ m clone:BitmapFilter
+class flash.filters::DropShadowFilter < BitmapFilter final
+ v distance:Number=4.0 angle:Number=45 color:uint=0 alpha:Number=1.0 blurX:Number=4.0 blurY:Number=4.0 strength:Number=1.0 quality:int=1 inner:Boolean=false knockout:Boolean=false hideObject:Boolean=false
+ m clone:BitmapFilter
+class flash.filters::GlowFilter < BitmapFilter final
+ v color:uint=0xFF0000 alpha:Number=1.0 blurX:Number=6.0 blurY:Number=6.0 strength:Number=2 quality:int=1 inner:Boolean=false knockout:Boolean=false
+ m clone:BitmapFilter
+class flash.filters::ShaderFilter < BitmapFilter
+ v shader:Shader=null bottomExtension:int leftExtension:int rightExtension:int topExtension:int
+class flash.geom::ColorTransform
+ v redMultiplier:Number=1 greenMultiplier:Number=1 blueMultiplier:Number=1 alphaMultiplier:Number=1 redOffset:Number=0 greenOffset:Number=0 blueOffset:Number=0 alphaOffset:Number=0
+ p color:uint
+ m concat:void toString:String
+class flash.geom::Matrix
+ v a:Number=1 b:Number=0 c:Number=0 d:Number=1 tx:Number=0 ty:Number=0
+ m clone:Matrix concat:void copyColumnFrom:void copyColumnTo:void copyFrom:void copyRowFrom:void copyRowTo:void
+ m createBox:void createGradientBox:void deltaTransformPoint:Point identity:void invert:void rotate:void scale:void
+ m setTo:void toString:String transformPoint:Point translate:void
+class flash.geom::Matrix3D
+ g determinant:Number
+ p rawData:Vector<Number> position:Vector3D
+ m identity:void transpose:void invert:Boolean append:void appendTranslation:void appendScale:void
+ m appendRotation:void prepend:void prependTranslation:void prependScale:void prependRotation:void
+ m deltaTransformVector:Vector3D transformVector:Vector3D transformVectors:void decompose:Vector<Vector3D>
+ m recompose:Boolean copyRowFrom:void copyRowTo:void copyColumnFrom:void copyColumnTo:void copyRawDataFrom:void
+ m copyRawDataTo:void copyFrom:void copyToMatrix3D:void clone:Matrix3D pointAt:void interpolateTo:void
+ sm interpolate:Matrix3D
+class flash.geom::PerspectiveProjection
+ p fieldOfView:Number focalLength:Number projectionCenter:Point
+ m toMatrix3D:Matrix3D
+class flash.geom::Point
+ v x:Number=0 y:Number=0
+ g length:Number
+ m toString:String add:Point subtract:Point clone:Point copyFrom:void equals:Boolean normalize:void offset:void
+ m setTo:void
+ sm distance:Number interpolate:Point polar:Point
+class flash.geom::Rectangle
+ v x:Number=0 y:Number=0 width:Number=0 height:Number=0
+ p left:Number right:Number top:Number bottom:Number topLeft:Point bottomRight:Point size:Point
+ m clone:Rectangle isEmpty:Boolean setEmpty:void inflate:void inflatePoint:void offset:void offsetPoint:void
+ m contains:Boolean containsPoint:Boolean containsRect:Boolean intersection:Rectangle intersects:Boolean
+ m union:Rectangle equals:Boolean toString:String copyFrom:void setTo:void
+class flash.geom::Transform
+ g concatenatedColorTransform:ColorTransform concatenatedMatrix:Matrix pixelBounds:Rectangle
+ p colorTransform:ColorTransform matrix:Matrix matrix3D:Matrix3D perspectiveProjection:PerspectiveProjection
+ m getRelativeMatrix3D:Matrix3D
+class flash.geom::Utils3D
+ sm projectVector:Vector3D projectVectors:void
+class flash.geom::Vector3D
+ v x:Number=0 y:Number=0 z:Number=0 w:Number=0
+ g length:Number lengthSquared:Number
+ m toString:String add:Vector3D subtract:Vector3D incrementBy:void decrementBy:void clone:Vector3D copyFrom:void
+ m equals:Boolean nearEquals:Boolean setTo:void scaleBy:void negate:void project:void normalize:Number
+ m dotProduct:Number crossProduct:Vector3D
+ c Z_AXIS:Vector3D X_AXIS:Vector3D Y_AXIS:Vector3D
+ sm angleBetween:Number distance:Number
+class flash.media::Sound < EventDispatcher
+ g bytesLoaded:uint bytesTotal:int isBuffering:Boolean isURLInaccessible:Boolean url:String length:Number
+ g id3:ID3Info
+ m play:SoundChannel extract:Number close:void load:void loadCompressedDataFromByteArray:void
+ m loadPCMFromByteArray:void
+class flash.media::SoundChannel < EventDispatcher final
+ g leftPeak:Number rightPeak:Number position:Number
+ p soundTransform:SoundTransform
+ m stop:void
+class flash.media::SoundLoaderContext
+ v bufferTime:Number=1000 checkPolicyFile:Boolean=false
+class flash.media::SoundMixer final
+ sp soundTransform:SoundTransform bufferTime:int
+ sm stopAll:void areSoundsInaccessible:Boolean computeSpectrum:void
+class flash.media::SoundTransform final
+ v leftToLeft:Number leftToRight:Number rightToLeft:Number rightToRight:Number volume:Number pan:Number
+class flash.media::StageWebView < EventDispatcher final
+class flash.net::FileFilter final
+ v description:String extension:String macType:String=null
+class flash.net::FileReference < EventDispatcher
+ g creationDate:Date creator:String data:ByteArray extension:String modificationDate:Date name:String size:Number
+ g type:String
+ m browse:Boolean cancel:void download:void load:void requestPermission:void save:void upload:void
+ m uploadUnencoded:void
+class flash.net::LocalConnection < EventDispatcher
+ g domain:String
+ p client:Object
+ m close:void connect:void send:void allowDomain:void allowInsecureDomain:void
+ sg isSupported:Boolean
+class flash.net::NetConnection < EventDispatcher
+ g connected:Boolean connectedProxyType:String farID:String farNonce:String nearID:String nearNonce:String
+ g protocol:String uri:String usingTLS:Boolean unconnectedPeerStreams:Array
+ p objectEncoding:uint client:Object maxPeerConnections:uint proxyType:String
+ m connect:void addHeader:void call:void close:void
+ sv defaultObjectEncoding:uint
+class flash.net::Responder
+class flash.net::SharedObject < EventDispatcher
+ g size:uint data:Object
+ p objectEncoding:uint
+ m flush:String close:void clear:void setProperty:void
+ sm getLocal:SharedObject
+class flash.net::SharedObjectFlushStatus final
+ c FLUSHED:String=flushed PENDING:String=pending
+class flash.net::Socket < EventDispatcher : IDataOutput IDataInput
+ g bytesAvailable:uint bytesPending:uint connected:Boolean
+ p timeout:uint endian:String objectEncoding:uint
+ m connect:void close:void flush:void readBoolean:Boolean readByte:int readBytes:void readDouble:Number
+ m readFloat:Number readInt:int readMultiByte:String readObject:* readShort:int readUnsignedByte:uint
+ m readUnsignedInt:uint readUnsignedShort:uint readUTF:String readUTFBytes:String writeBoolean:void writeByte:void
+ m writeBytes:void writeDouble:void writeFloat:void writeInt:void writeMultiByte:void writeObject:void
+ m writeShort:void writeUnsignedInt:void writeUTF:void writeUTFBytes:void
+class flash.net::URLLoader < EventDispatcher
+ v data:* dataFormat:String=text bytesLoaded:uint bytesTotal:uint
+ m load:void close:void
+class flash.net::URLLoaderDataFormat final
+ c TEXT:String=text BINARY:String=binary VARIABLES:String=variables
+class flash.net::URLRequest final
+ v url:String=null method:String data:Object contentType:String requestHeaders:Array digest:String
+class flash.net::URLRequestHeader final
+ v name:String= value:String=
+class flash.net::URLRequestMethod final
+ c POST:String=POST GET:String=GET PUT:String=PUT DELETE:String=DELETE HEAD:String=HEAD OPTIONS:String=OPTIONS
+class flash.net::URLVariables dynamic
+ m decode:void toString:String
+class flash.system::ApplicationDomain final
+ g parentDomain:ApplicationDomain
+ p domainMemory:ByteArray
+ m getDefinition:Object hasDefinition:Boolean getQualifiedDefinitionNames:Vector<String>
+ sg currentDomain:ApplicationDomain MIN_DOMAIN_MEMORY_LENGTH:uint
+class flash.system::Capabilities final
+ sg avHardwareDisable:Boolean cpuArchitecture:String hasAccessibility:Boolean hasAudio:Boolean
+ sg hasAudioEncoder:Boolean hasEmbeddedVideo:Boolean hasIME:Boolean hasMP3:Boolean hasPrinting:Boolean
+ sg hasScreenBroadcast:Boolean hasScreenPlayback:Boolean hasStreamingAudio:Boolean hasStreamingVideo:Boolean
+ sg hasTLS:Boolean hasVideoEncoder:Boolean isDebugger:Boolean isEmbeddedInAcrobat:Boolean language:String
+ sg localFileReadDisable:Boolean manufacturer:String maxLevelIDC:String os:String pixelAspectRatio:Number
+ sg playerType:String screenColor:String screenDPI:Number screenResolutionY:Number screenResolutionX:Number
+ sg serverString:String supports32BitProcesses:Boolean supports64BitProcesses:Boolean touchscreenType:String
+ sg version:String
+ sm hasMultiChannelAudio:Boolean
+class flash.system::IME < EventDispatcher final
+ sg isSupported:Boolean
+ sp enabled:Boolean conversionMode:String
+ sm compositionAbandoned:void compositionSelectionChanged:void doConversion:void setCompositionString:void
+class flash.system::IMEConversionMode final
+ c ALPHANUMERIC_FULL:String=ALPHANUMERIC_FULL ALPHANUMERIC_HALF:String=ALPHANUMERIC_HALF CHINESE:String=CHINESE
+ c JAPANESE_HIRAGANA:String=JAPANESE_HIRAGANA JAPANESE_KATAKANA_FULL:String=JAPANESE_KATAKANA_FULL
+ c JAPANESE_KATAKANA_HALF:String=JAPANESE_KATAKANA_HALF KOREAN:String=KOREAN UNKNOWN:String=UNKNOWN
+class flash.system::LoaderContext
+ v checkPolicyFile:Boolean=false applicationDomain:ApplicationDomain=null securityDomain:SecurityDomain=null allowCodeImport:Boolean imageDecodingPolicy:String parameters:Object requestedContentParent:DisplayObjectContainer allowLoadBytesCodeExecution:Boolean
+class flash.system::Security final
+ c APPLICATION:String=application LOCAL_TRUSTED:String=localTrusted LOCAL_WITH_FILE:String=localWithFile
+ c LOCAL_WITH_NETWORK:String=localWithNetwork REMOTE:String=remote
+ sg pageDomain:String sandboxType:String
+ sm allowDomain:void allowInsecureDomain:void loadPolicyFile:void showSettings:void
+class flash.system::SecurityDomain
+ sg currentDomain:SecurityDomain
+class flash.system::System final
+ sg freeMemory:Number privateMemory:Number totalMemoryNumber:Number totalMemory:uint
+ sm gc:void pauseForGCIfCollectionImminent:void setClipboard:void disposeXML:void exit:void
+class flash.text.engine::BreakOpportunity final
+ c ALL:String=all ANY:String=any AUTO:String=auto NONE:String=none
+class flash.text.engine::CFFHinting final
+ c HORIZONTAL_STEM:String=horizontalStem NONE:String=none
+class flash.text.engine::ContentElement
+ v userData:*
+ g text:String rawText:String textBlock:TextBlock textBlockBeginIndex:int groupElement:GroupElement
+ p elementFormat:ElementFormat eventMirror:EventDispatcher textRotation:String
+ c GRAPHIC_ELEMENT:uint=65007
+class flash.text.engine::DigitCase final
+ c DEFAULT:String=default LINING:String=lining OLD_STYLE:String=oldStyle
+class flash.text.engine::DigitWidth final
+ c DEFAULT:String=default PROPORTIONAL:String=proportional TABULAR:String=tabular
+class flash.text.engine::TextJustifier
+ g locale:String
+ p lineJustification:String
+ m clone:TextJustifier
+class flash.text.engine::EastAsianJustifier < TextJustifier final
+ p justificationStyle:String composeTrailingIdeographicSpaces:Boolean
+ m clone:TextJustifier
+class flash.text.engine::ElementFormat final
+ v fontDescription:FontDescription=null fontSize:Number=12 color:uint=0 alpha:Number=1 textRotation:String=auto dominantBaseline:String=roman alignmentBaseline:String=useDominantBaseline baselineShift:Number=0 kerning:String=on trackingRight:Number=0 trackingLeft:Number=0 locale:String=en breakOpportunity:String=auto digitCase:String=default digitWidth:String=default ligatureLevel:String=common typographicCase:String=default locked:Boolean
+ m clone:ElementFormat getFontMetrics:FontMetrics
+class flash.text.engine::FontDescription final
+ v fontName:String=_serif fontWeight:String=normal fontPosture:String=normal fontLookup:String=device renderingMode:String=cff cffHinting:String=horizontalStem locked:Boolean
+ m clone:FontDescription
+ sm isFontCompatible:Boolean
+class flash.text.engine::FontLookup final
+ c DEVICE:String=device EMBEDDED_CFF:String=embeddedCFF
+class flash.text.engine::FontMetrics final
+ v emBox:Rectangle strikethroughOffset:Number strikethroughThickness:Number underlineOffset:Number underlineThickness:Number subscriptOffset:Number subscriptScale:Number superscriptOffset:Number superscriptScale:Number lineGap:Number=0
+class flash.text.engine::FontPosture final
+ c ITALIC:String=italic NORMAL:String=normal
+class flash.text.engine::FontWeight final
+ c BOLD:String=bold NORMAL:String=normal
+class flash.text.engine::GraphicElement < ContentElement final
+ p elementHeight:Number elementWidth:Number graphic:DisplayObject
+class flash.text.engine::GroupElement < ContentElement final
+ g elementCount:int
+ m getElementAt:ContentElement getElementIndex:int setElements:void replaceElements:Vector<ContentElement>
+ m splitTextElement:TextElement
+class flash.text.engine::JustificationStyle final
+ c PRIORITIZE_LEAST_ADJUSTMENT:String=prioritizeLeastAdjustment PUSH_IN_KINSOKU:String=pushInKinsoku
+ c PUSH_OUT_ONLY:String=pushOutOnly
+class flash.text.engine::Kerning final
+ c AUTO:String=auto OFF:String=off ON:String=on
+class flash.text.engine::LigatureLevel final
+ c COMMON:String=common EXOTIC:String=exotic MINIMUM:String=minimum NONE:String=none UNCOMMON:String=uncommon
+class flash.text.engine::LineJustification final
+ c ALL_BUT_LAST:String=allButLast ALL_BUT_MANDATORY_BREAK:String=allButMandatoryBreak
+ c ALL_INCLUDING_LAST:String=allIncludingLast UNJUSTIFIED:String=unjustified
+class flash.text.engine::RenderingMode final
+ c CFF:String=cff NORMAL:String=normal
+class flash.text.engine::SpaceJustifier < TextJustifier final
+ p letterSpacing:Boolean minimumSpacing:Number maximumSpacing:Number optimumSpacing:Number
+ m clone:TextJustifier
+class flash.text.engine::TabAlignment final
+ c CENTER:String=center DECIMAL:String=decimal END:String=end START:String=start
+class flash.text.engine::TabStop final
+ v alignment:String=start position:Number=0 decimalAlignmentToken:String=
+class flash.text.engine::TextBaseline final
+ c ASCENT:String=ascent DESCENT:String=descent IDEOGRAPHIC_BOTTOM:String=ideographicBottom
+ c IDEOGRAPHIC_CENTER:String=ideographicCenter IDEOGRAPHIC_TOP:String=ideographicTop ROMAN:String=roman
+ c USE_DOMINANT_BASELINE:String=useDominantBaseline
+class flash.text.engine::TextBlock final
+ v userData:*
+ g textLineCreationResult:String firstInvalidLine:TextLine firstLine:TextLine lastLine:TextLine
+ p applyNonLinearFontScaling:Boolean baselineFontDescription:FontDescription baselineFontSize:Number
+ p baselineZero:String bidiLevel:int lineRotation:String tabStops:Vector<TabStop> textJustifier:TextJustifier
+ p content:ContentElement
+ m createTextLine:TextLine recreateTextLine:TextLine releaseLines:void
+class flash.text.engine::TextElement < ContentElement final
+ p text:String
+ m replaceText:void
+class flash.text.engine::TextLine < DisplayObjectContainer final
+ v userData:*
+ g rawTextLength:int textBlockBeginIndex:int specifiedWidth:Number textBlock:TextBlock ascent:Number
+ g totalAscent:Number descent:Number totalDescent:Number unjustifiedTextWidth:Number textWidth:Number
+ g textHeight:Number hasGraphicElement:Boolean atomCount:int previousLine:TextLine nextLine:TextLine hasTabs:Boolean
+ p validity:String contextMenu:ContextMenu focusRect:Object tabChildren:Boolean tabEnabled:Boolean tabIndex:int
+ m getBaselinePosition:Number getAtomIndexAtPoint:int getAtomIndexAtCharIndex:int getAtomBidiLevel:int
+ m getAtomBounds:Rectangle getAtomCenter:Number getAtomGraphic:DisplayObject getAtomTextBlockBeginIndex:int
+ m getAtomTextBlockEndIndex:int getAtomTextRotation:String getAtomWordBoundaryOnLeft:Boolean flushAtomData:void
+ c MAX_LINE_WIDTH:int=1000000
+class flash.text.engine::TextLineCreationResult final
+ c COMPLETE:String=complete EMERGENCY:String=emergency INSUFFICIENT_WIDTH:String=insufficientWidth
+ c SUCCESS:String=success
+class flash.text.engine::TextLineValidity final
+ c INVALID:String=invalid POSSIBLY_INVALID:String=possiblyInvalid STATIC:String=static VALID:String=valid
+class flash.text.engine::TextRotation final
+ c AUTO:String=auto ROTATE_0:String=rotate0 ROTATE_180:String=rotate180 ROTATE_270:String=rotate270
+ c ROTATE_90:String=rotate90
+class flash.text.engine::TypographicCase final
+ c CAPS:String=caps CAPS_AND_SMALL_CAPS:String=capsAndSmallCaps DEFAULT:String=default LOWERCASE:String=lowercase
+ c SMALL_CAPS:String=smallCaps TITLE:String=title UPPERCASE:String=uppercase
+class flash.text::AntiAliasType final
+ c ADVANCED:String=advanced NORMAL:String=normal
+class flash.text::Font
+ g fontName:String fontStyle:String fontType:String
+ m hasGlyphs:Boolean
+ sm enumerateFonts:Array registerFont:void
+class flash.text::FontType final
+ c EMBEDDED:String=embedded EMBEDDED_CFF:String=embeddedCFF DEVICE:String=device
+class flash.text::GridFitType final
+ c NONE:String=none PIXEL:String=pixel SUBPIXEL:String=subpixel
+class flash.text::StyleSheet < EventDispatcher dynamic
+ g styleNames:Array
+ m clear:void getStyle:Object parseCSS:void setStyle:void transform:TextFormat
+class flash.text::TextField < InteractiveObject
+ g bottomScrollV:int length:int maxScrollH:int maxScrollV:int textHeight:Number textWidth:Number numLines:int
+ g caretIndex:int selectionBeginIndex:int selectionEndIndex:int selectedText:String textInteractionMode:String
+ p alwaysShowSelection:Boolean autoSize:String background:Boolean backgroundColor:uint border:Boolean
+ p borderColor:uint condenseWhite:Boolean defaultTextFormat:TextFormat displayAsPassword:Boolean embedFonts:Boolean
+ p htmlText:String maxChars:int mouseWheelEnabled:Boolean multiline:Boolean restrict:String scrollH:int scrollV:int
+ p selectable:Boolean styleSheet:StyleSheet text:String textColor:uint type:String useRichTextClipboard:Boolean
+ p wordWrap:Boolean antiAliasType:String gridFitType:String thickness:Number sharpness:Number
+ m appendText:void getLineMetrics:TextLineMetrics getTextFormat:TextFormat setTextFormat:void
+ m replaceSelectedText:void replaceText:void setSelection:void getTextRuns:Array insertXMLText:void
+ m getCharIndexAtPoint:int getLineLength:int getLineText:String getLineOffset:int getCharBoundaries:Rectangle
+ m getFirstCharInParagraph:int getImageReference:DisplayObject getLineIndexAtPoint:int getLineIndexOfChar:int
+ m getParagraphLength:int
+ sm isFontCompatible:Boolean
+class flash.text::TextFieldAutoSize final
+ c NONE:String=none LEFT:String=left CENTER:String=center RIGHT:String=right
+class flash.text::TextFieldType final
+ c INPUT:String=input DYNAMIC:String=dynamic
+class flash.text::TextFormat
+ v font:String=null size:Object=null color:Object=null bold:Object=null italic:Object=null underline:Object=null url:String=null target:String=null align:String=null leftMargin:Object=null rightMargin:Object=null indent:Object=null leading:Object=null blockIndent:Object bullet:Object display:String kerning:Object letterSpacing:Object tabStops:Array
+class flash.text::TextFormatAlign final
+ c LEFT:String=left CENTER:String=center RIGHT:String=right JUSTIFY:String=justify START:String=start END:String=end
+class flash.text::TextInteractionMode final
+ c NORMAL:String=normal SELECTION:String=selection
+class flash.text::TextLineMetrics
+ v x:Number width:Number height:Number ascent:Number descent:Number leading:Number
+class flash.text::TextSnapshot
+ g charCount:int
+ m findText:int getSelected:Boolean getSelectedText:String getText:String getTextRunInfo:Array
+ m hitTestTextNearPos:Number setSelectColor:void setSelected:void
+class flash.display::NativeMenu < EventDispatcher
+ g isSupported:Boolean numItems:int parent:NativeMenu
+ p items:Array
+ m addItem:NativeMenuItem addItemAt:NativeMenuItem addSubmenu:NativeMenuItem addSubmenuAt:NativeMenuItem
+ m clone:NativeMenu containsItem:Boolean display:void getItemAt:NativeMenuItem getItemByName:NativeMenuItem
+ m getItemIndex:int removeAllItems:void removeItem:NativeMenuItem removeItemAt:NativeMenuItem setItemIndex:void
+class flash.ui::ContextMenu < NativeMenu final
+ v customItems:Array builtInItems:ContextMenuBuiltInItems clipboardItems:ContextMenuClipboardItems clipboardMenu:Boolean
+ m hideBuiltInItems:void
+ sg isSupported:Boolean
+class flash.ui::ContextMenuClipboardItems final
+ v clear:Boolean copy:Boolean cut:Boolean paste:Boolean selectAll:Boolean
+ m clone:ContextMenuClipboardItems
+class flash.display::NativeMenuItem < EventDispatcher
+ g menu:NativeMenu
+ p enabled:Boolean checked:Boolean data:Object isSeparator:Boolean keyEquivalent:String keyEquivalentModifiers:Array
+ p label:String mnemonicIndex:int name:String submenu:NativeMenu
+class flash.ui::ContextMenuItem < NativeMenuItem final
+ v caption:String separatorBefore:Boolean=false visible:Boolean=true
+ m clone:ContextMenuItem
+class flash.ui::Keyboard final
+ c BACKSPACE:uint=8 TAB:uint=9 ENTER:uint=13 COMMAND:uint=15 SHIFT:uint=16 CONTROL:uint=17 ALTERNATE:uint=18
+ c CAPS_LOCK:uint=20 NUMPAD:uint=21 ESCAPE:uint=27 SPACE:uint=32 PAGE_UP:uint=33 PAGE_DOWN:uint=34 END:uint=35
+ c HOME:uint=36 LEFT:uint=37 UP:uint=38 RIGHT:uint=39 DOWN:uint=40 INSERT:uint=45 DELETE:uint=46 NUMBER_0:uint=48
+ c NUMBER_1:uint=49 NUMBER_2:uint=50 NUMBER_3:uint=51 NUMBER_4:uint=52 NUMBER_5:uint=53 NUMBER_6:uint=54
+ c NUMBER_7:uint=55 NUMBER_8:uint=56 NUMBER_9:uint=57 A:uint=65 B:uint=66 C:uint=67 D:uint=68 E:uint=69 F:uint=70
+ c G:uint=71 H:uint=72 I:uint=73 J:uint=74 K:uint=75 L:uint=76 M:uint=77 N:uint=78 O:uint=79 P:uint=80 Q:uint=81
+ c R:uint=82 S:uint=83 T:uint=84 U:uint=85 V:uint=86 W:uint=87 X:uint=88 Y:uint=89 Z:uint=90 NUMPAD_0:uint=96
+ c NUMPAD_1:uint=97 NUMPAD_2:uint=98 NUMPAD_3:uint=99 NUMPAD_4:uint=100 NUMPAD_5:uint=101 NUMPAD_6:uint=102
+ c NUMPAD_7:uint=103 NUMPAD_8:uint=104 NUMPAD_9:uint=105 NUMPAD_MULTIPLY:uint=106 NUMPAD_ADD:uint=107
+ c NUMPAD_ENTER:uint=108 NUMPAD_SUBTRACT:uint=109 NUMPAD_DECIMAL:uint=110 NUMPAD_DIVIDE:uint=111 F1:uint=112
+ c F2:uint=113 F3:uint=114 F4:uint=115 F5:uint=116 F6:uint=117 F7:uint=118 F8:uint=119 F9:uint=120 F10:uint=121
+ c F11:uint=122 F12:uint=123 F13:uint=124 F14:uint=125 F15:uint=126 SEMICOLON:uint=186 EQUAL:uint=187 COMMA:uint=188
+ c MINUS:uint=189 PERIOD:uint=190 SLASH:uint=191 BACKQUOTE:uint=192 LEFTBRACKET:uint=219 BACKSLASH:uint=220
+ c RIGHTBRACKET:uint=221 QUOTE:uint=222 SETUP:uint=0x0100001C NEXT:uint=0x0100000E MENU:uint=0x01000012
+ c CHANNEL_UP:uint=0x01000004 EXIT:uint=0x01000015 BLUE:uint=0x01000003 CHANNEL_DOWN:uint=0x01000005
+ c INPUT:uint=0x0100001B DVR:uint=0x01000019 SEARCH:uint=0x0100001F MASTER_SHELL:uint=0x0100001E
+ c SKIP_BACKWARD:uint=0x0100000D PLAY_PAUSE:uint=0x01000020 HELP:uint=0x0100001D VOD:uint=0x0100001A
+ c LIVE:uint=0x01000010 RED:uint=0x01000000 PREVIOUS:uint=0x0100000F RECORD:uint=0x01000006 STOP:uint=0x01000009
+ c SUBTITLE:uint=0x01000018 PLAY:uint=0x01000007 GUIDE:uint=0x01000014 YELLOW:uint=0x01000002 REWIND:uint=0x0100000B
+ c INFO:uint=0x01000013 LAST:uint=0x01000011 PAUSE:uint=0x01000008 AUDIO:uint=0x01000017 GREEN:uint=0x01000001
+ c FAST_FORWARD:uint=0x0100000A SKIP_FORWARD:uint=0x0100000C BACK:uint=0x01000016 STRING_BEGIN:String=\uf72a
+ c STRING_BREAK:String=\uf732 STRING_CLEARDISPLAY:String=\uf73a STRING_CLEARLINE:String=\uf739
+ c STRING_DELETE:String=\uf728 STRING_DELETECHAR:String=\uf73e STRING_DELETELINE:String=\uf73c
+ c STRING_DOWNARROW:String=\uf701 STRING_END:String=\uf72b STRING_EXECUTE:String=\uf742 STRING_F1:String=\uf704
+ c STRING_F2:String=\uf705 STRING_F3:String=\uf706 STRING_F4:String=\uf707 STRING_F5:String=\uf708
+ c STRING_F6:String=\uf709 STRING_F7:String=\uf70a STRING_F8:String=\uf70b STRING_F9:String=\uf70c
+ c STRING_F10:String=\uf70d STRING_F11:String=\uf70e STRING_F12:String=\uf70f STRING_F13:String=\uf710
+ c STRING_F14:String=\uf711 STRING_F15:String=\uf712 STRING_F16:String=\uf713 STRING_F17:String=\uf714
+ c STRING_F18:String=\uf715 STRING_F19:String=\uf716 STRING_F20:String=\uf717 STRING_F21:String=\uf718
+ c STRING_F22:String=\uf719 STRING_F23:String=\uf71a STRING_F24:String=\uf71b STRING_F25:String=\uf71c
+ c STRING_F26:String=\uf71d STRING_F27:String=\uf71e STRING_F28:String=\uf71f STRING_F29:String=\uf720
+ c STRING_F30:String=\uf721 STRING_F31:String=\uf722 STRING_F32:String=\uf723 STRING_F33:String=\uf724
+ c STRING_F34:String=\uf725 STRING_F35:String=\uf726 STRING_FIND:String=\uf745 STRING_HELP:String=\uf746
+ c STRING_HOME:String=\uf729 STRING_INSERT:String=\uf727 STRING_INSERTCHAR:String=\uf73d
+ c STRING_INSERTLINE:String=\uf73b STRING_LEFTARROW:String=\uf702 STRING_MENU:String=\uf735
+ c STRING_MODESWITCH:String=\uf747 STRING_NEXT:String=\uf740 STRING_PAGEDOWN:String=\uf72d
+ c STRING_PAGEUP:String=\uf72c STRING_PAUSE:String=\uf730 STRING_PREV:String=\uf73f STRING_PRINT:String=\uf738
+ c STRING_PRINTSCREEN:String=\uf72e STRING_REDO:String=\uf744 STRING_RESET:String=\uf733
+ c STRING_RIGHTARROW:String=\uf703 STRING_SCROLLLOCK:String=\uf72f STRING_SELECT:String=\uf741
+ c STRING_STOP:String=\uf734 STRING_SYSREQ:String=\uf731 STRING_SYSTEM:String=\uf737 STRING_UNDO:String=\uf743
+ c STRING_UPARROW:String=\uf700 STRING_USER:String=\uf736 KEYNAME_UPARROW:String=Up KEYNAME_DOWNARROW:String=Down
+ c KEYNAME_LEFTARROW:String=Left KEYNAME_RIGHTARROW:String=Right KEYNAME_F1:String=F1 KEYNAME_F2:String=F2
+ c KEYNAME_F3:String=F3 KEYNAME_F4:String=F4 KEYNAME_F5:String=F5 KEYNAME_F6:String=F6 KEYNAME_F7:String=F7
+ c KEYNAME_F8:String=F8 KEYNAME_F9:String=F9 KEYNAME_F10:String=F10 KEYNAME_F11:String=F11 KEYNAME_F12:String=F12
+ c KEYNAME_F13:String=F13 KEYNAME_F14:String=F14 KEYNAME_F15:String=F15 KEYNAME_F16:String=F16
+ c KEYNAME_F17:String=F17 KEYNAME_F18:String=F18 KEYNAME_F19:String=F19 KEYNAME_F20:String=F20
+ c KEYNAME_F21:String=F21 KEYNAME_F22:String=F22 KEYNAME_F23:String=F23 KEYNAME_F24:String=F24
+ c KEYNAME_F25:String=F25 KEYNAME_F26:String=F26 KEYNAME_F27:String=F27 KEYNAME_F28:String=F28
+ c KEYNAME_F29:String=F29 KEYNAME_F30:String=F30 KEYNAME_F31:String=F31 KEYNAME_F32:String=F32
+ c KEYNAME_F33:String=F33 KEYNAME_F34:String=F34 KEYNAME_F35:String=F35 KEYNAME_INSERT:String=Insert
+ c KEYNAME_DELETE:String=Delete KEYNAME_HOME:String=Home KEYNAME_BEGIN:String=Begin KEYNAME_END:String=End
+ c KEYNAME_PAGEUP:String=PgUp KEYNAME_PAGEDOWN:String=PgDn KEYNAME_PRINTSCREEN:String=PrntScrn
+ c KEYNAME_SCROLLLOCK:String=ScrlLck KEYNAME_PAUSE:String=Pause KEYNAME_SYSREQ:String=SysReq
+ c KEYNAME_BREAK:String=Break KEYNAME_RESET:String=Reset KEYNAME_STOP:String=Stop KEYNAME_MENU:String=Menu
+ c KEYNAME_USER:String=User KEYNAME_SYSTEM:String=Sys KEYNAME_PRINT:String=Print KEYNAME_CLEARLINE:String=ClrLn
+ c KEYNAME_CLEARDISPLAY:String=ClrDsp KEYNAME_INSERTLINE:String=InsLn KEYNAME_DELETELINE:String=DelLn
+ c KEYNAME_INSERTCHAR:String=InsChr KEYNAME_DELETECHAR:String=DelChr KEYNAME_PREV:String=Prev
+ c KEYNAME_NEXT:String=Next KEYNAME_SELECT:String=Select KEYNAME_EXECUTE:String=Exec KEYNAME_UNDO:String=Undo
+ c KEYNAME_REDO:String=Redo KEYNAME_FIND:String=Find KEYNAME_HELP:String=Help KEYNAME_MODESWITCH:String=ModeSw
+ c KEYNAME_PLAYPAUSE:String=PlayPause CharCodeStrings:Array
+ sg capsLock:Boolean hasVirtualKeyboard:Boolean numLock:Boolean physicalKeyboardType:String
+ sm isAccessible:Boolean
+class flash.ui::Mouse final
+ sg supportsCursor:Boolean supportsNativeCursor:Boolean
+ sp cursor:String
+ sm hide:void show:void registerCursor:void unregisterCursor:void
+class flash.ui::MouseCursor final
+ c ARROW:String=arrow AUTO:String=auto BUTTON:String=button HAND:String=hand IBEAM:String=ibeam
+class flash.ui::Multitouch final
+ sv inputMode:String
+class flash.ui::MultitouchInputMode final
+ c GESTURE:String=gesture NONE:String=none TOUCH_POINT:String=touchPoint
+class flash.utils::Timer < EventDispatcher
+ g currentCount:int running:Boolean
+ p delay:Number repeatCount:int
+ m reset:void stop:void start:void
+class flash.xml::XMLNode
+ v nodeType:uint nodeName:String=null nodeValue:String=null parentNode:XMLNode=null firstChild:XMLNode=null lastChild:XMLNode=null previousSibling:XMLNode=null nextSibling:XMLNode=null
+ g childNodes:Array localName:String prefix:String namespaceURI:String
+ p attributes:Object
+ m hasChildNodes:Boolean cloneNode:XMLNode removeNode:void insertBefore:void appendChild:void
+ m getNamespaceForPrefix:String getPrefixForNamespace:String toString:String
+class flash.display::Scene final
+ v name:String labels:Array numFrames:int
+class flash.display::GraphicsSolidFill : IGraphicsFill IGraphicsData final
+ v color:uint=0 alpha:Number=1.0
+interface flash.display::IGraphicsPath
+class flash.display::GraphicsPath : IGraphicsPath IGraphicsData final
+ v commands:Vector<int>=null data:Vector<Number>=null winding:String=evenOdd
+ m cubicCurveTo:void curveTo:void lineTo:void moveTo:void wideLineTo:void wideMoveTo:void
+class flash.display::GraphicsBitmapFill : IGraphicsFill IGraphicsData final
+ v bitmapData:BitmapData=null matrix:Matrix=null repeat:Boolean=true smooth:Boolean=false
+class flash.display::GraphicsEndFill : IGraphicsFill IGraphicsData final
+class flash.display::AVM1Movie < DisplayObject
+ m call:* addCallback:void
+class flash.display::MorphShape < DisplayObject final
+class flash.text::StaticText < DisplayObject final
+ g text:String
+class flash.filters::ConvolutionFilter < BitmapFilter
+ v matrixX:Number=0 matrixY:Number=0 matrix:Array=null divisor:Number=1.0 bias:Number=0.0 preserveAlpha:Boolean=true clamp:Boolean=true color:uint=0 alpha:Number=0.0
+ m clone:BitmapFilter
+class flash.filters::DisplacementMapFilter < BitmapFilter final
+ v mapBitmap:BitmapData=null mapPoint:Point=null componentX:uint=0 componentY:uint=0 scaleX:Number=0.0 scaleY:Number=0.0 mode:String=wrap color:uint=0 alpha:Number=0.0
+ m clone:BitmapFilter
+class flash.filters::GradientBevelFilter < BitmapFilter final
+ v distance:Number=4.0 angle:Number=45 colors:Array=null alphas:Array=null ratios:Array=null blurX:Number=4.0 blurY:Number=4.0 strength:Number=1 quality:int=1 type:String=inner knockout:Boolean=false
+ m clone:BitmapFilter
+class flash.filters::GradientGlowFilter < BitmapFilter final
+ v distance:Number=4.0 angle:Number=45 colors:Array=null alphas:Array=null ratios:Array=null blurX:Number=4.0 blurY:Number=4.0 strength:Number=1 quality:int=1 type:String=inner knockout:Boolean=false
+ m clone:BitmapFilter
+class flash.filters::DisplacementMapFilterMode final
+ c WRAP:String=wrap CLAMP:String=clamp IGNORE:String=ignore COLOR:String=color
+class flash.filters::BitmapFilterType final
+ c INNER:String=inner OUTER:String=outer FULL:String=full
+class flash.ui::ContextMenuBuiltInItems final
+ v forwardAndBack:Boolean loop:Boolean play:Boolean print:Boolean quality:Boolean rewind:Boolean save:Boolean zoom:Boolean
+ m clone:ContextMenuBuiltInItems
+class flash.ui::KeyLocation final
+ c D_PAD:uint=4 LEFT:uint=1 NUM_PAD:uint=3 RIGHT:uint=2 STANDARD:uint=0
+class flash.net::URLStream < EventDispatcher : IDataInput
+ g bytesAvailable:uint connected:Boolean
+ p endian:String objectEncoding:uint
+ m load:void close:void readBoolean:Boolean readByte:int readBytes:void readDouble:Number readFloat:Number
+ m readInt:int readMultiByte:String readObject:* readShort:int readUnsignedByte:uint readUnsignedInt:uint
+ m readUnsignedShort:uint readUTF:String readUTFBytes:String
+class flash.media::ID3Info dynamic final
+ v album:String artist:String comment:String genre:String songName:String track:String year:String
+class flash.media::Video < DisplayObject
+ g videoWidth:int videoHeight:int
+ p deblocking:int smoothing:Boolean
+ m attachNetStream:void clear:void
+class flash.net::NetStream < EventDispatcher
+ g backBufferLength:Number bufferLength:Number bytesLoaded:uint bytesTotal:uint currentFPS:Number farID:String
+ g farNonce:String info:* liveDelay:Number multicastInfo:* nearNonce:String objectEncoding:uint peerStreams:Array
+ g time:Number
+ p audioReliable:Boolean audioSampleAccess:Boolean backBufferTime:Number bufferTime:Number bufferTimeMax:Number
+ p checkPolicyFile:Boolean client:Object dataReliable:Boolean inBufferSeek:Boolean maxPauseBufferTime:Number
+ p multicastAvailabilitySendToAll:Boolean multicastAvailabilityUpdatePeriod:Number multicastFetchPeriod:Number
+ p multicastPushNeighborLimit:Number multicastRelayMarginDuration:Number multicastWindowDuration:Number
+ p soundTransform:SoundTransform useHardwareDecoder:Boolean useJitterBuffer:Boolean videoReliable:Boolean
+ p videoSampleAccess:Boolean videoStreamSettings:*
+ m appendBytes:* appendBytesAction:* attach:* attachAudio:* attachCamera:* close:* dispose:* pause:* play:* play2:*
+ m preloadEmbeddedData:* publish:* receiveAudio:* receiveVideo:* receiveVideoFPS:* resume:* seek:* send:*
+ m setDRMAuthenticationCredentials:* step:* togglePause:*
+ c CONNECT_TO_FMS:String=connectToFMS DIRECT_CONNECTIONS:String=directConnections
+ sm resetDRMVouchers:*
+class flash.events::StatusEvent < Event
+ v code:String= level:String=
+ m clone:Event toString:String
+ c STATUS:String=status
+class flash.events::SyncEvent < Event
+ v changeList:Array=null
+ m clone:Event toString:String
+ c SYNC:String=sync
+class flash.events::UncaughtErrorEvents < EventDispatcher
+class flash.display::BitmapEncodingColorSpace final
+ c COLORSPACE_AUTO:String=auto COLORSPACE_4_4_4:String=4:4:4 COLORSPACE_4_2_2:String=4:2:2
+ c COLORSPACE_4_2_0:String=4:2:0
+class flash.text::TextDisplayMode final
+ c LCD:String=lcd CRT:String=crt DEFAULT:String=default
+class flash.text::FontStyle final
+ c REGULAR:String=regular BOLD:String=bold ITALIC:String=italic BOLD_ITALIC:String=boldItalic
+class flash.text::CSMSettings final
+ v fontSize:Number insideCutoff:Number outsideCutoff:Number
+class flash.display::ActionScriptVersion final
+ c ACTIONSCRIPT2:uint=2 ACTIONSCRIPT3:uint=3
+class flash.display::ColorCorrection final
+ c DEFAULT:String=default ON:String=on OFF:String=off
+class flash.display::SWFVersion final
+ c FLASH1:uint=1 FLASH2:uint=2 FLASH3:uint=3 FLASH4:uint=4 FLASH5:uint=5 FLASH6:uint=6 FLASH7:uint=7 FLASH8:uint=8
+ c FLASH9:uint=9 FLASH10:uint=10 FLASH11:uint=11 FLASH12:uint=12
+class flash.display::TriangleCulling final
+ c NONE:String=none POSITIVE:String=positive NEGATIVE:String=negative
+class flash.system::TouchscreenType final
+ c FINGER:String=finger NONE:String=none STYLUS:String=stylus
+class flash.system::SecurityPanel final
+ c CAMERA:String=camera DEFAULT:String=default DISPLAY:String=display LOCAL_STORAGE:String=localStorage
+ c MICROPHONE:String=microphone PRIVACY:String=privacy SETTINGS_MANAGER:String=settingsManager
+class flash.media::SoundCodec final
+ c NELLYMOSER:String=NellyMoser PCMA:String=pcma PCMU:String=pcmu SPEEX:String=Speex
+class flash.media::Camera < EventDispatcher final
+ g activityLevel:Number bandwidth:int currentFPS:Number fps:Number height:int index:int keyFrameInterval:int
+ g loopback:Boolean motionLevel:int motionTimeout:int muted:Boolean name:String quality:int width:int
+ m copyToByteArray:* copyToVector:* drawToBitmapData:* setKeyFrameInterval:* setLoopback:* setMode:*
+ m setMotionLevel:* setQuality:*
+ sg isSupported:Boolean names:Array
+ sm getCamera:Camera
+class flash.media::Microphone < EventDispatcher final
+ g activityLevel:Number index:int muted:Boolean name:String silenceLevel:Number silenceTimeout:int
+ g useEchoSuppression:Boolean
+ p codec:String enableVAD:Boolean encodeQuality:int enhancedOptions:* framesPerPacket:int gain:Number
+ p noiseSuppressionLevel:int rate:int soundTransform:SoundTransform
+ m setLoopBack:void setSilenceLevel:void setUseEchoSuppression:void
+ sg isSupported:Boolean names:Array
+ sm getEnhancedMicrophone:Microphone getMicrophone:Microphone
+class flash.xml::XMLNodeType final
+ c ELEMENT_NODE:uint=1 TEXT_NODE:uint=3 CDATA_NODE:uint=4 PROCESSING_INSTRUCTION_NODE:uint=7 COMMENT_NODE:uint=8
+ c DOCUMENT_TYPE_NODE:uint=10 XML_DECLARATION:uint=13
+class flash.xml::XMLDocument < XMLNode
+ v docTypeDecl:Object=null idMap:Object ignoreWhite:Boolean=false xmlDecl:Object=null
+ m parseXML:void createElement:XMLNode createTextNode:XMLNode toString:String
+class flash.net::FileReferenceList < EventDispatcher
+ g fileList:Array
+ m browse:Boolean
+class flash.external::ExtensionContext < EventDispatcher final
+ m call:Object
+ sm createExtensionContext:ExtensionContext
+fn flash.net::navigateToURL:void flash.net::sendToURL:void flash.system::fscommand:void
+fn flash.utils::setTimeout:uint flash.utils::setInterval:uint flash.utils::clearTimeout:void flash.utils::clearInterval:void
