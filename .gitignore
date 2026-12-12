@@ -3,3 +3,4 @@ corpus/*.swf
 node_modules/
 web/pkg/
 bench/out/
+corpus/net/

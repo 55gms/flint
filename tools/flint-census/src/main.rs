@@ -8,6 +8,7 @@
 //! `flint-census frame1 [--out bench/out/scripts.json]` lists the games
 //! whose frame at 1500 ms depends on scripts (see `sheet.rs`).
 
+mod abc;
 mod check;
 mod collect;
 mod dump;
@@ -107,6 +108,18 @@ fn check(corpus: &Path) -> Result<bool, String> {
     Ok(ok == list.len())
 }
 
+/// The SWF named by `--file`, or the corpus file of `--game`.
+fn bytes_of(corpus: &Path, args: &[String]) -> Result<Vec<u8>, String> {
+    let file = arg(args, "--file", "");
+    let path = if file.is_empty() {
+        let id = arg(args, "--game", "");
+        entries(corpus)?.into_iter().find(|e| e.id == id).ok_or(format!("no game {id}"))?.path
+    } else {
+        PathBuf::from(file)
+    };
+    std::fs::read(&path).map_err(|err| format!("{}: {err}", path.display()))
+}
+
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let corpus = PathBuf::from(arg(&args, "--corpus", "corpus"));
@@ -129,6 +142,10 @@ fn main() -> ExitCode {
             print!("{}", dump::dump(&bytes)?);
             Ok(true)
         }),
+        Some("abc") => bytes_of(&corpus, &args).and_then(|b| {
+            print!("{}", abc::dump(&b, &arg(&args, "--method", ""))?);
+            Ok(true)
+        }),
         Some("play") => entries(&corpus).and_then(|list| {
             let id = arg(&args, "--game", "");
             let e = list.iter().find(|e| e.id == id).ok_or(format!("no game {id}"))?;
@@ -144,7 +161,7 @@ fn main() -> ExitCode {
             Ok(true)
         }),
         _ => {
-            eprintln!("usage: flint-census <run|check|sheet|frame1|actions|play> [--corpus DIR] [--out DIR] [--game ID]");
+            eprintln!("usage: flint-census <run|check|sheet|frame1|actions|abc|play> [--corpus DIR] [--out DIR] [--game ID]");
             return ExitCode::from(2);
         }
     };
