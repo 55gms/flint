@@ -116,6 +116,15 @@ impl Drawing {
         self.changed();
     }
 
+    /// Paints the current line with a fill.
+    pub fn line_fill(&mut self, fill: FillStyle) {
+        if let Some(mut s) = self.line.and_then(|l| self.lines.get(l as usize - 1)).cloned() {
+            s.fill = Some(fill);
+            s.flags |= flint_swf::tags::shape::LINE_HAS_FILL;
+            self.line_style(Some(s));
+        }
+    }
+
     pub fn move_to(&mut self, x: i32, y: i32) {
         self.pen = (x, y);
         if let Some(f) = self.fill {
@@ -147,6 +156,10 @@ impl Drawing {
 
     pub fn curve_to(&mut self, cx: i32, cy: i32, x: i32, y: i32) {
         self.edge(PathEdge::Curve { cx, cy, x, y });
+    }
+
+    pub fn pen(&self) -> (i32, i32) {
+        self.pen
     }
 
     pub fn is_empty(&self) -> bool {
@@ -209,7 +222,7 @@ impl Drawing {
             b = b.grow(max_w / 2.0, max_w / 2.0);
         }
         let mut deps = Vec::new();
-        for f in &self.fills {
+        for f in self.fills.iter().chain(self.lines.iter().filter_map(|l| l.fill.as_ref())) {
             if let FillStyle::Bitmap { id, .. } = f {
                 let dep = crate::library::sibling(self.swf, *id);
                 if *id != 0xffff && !deps.contains(&dep) {
