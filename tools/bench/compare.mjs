@@ -14,6 +14,13 @@
 // Ruffle drawing the page SWFs), writes <out>/sheet-compare.md with each
 // cell over the tolerance, and for each such character a crop with Flint's
 // three cells over Ruffle's at <out>/sheet/flagged/<id>/<page>-<char>.png.
+//
+//   node tools/bench/compare.mjs --checkpoints [--game <id|avm1|all>]
+//
+// compares the checkpoints play.mjs captured (<out>/<player>/<id>/cp<n>.png)
+// and writes <out>/compare.md with one row per (game, checkpoint). A row
+// passes when it is within the script's tolerance (default 2%) and the
+// Flint run had no errors (<out>/flint/<id>/errors.json).
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -32,8 +39,10 @@ const tolerance = Number(arg("tolerance", sheetMode ? "10" : "2"));
 const out = path.resolve(root, arg("out", "bench/out"));
 
 const manifest = JSON.parse(fs.readFileSync(path.join(root, "corpus/manifest.json"), "utf8"));
-const only = game ? new Set(game.split(",")) : null;
-const games = manifest.filter((g) => g.status === "ok" && (!only || only.has(g.id)));
+const only = game && game !== "avm1" && game !== "all" ? new Set(game.split(",")) : null;
+const census = JSON.parse(fs.readFileSync(path.join(root, "census/census.json"), "utf8"));
+const avm = new Map(census.games.map((g) => [g.id, g.avm]));
+const games = manifest.filter((g) => g.status === "ok" && (!only || only.has(g.id)) && (game !== "avm1" || avm.get(g.id) === "avm1"));
 const refPlayer = (p) => (p === "waflash" ? "waflash" : "ruffle");
 
 const read = (f) => (fs.existsSync(f) ? PNG.sync.read(fs.readFileSync(f)) : null);
@@ -44,6 +53,10 @@ const why = (f) => {
 
 if (sheetMode) {
   compareSheets();
+  process.exit(0);
+}
+if (process.argv.includes("--checkpoints")) {
+  compareCheckpoints();
   process.exit(0);
 }
 
@@ -198,4 +211,64 @@ function sideBySide(a, b, group, cell) {
     });
   });
   return o;
+}
+
+function compareCheckpoints() {
+  const scriptsDir = path.join(root, "tools/bench/scripts");
+  const rows = [];
+  const missing = [];
+  let pass = 0;
+  let total = 0;
+  for (const g of games) {
+    const sf = path.join(scriptsDir, `${g.id}.json`);
+    if (!fs.existsSync(sf)) {
+      missing.push(g.id);
+      continue;
+    }
+    const script = JSON.parse(fs.readFileSync(sf, "utf8"));
+    const tol = script.tolerance ?? 2;
+    const ref = refPlayer(g.player);
+    const ef = path.join(out, "flint", g.id, "errors.json");
+    const errs = fs.existsSync(ef) ? JSON.parse(fs.readFileSync(ef, "utf8")) : null;
+    const errCount = errs ? errs.flint.length + errs.page.length + errs.console.length : null;
+    const errNote = errs === null ? "flint: not played" : errCount ? `flint errors: ${[...errs.flint.map((e) => e.kind || e.message), ...errs.page, ...errs.console][0]}` : "";
+    script.checkpoints.forEach((t, i) => {
+      const n = i + 1;
+      total++;
+      const fa = path.join(out, "flint", g.id, `cp${n}.png`);
+      const fb = path.join(out, ref, g.id, `cp${n}.png`);
+      const a = read(fa);
+      const b = read(fb);
+      let pct = null;
+      let note = errNote;
+      if (!a) note = "flint: no capture";
+      else if (!b) note = `${ref}: no capture`;
+      else if (a.width !== b.width || a.height !== b.height) note = `size ${a.width}x${a.height} vs ${b.width}x${b.height}`;
+      else {
+        const diff = new PNG({ width: a.width, height: a.height });
+        const px = pixelmatch(a.data, b.data, diff.data, a.width, a.height, { threshold: 0.1 });
+        pct = (100 * px) / (a.width * a.height);
+        fs.mkdirSync(path.join(out, "diff", g.id), { recursive: true });
+        fs.writeFileSync(path.join(out, "diff", g.id, `cp${n}.png`), PNG.sync.write(diff));
+      }
+      const ok = pct !== null && pct <= tol && errCount === 0;
+      if (ok) pass++;
+      rows.push(`| ${g.id} | ${n} | ${t} | ${ref} | ${pct === null ? "-" : pct.toFixed(2)} | ${tol} | ${ok ? "pass" : "fail"} | ${note.replace(/\|/g, "\\|")} |`);
+    });
+  }
+  const md = [
+    "# Flint vs reference at recorded checkpoints",
+    "",
+    `${pass} of ${total} checkpoints pass (pixelmatch threshold 0.1, each game's tolerance; a Flint run with errors fails).`,
+    "",
+    "| game | checkpoint | ms | reference | mismatch % | tolerance % | result | note |",
+    "| --- | --- | --- | --- | --- | --- | --- | --- |",
+    ...rows,
+    "",
+    missing.length ? `No script yet (needs a recording): ${missing.join(", ")}.` : "",
+    "",
+  ].join("\n");
+  fs.mkdirSync(out, { recursive: true });
+  fs.writeFileSync(path.join(out, "compare.md"), md);
+  console.log(`${pass}/${total} checkpoints pass; ${missing.length} games without a script; wrote ${path.relative(root, path.join(out, "compare.md"))}`);
 }
