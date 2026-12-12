@@ -620,6 +620,42 @@ impl GlBackend {
     }
 }
 
+impl GlBackend {
+    /// Fills a texture with an image's pixels.
+    fn upload(&self, tex: glow::Texture, image: &Rgba8Image) {
+        let (w, h) = (image.width.clamp(1, self.max_texture), image.height.clamp(1, self.max_texture));
+        let gl = &self.gl;
+        let cut: Vec<u8>;
+        let data: &[u8] = if w == image.width && h == image.height {
+            &image.premultiplied
+        } else {
+            // Larger than the GPU allows: keep the top-left part.
+            let mut d = vec![0u8; (w * h * 4) as usize];
+            for y in 0..h.min(image.height) as usize {
+                let src = y * image.width as usize * 4;
+                let n = w.min(image.width) as usize * 4;
+                d[y * w as usize * 4..][..n].copy_from_slice(&image.premultiplied[src..src + n]);
+            }
+            cut = d;
+            &cut
+        };
+        unsafe {
+            gl.bind_texture(glow::TEXTURE_2D, Some(tex));
+            gl.tex_image_2d(
+                glow::TEXTURE_2D,
+                0,
+                glow::RGBA8 as i32,
+                w as i32,
+                h as i32,
+                0,
+                glow::RGBA,
+                glow::UNSIGNED_BYTE,
+                glow::PixelUnpackData::Slice(Some(data)),
+            );
+        }
+    }
+}
+
 impl RenderBackend for GlBackend {
     fn register_shape(&mut self, shape: &ShapeDef, library: &dyn BitmapLookup) -> ShapeHandle {
         let src = ShapeSource::new(shape, library);
@@ -654,38 +690,19 @@ impl RenderBackend for GlBackend {
     }
 
     fn register_bitmap(&mut self, image: &Rgba8Image) -> BitmapHandle {
-        let (w, h) = (image.width.clamp(1, self.max_texture), image.height.clamp(1, self.max_texture));
-        let gl = &self.gl;
-        let tex = unsafe {
-            let tex = gl.create_texture().expect("texture");
-            gl.bind_texture(glow::TEXTURE_2D, Some(tex));
-            let data = if w == image.width && h == image.height {
-                image.premultiplied.clone()
-            } else {
-                // Larger than the GPU allows: keep the top-left part.
-                let mut d = vec![0u8; (w * h * 4) as usize];
-                for y in 0..h as usize {
-                    let src = y * image.width as usize * 4;
-                    d[y * w as usize * 4..(y + 1) * w as usize * 4]
-                        .copy_from_slice(&image.premultiplied[src..src + w as usize * 4]);
-                }
-                d
-            };
-            gl.tex_image_2d(
-                glow::TEXTURE_2D,
-                0,
-                glow::RGBA8 as i32,
-                w as i32,
-                h as i32,
-                0,
-                glow::RGBA,
-                glow::UNSIGNED_BYTE,
-                glow::PixelUnpackData::Slice(Some(&data)),
-            );
-            tex
-        };
+        let tex = unsafe { self.gl.create_texture().expect("texture") };
+        self.upload(tex, image);
         self.bitmaps.push(Some(Tex { tex, w: image.width, h: image.height }));
         BitmapHandle(self.bitmaps.len() as u32 - 1)
+    }
+
+    fn update_bitmap(&mut self, bitmap: BitmapHandle, image: &Rgba8Image) -> bool {
+        let Some(Some(t)) = self.bitmaps.get(bitmap.0 as usize) else {
+            return false;
+        };
+        let tex = t.tex;
+        self.upload(tex, image);
+        true
     }
 
     fn release_bitmap(&mut self, bitmap: BitmapHandle) {

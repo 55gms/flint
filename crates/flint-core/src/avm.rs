@@ -44,7 +44,7 @@ fn num(v: &Value) -> f64 {
 }
 
 /// `_rotation`-style degrees in -180..180.
-fn norm_deg(d: f64) -> f64 {
+pub(crate) fn norm_deg(d: f64) -> f64 {
     let mut d = d % 360.0;
     if d > 180.0 {
         d -= 360.0;
@@ -54,7 +54,7 @@ fn norm_deg(d: f64) -> f64 {
     d
 }
 
-fn decompose(m: &Matrix) -> Xform {
+pub(crate) fn decompose(m: &Matrix) -> Xform {
     let (a, b, c, d) = (m.a as f64, m.b as f64, m.c as f64, m.d as f64);
     let sx = (a * a + b * b).sqrt();
     let mut sy = (c * c + d * d).sqrt();
@@ -113,7 +113,7 @@ fn movie_kind(b: &[u8]) -> Option<&'static str> {
 impl Player {
     /// `_url` and SharedObject keys: the configured movie URL, else the
     /// URL the movie came from.
-    fn shown_url(&self) -> String {
+    pub(crate) fn shown_url(&self) -> String {
         if self.config.movie_url.is_empty() { self.config.url.clone() } else { self.config.movie_url.clone() }
     }
 
@@ -243,7 +243,7 @@ impl Player {
         self.tree.get(unpack(d))
     }
 
-    fn xform(&mut self, id: NodeId) -> Xform {
+    pub(crate) fn xform(&mut self, id: NodeId) -> Xform {
         let Some(n) = self.tree.get_mut(id) else {
             return Xform { sx: 1.0, sy: 1.0, rot: 0.0, skew: 0.0 };
         };
@@ -257,7 +257,7 @@ impl Player {
         }
     }
 
-    fn set_xform(&mut self, id: NodeId, x: Xform) {
+    pub(crate) fn set_xform(&mut self, id: NodeId, x: Xform) {
         if let Some(n) = self.tree.get_mut(id) {
             n.matrix = compose(&x, n.matrix.tx, n.matrix.ty);
             n.script.xform = Some(x);
@@ -267,11 +267,11 @@ impl Player {
     }
 
     /// The node's bounds in its own coordinates (twips).
-    fn local_bounds(&self, id: NodeId) -> Bounds {
+    pub(crate) fn local_bounds(&self, id: NodeId) -> Bounds {
         crate::bounds::subtree_bounds(&self.tree, &self.library, id, &Matrix::IDENTITY)
     }
 
-    fn frame_count_of(&self, st: &ClipState) -> u16 {
+    pub(crate) fn frame_count_of(&self, st: &ClipState) -> u16 {
         if st.sprite == 0 {
             self.header.as_ref().map(|h| h.frame_count).unwrap_or(1).max(self.root.timeline.frames_loaded())
         } else {
@@ -299,7 +299,7 @@ impl Player {
         }
     }
 
-    fn drawing_mut(&mut self, id: NodeId) -> Option<&mut crate::drawing::Drawing> {
+    pub(crate) fn drawing_mut(&mut self, id: NodeId) -> Option<&mut crate::drawing::Drawing> {
         let n = self.tree.get_mut(id)?;
         if !matches!(n.kind, NodeKind::Clip(_)) {
             return None;
@@ -324,13 +324,13 @@ impl Player {
 }
 
 /// Premultiplied RGBA bytes of an 0xAARRGGBB colour.
-fn argb_premultiplied(c: u32) -> [u8; 4] {
+pub(crate) fn argb_premultiplied(c: u32) -> [u8; 4] {
     let a = c >> 24;
     let p = |v: u32| (((v & 0xff) * a + 127) / 255) as u8;
     [p(c >> 16), p(c >> 8), p(c), a as u8]
 }
 
-fn argb_straight(p: &[u8]) -> u32 {
+pub(crate) fn argb_straight(p: &[u8]) -> u32 {
     let a = p[3] as u32;
     if a == 0 {
         return 0;
@@ -349,7 +349,7 @@ impl Player {
         Some(id as u32)
     }
 
-    fn drop_bitmap_handle(&mut self, id: CharacterId) {
+    pub(crate) fn drop_bitmap_handle(&mut self, id: CharacterId) {
         if let (Some(h), Some(b)) = (self.bitmap_handles.remove(&id), self.backend.as_mut()) {
             b.release_bitmap(h);
         }
@@ -1664,7 +1664,7 @@ fn clamp_range(range: Option<(i32, i32)>, len: usize) -> (usize, usize) {
 }
 
 /// A TextFormat from formats: fields that differ between them are None.
-fn format_data(fs: &[&crate::text::Format]) -> TextFormatData {
+pub(crate) fn format_data(fs: &[&crate::text::Format]) -> TextFormatData {
     fn same<T: PartialEq + Clone>(fs: &[&crate::text::Format], get: impl Fn(&crate::text::Format) -> T) -> Option<T> {
         let first = get(fs.first()?);
         fs.iter().all(|f| get(f) == first).then_some(first)
@@ -1691,7 +1691,7 @@ fn format_data(fs: &[&crate::text::Format]) -> TextFormatData {
     }
 }
 
-fn apply_format_data(x: &mut crate::text::Format, f: &TextFormatData) {
+pub(crate) fn apply_format_data(x: &mut crate::text::Format, f: &TextFormatData) {
     if let Some(v) = &f.font {
         x.font = std::rc::Rc::from(v.as_str());
     }

@@ -94,6 +94,9 @@ pub struct ScriptState {
     pub drawing: Option<Box<crate::drawing::Drawing>>,
     /// The clip's movie (0: the root SWF).
     pub swf: u32,
+    /// ActionScript 3's side of the node.
+    #[cfg(feature = "avm2")]
+    pub as3: Option<Box<crate::avm2::As3>>,
 }
 
 #[derive(Debug, Clone)]
@@ -286,6 +289,59 @@ impl DisplayTree {
         id
     }
 
+    /// A node on no list yet.
+    pub fn add_orphan(&mut self, node: Node) -> NodeId {
+        self.alloc(node)
+    }
+
+    /// Puts a node on an ordered list (`Node::list`) at position `at`.
+    pub fn link(&mut self, parent: NodeId, id: NodeId, at: usize) {
+        if let Some(p) = self.get_mut(parent) {
+            let l = p.list.get_or_insert_with(Vec::new);
+            l.insert(at.min(l.len()), id);
+        }
+        if let Some(n) = self.get_mut(id) {
+            n.parent = Some(parent);
+        }
+        self.mark_dirty(parent);
+    }
+
+    /// Takes a node off its parent; it and its subtree live on alone.
+    pub fn unlink(&mut self, id: NodeId) {
+        let Some((Some(parent), depth)) = self.get(id).map(|n| (n.parent, n.depth)) else {
+            return;
+        };
+        self.mark_dirty(parent);
+        self.off_lists(parent, depth, id);
+        if let Some(n) = self.get_mut(id) {
+            n.parent = None;
+        }
+    }
+
+    fn off_lists(&mut self, parent: NodeId, depth: i32, id: NodeId) {
+        if let Some(p) = self.get_mut(parent) {
+            if p.children.get(&depth) == Some(&id) {
+                p.children.remove(&depth);
+            }
+            if let Some(l) = p.list.as_mut() {
+                l.retain(|c| *c != id);
+            }
+        }
+    }
+
+    /// Frees one node, whose children are someone else's concern.
+    pub fn free_one(&mut self, id: NodeId) {
+        self.unlink(id);
+        let Some(s) = self.slots.get_mut(id.index as usize) else {
+            return;
+        };
+        if s.generation == id.generation && s.node.take().is_some() {
+            s.generation = s.generation.wrapping_add(1);
+            self.free.push(id.index);
+            self.live -= 1;
+        }
+    }
+
     /// Takes a node off its parent's list but keeps it (and its subtree)
     /// alive, marked removed, until `remove` frees it.
     pub fn detach(&mut self, id: NodeId) {
@@ -295,11 +351,7 @@ impl DisplayTree {
         let parent = node.parent;
         let depth = node.depth;
         if let Some(p) = parent {
-            if let Some(pn) = self.get_mut(p) {
-                if pn.children.get(&depth) == Some(&id) {
-                    pn.children.remove(&depth);
-                }
-            }
+            self.off_lists(p, depth, id);
             self.mark_dirty(p);
         }
         let mut stack = vec![id];
@@ -364,11 +416,7 @@ impl DisplayTree {
         let parent = node.parent;
         let depth = node.depth;
         if let Some(p) = parent {
-            if let Some(pn) = self.get_mut(p) {
-                if pn.children.get(&depth) == Some(&id) {
-                    pn.children.remove(&depth);
-                }
-            }
+            self.off_lists(p, depth, id);
             self.mark_dirty(p);
         }
         let mut stack = vec![id];

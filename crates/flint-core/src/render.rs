@@ -110,6 +110,11 @@ pub trait RenderBackend {
     fn release_shape(&mut self, _shape: ShapeHandle) {}
     /// Frees a bitmap whose pixels changed or whose BitmapData is gone.
     fn release_bitmap(&mut self, _bitmap: BitmapHandle) {}
+    /// New pixels for a bitmap of the same size, which shapes filled with it
+    /// show too. False when the backend cannot: register it again.
+    fn update_bitmap(&mut self, _bitmap: BitmapHandle, _image: &Rgba8Image) -> bool {
+        false
+    }
     /// Draws a list on a transparent image of the list's viewport size and
     /// reads it back (BitmapData.draw). `None` when the backend cannot.
     fn draw_to_image(&mut self, _list: &CommandList) -> Option<Rgba8Image> {
