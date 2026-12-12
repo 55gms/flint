@@ -1051,7 +1051,7 @@ impl Avm1Host for Player {
         let Some(n) = self.tree.get(id) else {
             return;
         };
-        if n.parent.is_none() || n.depth < 0 || n.depth >= 2_130_690_032 {
+        if n.script.removed || n.parent.is_none() || n.depth < 0 || n.depth >= 2_130_690_032 {
             return;
         }
         if self.drag.is_some_and(|g| g.node == id) {
@@ -1065,7 +1065,7 @@ impl Avm1Host for Player {
         let Some(n) = self.tree.get(id) else {
             return;
         };
-        let Some(parent) = n.parent else {
+        let Some(parent) = n.parent.filter(|_| !n.script.removed) else {
             return;
         };
         let target = match (depth, with) {
@@ -1074,7 +1074,7 @@ impl Avm1Host for Player {
                 let Some(wn) = self.tree.get(unpack(w)) else {
                     return;
                 };
-                if wn.parent != Some(parent) {
+                if wn.script.removed || wn.parent != Some(parent) {
                     return;
                 }
                 wn.depth
@@ -1108,10 +1108,16 @@ impl Avm1Host for Player {
 
     fn hit_test_point(&mut self, d: DisplayId, x: f64, y: f64, shape: bool) -> bool {
         let id = unpack(d);
+        // The point is in _root's coordinates, not the stage's as documented:
+        // games that scroll by moving _root pass its children's _x and _y.
+        let mut top = id;
+        while let Some(p) = self.tree.get(top).and_then(|n| n.parent) {
+            top = p;
+        }
+        let (sx, sy) = self.world_matrix(top).apply((x * 20.0) as f32, (y * 20.0) as f32);
         let Some(n) = self.tree.get(id) else {
             return false;
         };
-        let (sx, sy) = ((x * 20.0) as f32, (y * 20.0) as f32);
         if !shape {
             let b = self.local_bounds(id).transform(&self.world_matrix(id));
             return !b.is_empty() && sx >= b.x0 && sx <= b.x1 && sy >= b.y0 && sy <= b.y1;

@@ -270,9 +270,6 @@ impl DisplayTree {
                 stack.extend(node.children.values().copied());
             }
         }
-        if let Some(n) = self.get_mut(id) {
-            n.parent = None;
-        }
     }
 
     /// Moves a child to another depth of the same parent (swapDepths); a
@@ -281,6 +278,10 @@ impl DisplayTree {
         let Some(n) = self.get(id) else {
             return;
         };
+        // A removed node keeps its parent for its unload handlers only.
+        if n.script.removed {
+            return;
+        }
         let Some(parent) = n.parent else {
             return;
         };
