@@ -184,7 +184,9 @@ pub fn ramp_pixels(interpolation: u8, stops: &[(u8, [u8; 4])]) -> Vec<u8> {
     for i in 0..256usize {
         let t = i as u8;
         let mut c = stops[0].1;
-        if t >= stops[stops.len() - 1].0 {
+        // Of several stops at one position the first is reached: those
+        // piled up at 255 behind it are never seen.
+        if t > stops[stops.len() - 1].0 {
             c = stops[stops.len() - 1].1;
         } else if t > stops[0].0 {
             for w in stops.windows(2) {
