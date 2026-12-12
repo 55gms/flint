@@ -244,6 +244,7 @@ impl FlintPlayer {
             bench,
             // Bench runs start every clock at the same date.
             bench_page_clock: page_clock,
+            plain: opt("plain").map(|v| v.is_truthy()).unwrap_or(false),
             epoch_ms: if fixed { BENCH_SEED as f64 } else { date.get_time() },
             tz_offset_min: if fixed { 0.0 } else { -date.get_timezone_offset() },
             url: String::new(),

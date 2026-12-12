@@ -1,7 +1,7 @@
 // Replays a recorded input script and captures the player at each
 // checkpoint.
 //
-//   node tools/bench/play.mjs --game <id|avm1|all> --player flint|ref [--out bench/out] [--jobs 2] [--realtime] [--scripts dir] [--angle swiftshader]
+//   node tools/bench/play.mjs --game <id|avm1|all> --player flint|ref [--out bench/out] [--jobs 2] [--realtime] [--scripts dir] [--angle swiftshader] [--filters]
 //
 // Reads tools/bench/scripts/<id>.json:
 //   { id, events: [{ t, type, x, y, code }], checkpoints: [t, …],
@@ -18,6 +18,10 @@
 // `--realtime` replays against the wall clock instead. Requests to other
 // servers are blocked (the games' own are gone), except for the reference
 // player's files.
+//
+// The Ruffle build the reference harness loads draws no filters or blend
+// modes, so Flint leaves them out when compared with it (`--filters` draws
+// them; frame captures against WAFlash cover them).
 //
 // Writes <out>/<player>/<id>/cp<n>.png (n from 1) and
 // <out>/<player>/<id>/errors.json: the flint:error events, page errors and
@@ -41,6 +45,7 @@ function arg(name, def) {
 const game = arg("game", "avm1");
 const which = arg("player");
 const out = path.resolve(root, arg("out", "bench/out"));
+const filters = process.argv.includes("--filters");
 const realtime = process.argv.includes("--realtime");
 // swiftshader draws the same on every machine; a GPU (metal, gl) is faster.
 const angle = arg("angle", "swiftshader");
@@ -86,7 +91,8 @@ async function playOne(browser, g) {
   page.on("console", (m) => {
     // A blocked or missing server of the game's is not the player's error.
     const at = m.location().url;
-    if (m.type() === "error" && !(m.text().startsWith("Failed to load resource") && at && !own(at))) errors.console.push(m.text().slice(0, 300));
+    const gone = at && (!own(at) || (at.includes("/corpus/") && !at.includes(`/${g.id}.swf`)));
+    if (m.type() === "error" && !(m.text().startsWith("Failed to load resource") && gone)) errors.console.push(m.text().slice(0, 300));
   });
   await page.route(
     (url) => !own(url.href) && !PLAYER_FILES.test(url.href) && url.protocol.startsWith("http"),
@@ -104,6 +110,7 @@ async function playOne(browser, g) {
   if (player === "flint") {
     q.set("bench", "1");
     if (!realtime) q.set("clock", "page");
+    if (!filters && refPlayer(script.player ?? g.player) === "ruffle") q.set("plain", "1");
   }
   const size = fs.statSync(path.join(root, "corpus", `${g.id}.swf`)).size;
   const steps = [

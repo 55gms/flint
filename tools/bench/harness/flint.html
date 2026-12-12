@@ -25,7 +25,7 @@ await init();
 // ?bench=1 (set by capture.mjs) seeds Math.random and fixes the clock.
 window.__flintBench = q.get("bench") === "1";
 // ?clock=page: play.mjs drives the page's clock, and the movie follows it.
-player = new FlintPlayer(canvas, { bench: window.__flintBench, pageClock: q.get("clock") === "page" });
+player = new FlintPlayer(canvas, { bench: window.__flintBench, pageClock: q.get("clock") === "page", plain: q.get("plain") === "1" });
 player.load(new URL(q.get("swf"), location.href).href);
 window.__player = player;
 </script>

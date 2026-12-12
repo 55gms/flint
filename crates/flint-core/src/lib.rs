@@ -68,6 +68,9 @@ pub struct PlayerConfig {
     /// With `bench`: keep the clock on the time `tick` is given instead
     /// (replays that drive the page's clock themselves).
     pub bench_page_clock: bool,
+    /// Draw without filters and blend modes, which the Ruffle build the
+    /// bench compares with does not draw.
+    pub plain: bool,
     /// Milliseconds since the epoch at start (Date), and the local
     /// timezone's offset from UTC in minutes.
     pub epoch_ms: f64,
@@ -97,6 +100,7 @@ impl Default for PlayerConfig {
             quality: Quality::High,
             bench: false,
             bench_page_clock: false,
+            plain: false,
             epoch_ms: 0.0,
             tz_offset_min: 0.0,
             url: String::new(),
@@ -748,7 +752,7 @@ impl Player {
         if self.started {
             let root = self.tree.root();
             let mut d = Drawer { p: self, view_scale: view.a * 20.0, view };
-            d.children(root, &view, &ColorTransform::IDENTITY, false);
+            d.node(root, &view, &ColorTransform::IDENTITY, false);
         }
         &self.list
     }
@@ -928,7 +932,7 @@ impl Drawer<'_> {
         let cx = parent_cx.mul(&n.cxform);
         let kind = n.kind;
         let ratio = n.ratio;
-        let layered = !in_mask && n.needs_layer();
+        let layered = !in_mask && n.needs_layer() && !self.p.config.plain;
         let blend = n.blend;
         let mut pushed_blend = false;
         let mut pushed_layer = false;
