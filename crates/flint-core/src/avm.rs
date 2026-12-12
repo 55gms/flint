@@ -1302,27 +1302,53 @@ impl Avm1Host for Player {
     /// Draws with the page's renderer and reads the pixels back, so the
     /// result is what the stage would show; without a renderer (native
     /// tools) nothing is drawn.
-    fn bitmap_draw(&mut self, id: u32, source: flint_avm1::BitmapDrawable, matrix: Option<[f64; 6]>) {
+    fn bitmap_draw(&mut self, id: u32, source: flint_avm1::BitmapDrawable, how: flint_avm1::DrawHow) {
         let (w, h) = self.bitmap_size(id);
         if w == 0 || h == 0 {
             return;
         }
-        let m = matrix.unwrap_or([1.0, 0.0, 0.0, 1.0, 0.0, 0.0]).map(|v| v as f32);
+        let m = how.matrix.unwrap_or([1.0, 0.0, 0.0, 1.0, 0.0, 0.0]).map(|v| v as f32);
+        let cx = how.color.map_or(crate::ColorTransform::IDENTITY, |c| {
+            let c = c.map(|v| v as f32);
+            crate::ColorTransform { mult: [c[0], c[1], c[2], c[3]], add: [c[4], c[5], c[6], c[7]] }
+        });
+        let opaque = !self.bitmap_transparent(id);
         let source = match source {
             flint_avm1::BitmapDrawable::Display(d) => crate::DrawSource::Node(unpack(d)),
             flint_avm1::BitmapDrawable::Bitmap(b) => crate::DrawSource::Bitmap(b as CharacterId),
         };
-        let Some(img) = self.draw_image(w, h, source, m) else {
+        let Some(img) = self.draw_image(w, h, source, m, cx) else {
             return;
         };
         self.edit_bitmap(id, |dst| {
-            for (d, s) in dst.premultiplied.chunks_exact_mut(4).zip(img.premultiplied.chunks_exact(4)) {
-                let k = 255 - s[3] as u32;
-                for i in 0..4 {
-                    d[i] = (s[i] as u32 + (d[i] as u32 * k + 127) / 255).min(255) as u8;
+            let pixels = dst.premultiplied.chunks_exact_mut(4).zip(img.premultiplied.chunks_exact(4));
+            for (i, (d, s)) in pixels.enumerate() {
+                if let Some([cx, cy, cw, ch]) = how.clip {
+                    let (x, y) = ((i as u32 % w) as f64 + 0.5, (i as u32 / w) as f64 + 0.5);
+                    if x < cx || y < cy || x >= cx + cw || y >= cy + ch {
+                        continue;
+                    }
+                }
+                crate::bitmap::composite(how.blend, d, s);
+                if opaque {
+                    d[3] = 255;
                 }
             }
         });
+    }
+
+    fn bitmap_color_bounds(&self, id: u32, mask: u32, color: u32, find: bool) -> (u32, u32, u32, u32) {
+        let Some(img) = self.library.bitmap(id as CharacterId).and_then(|b| b.image()) else {
+            return (0, 0, 0, 0);
+        };
+        let (mut x0, mut y0, mut x1, mut y1) = (u32::MAX, u32::MAX, 0, 0);
+        for (i, p) in img.premultiplied.chunks_exact(4).enumerate() {
+            if ((argb_straight(p) & mask) == color) == find {
+                let (x, y) = (i as u32 % img.width, i as u32 / img.width);
+                (x0, y0, x1, y1) = (x0.min(x), y0.min(y), x1.max(x + 1), y1.max(y + 1));
+            }
+        }
+        if x0 == u32::MAX { (0, 0, 0, 0) } else { (x0, y0, x1 - x0, y1 - y0) }
     }
 
     fn bitmap_dispose(&mut self, id: u32) {

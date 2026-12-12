@@ -800,13 +800,12 @@ impl Player {
     /// Draws a display object's content or a bitmap on a transparent image
     /// (BitmapData.draw). `m` maps the source's pixels to the image's.
     #[cfg(feature = "avm1")]
-    fn draw_image(&mut self, w: u32, h: u32, source: DrawSource, m: [f32; 6]) -> Option<Rgba8Image> {
+    fn draw_image(&mut self, w: u32, h: u32, source: DrawSource, m: [f32; 6], cx: ColorTransform) -> Option<Rgba8Image> {
         self.backend.as_ref()?;
         let view = Matrix { a: m[0] / 20.0, b: m[1] / 20.0, c: m[2] / 20.0, d: m[3] / 20.0, tx: m[4], ty: m[5] };
         let list = CommandList { viewport: Viewport { width_px: w, height_px: h, dpr: 1.0 }, ..CommandList::default() };
         let frame = std::mem::replace(&mut self.list, list);
         let mut d = Drawer { p: self, view_scale: m[0].abs(), view };
-        let cx = ColorTransform::IDENTITY;
         match source {
             DrawSource::Bitmap(b) => d.character(b, 0, &view, &cx),
             // The source's own matrix and colour are not applied.

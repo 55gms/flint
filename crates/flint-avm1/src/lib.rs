@@ -577,7 +577,12 @@ pub trait Avm1Host {
     fn bitmap_transparent(&self, id: u32) -> bool {
         true
     }
-    fn bitmap_draw(&mut self, id: u32, source: BitmapDrawable, matrix: Option<[f64; 6]>) {}
+    fn bitmap_draw(&mut self, id: u32, source: BitmapDrawable, how: DrawHow) {}
+    /// The box (x, y, width, height) around the pixels whose ARGB under
+    /// `mask` equals `color`, or differs from it when `find` is false.
+    fn bitmap_color_bounds(&self, id: u32, mask: u32, color: u32, find: bool) -> (u32, u32, u32, u32) {
+        (0, 0, 0, 0)
+    }
     fn bitmap_dispose(&mut self, id: u32) {}
     fn bitmap_fill_rect(&mut self, id: u32, rect: (i32, i32, i32, i32), argb: u32) {}
 }
@@ -587,6 +592,17 @@ pub trait Avm1Host {
 pub enum BitmapDrawable {
     Display(DisplayId),
     Bitmap(u32),
+}
+
+/// BitmapData.draw's other arguments: how the source lands on the bitmap.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct DrawHow {
+    pub matrix: Option<[f64; 6]>,
+    /// Four multipliers, then four offsets (red, green, blue, alpha).
+    pub color: Option<[f64; 8]>,
+    pub blend: flint_swf::BlendMode,
+    /// x, y, width, height in the bitmap's pixels.
+    pub clip: Option<[f64; 4]>,
 }
 
 /// Objects every built-in needs.

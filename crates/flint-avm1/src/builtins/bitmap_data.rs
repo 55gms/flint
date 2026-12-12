@@ -3,7 +3,7 @@
 use crate::builtins::{arg, num};
 use crate::object::{Kind, Native};
 use crate::value::Value;
-use crate::{Avm1, Avm1Host, BitmapDrawable, Res};
+use crate::{Avm1, Avm1Host, BitmapDrawable, DrawHow, Res};
 
 type R = Res<Value>;
 
@@ -57,12 +57,28 @@ fn rect(avm: &mut Avm1, h: &mut dyn Avm1Host, this: Value, _: &[Value]) -> R {
         return Ok(Value::Undefined);
     };
     let (w, hh) = h.bitmap_size(id);
+    rectangle(avm, h, (0, 0, w, hh))
+}
+
+fn rectangle(avm: &mut Avm1, h: &mut dyn Avm1Host, (x, y, w, hh): (u32, u32, u32, u32)) -> R {
     let p = avm.protos.rectangle;
     let o = avm.alloc(Some(p), Kind::Plain);
-    for (k, v) in [("x", 0.0), ("y", 0.0), ("width", w as f64), ("height", hh as f64)] {
-        avm.set_str(h, o, k, Value::Number(v))?;
+    for (k, v) in [("x", x), ("y", y), ("width", w), ("height", hh)] {
+        avm.set_str(h, o, k, Value::Number(v as f64))?;
     }
     Ok(Value::Object(o))
+}
+
+/// `getColorBoundsRect(mask, color, findColor = true)`.
+fn color_bounds(avm: &mut Avm1, h: &mut dyn Avm1Host, this: Value, args: &[Value]) -> R {
+    let Some(id) = id_of(avm, &this) else {
+        return Ok(Value::Undefined);
+    };
+    let mask = crate::value::to_u32(num(avm, h, args, 0)?);
+    let color = crate::value::to_u32(num(avm, h, args, 1)?);
+    let find = args.get(2).map(|v| v.as_bool(avm.version)).unwrap_or(true);
+    let r = h.bitmap_color_bounds(id, mask, color, find);
+    rectangle(avm, h, r)
 }
 
 fn xy(avm: &mut Avm1, h: &mut dyn Avm1Host, args: &[Value]) -> Res<(i32, i32)> {
@@ -147,7 +163,26 @@ fn draw(avm: &mut Avm1, h: &mut dyn Avm1Host, this: Value, args: &[Value]) -> R 
             }
             _ => None,
         };
-        h.bitmap_draw(id, src, m);
+        let color = match arg(args, 2) {
+            v @ Value::Object(_) => Some(crate::builtins::geom::ct_of(avm, h, &v)?).filter(|c| c.iter().all(|x| x.is_finite())),
+            _ => None,
+        };
+        let blend = match arg(args, 3) {
+            Value::Undefined | Value::Null => flint_swf::BlendMode::Normal,
+            v => crate::builtins::movieclip::blend_of(avm, h, v)?,
+        };
+        let clip = match arg(args, 4) {
+            Value::Object(r) => {
+                let mut c = [0.0; 4];
+                for (i, k) in ["x", "y", "width", "height"].iter().enumerate() {
+                    let x = avm.get_str(h, r, k)?;
+                    c[i] = avm.to_number(h, &x)?;
+                }
+                Some(c)
+            }
+            _ => None,
+        };
+        h.bitmap_draw(id, src, DrawHow { matrix: m, color, blend, clip });
     }
     Ok(Value::Undefined)
 }
@@ -167,7 +202,7 @@ fn clone(avm: &mut Avm1, h: &mut dyn Avm1Host, this: Value, _: &[Value]) -> R {
     let Some(copy) = h.bitmap_new(w, hh, h.bitmap_transparent(id), 0) else {
         return Ok(Value::Undefined);
     };
-    h.bitmap_draw(copy, BitmapDrawable::Bitmap(id), None);
+    h.bitmap_draw(copy, BitmapDrawable::Bitmap(id), DrawHow::default());
     let p = avm.protos.bitmap_data;
     Ok(Value::Object(avm.alloc(Some(p), Kind::Native(Box::new(Native::BitmapData(copy))))))
 }
@@ -196,6 +231,7 @@ pub fn init(avm: &mut Avm1) {
         ("setPixel32", set_pixel32),
         ("fillRect", fill_rect),
         ("draw", draw),
+        ("getColorBoundsRect", color_bounds),
         ("dispose", dispose),
         ("clone", clone),
     ] {

@@ -458,7 +458,7 @@ const CK: [&str; 8] = [
     "alphaOffset",
 ];
 
-fn ct_of(avm: &mut Avm1, h: &mut dyn Avm1Host, v: &Value) -> Res<[f64; 8]> {
+pub fn ct_of(avm: &mut Avm1, h: &mut dyn Avm1Host, v: &Value) -> Res<[f64; 8]> {
     let mut c = [0.0; 8];
     for (i, k) in CK.iter().enumerate() {
         c[i] = get(avm, h, v, k)?;

@@ -268,6 +268,49 @@ pub fn merge_alpha(image: &mut Rgba8Image, alpha: &[u8]) {
     }
 }
 
+/// Draws pixel `s` on pixel `d` (both premultiplied) with a blend mode, as
+/// the renderer's composite does.
+pub fn composite(mode: flint_swf::BlendMode, d: &mut [u8], s: &[u8]) {
+    use flint_swf::BlendMode as B;
+    let (sa, da) = (s[3] as i32, d[3] as i32);
+    let div = |v: i32| (v + 127) / 255;
+    // What of each shows where the other is not, plus the blended overlap.
+    for i in 0..3 {
+        let (sc, dc) = (s[i] as i32, d[i] as i32);
+        let over = sc + div(dc * (255 - sa));
+        let apart = div(sc * (255 - da)) + div(dc * (255 - sa));
+        let hard = |test: bool| {
+            apart + if test { div(2 * sc * dc) } else { div(sa * da) - div(2 * (da - dc) * (sa - sc)) }
+        };
+        let v = match mode {
+            B::Multiply => apart + div(sc * dc),
+            B::Screen => sc + dc - div(sc * dc),
+            B::Lighten => apart + div((sc * da).max(dc * sa)),
+            B::Darken => apart + div((sc * da).min(dc * sa)),
+            B::Difference => sc + dc - 2 * div((sc * da).min(dc * sa)),
+            B::Add => sc + dc,
+            B::Subtract => dc - sc,
+            B::Invert => div((da - dc) * sa) + div(dc * (255 - sa)),
+            B::Alpha => div(dc * sa),
+            B::Erase => div(dc * (255 - sa)),
+            B::Overlay => hard(2 * dc <= da),
+            B::HardLight => hard(2 * sc <= sa),
+            _ => over,
+        };
+        d[i] = v.clamp(0, 255) as u8;
+    }
+    d[3] = match mode {
+        B::Alpha => div(da * sa),
+        B::Erase => div(da * (255 - sa)),
+        B::Invert => da,
+        _ => sa + div(da * (255 - sa)),
+    }
+    .clamp(0, 255) as u8;
+    for i in 0..3 {
+        d[i] = d[i].min(d[3]);
+    }
+}
+
 /// Premultiplies straight RGBA in place.
 pub fn premultiply(rgba: &mut [u8]) {
     for p in rgba.chunks_exact_mut(4) {

@@ -655,17 +655,21 @@ fn get_blend_mode(avm: &mut Avm1, h: &mut dyn Avm1Host, this: Value, _: &[Value]
 }
 
 /// A name, or the number the file format uses (1 to 14).
-fn set_blend_mode(avm: &mut Avm1, h: &mut dyn Avm1Host, this: Value, args: &[Value]) -> R {
-    let Some(d) = this_clip(avm, h, &this) else {
-        return Ok(Value::Undefined);
-    };
-    let mode = match arg(args, 0) {
+pub fn blend_of(avm: &mut Avm1, h: &mut dyn Avm1Host, v: Value) -> Res<flint_swf::BlendMode> {
+    Ok(match v {
         Value::Number(n) => flint_swf::BlendMode::from_u8(n as u8).unwrap_or_default(),
         v => {
             let s = avm.to_string(h, &v)?.to_string();
             BLEND.iter().find(|b| b.0 == s).map(|b| b.1).unwrap_or_default()
         }
+    })
+}
+
+fn set_blend_mode(avm: &mut Avm1, h: &mut dyn Avm1Host, this: Value, args: &[Value]) -> R {
+    let Some(d) = this_clip(avm, h, &this) else {
+        return Ok(Value::Undefined);
     };
+    let mode = blend_of(avm, h, arg(args, 0))?;
     h.set_blend_mode(d, mode);
     Ok(Value::Undefined)
 }
