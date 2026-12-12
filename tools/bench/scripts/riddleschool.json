@@ -1,7 +1,7 @@
 {
  "id": "riddleschool",
  "recorded": "programmatic",
- "player": "script",
+ "player": "ruffle",
  "size": [
   800,
   582

@@ -1,7 +1,7 @@
 {
  "id": "flash-tetris",
  "recorded": "programmatic",
- "player": "script",
+ "player": "ruffle",
  "size": [
   603,
   600

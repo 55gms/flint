@@ -1,7 +1,7 @@
 {
  "id": "flash-duck-life",
  "recorded": "programmatic",
- "player": "script",
+ "player": "ruffle",
  "size": [
   800,
   600

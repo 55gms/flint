@@ -1,7 +1,7 @@
 {
  "id": "flash-cubefield",
  "recorded": "programmatic",
- "player": "script",
+ "player": "ruffle",
  "size": [
   800,
   600
@@ -179,5 +179,5 @@
   37100
  ],
  "tolerance": 2,
- "notes": "Programmatic script (no human recording): New Game, steering left and right for 30 s (a crash returns to the menu)."
+ "notes": "Programmatic script (no human recording): New Game, steering left and right for 30 s (a crash returns to the menu). Checkpoints 2 and 3 can fail: this Ruffle build draws stray lines from each cube's drawing to the stage origin (beginFill followed by moveTo); the cubes, score and top score match. The tolerance is left at 2 because that is a reference fault, not randomness."
 }

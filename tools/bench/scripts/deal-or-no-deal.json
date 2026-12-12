@@ -1,7 +1,7 @@
 {
  "id": "deal-or-no-deal",
  "recorded": "programmatic",
- "player": "script",
+ "player": "ruffle",
  "size": [
   800,
   600
@@ -127,5 +127,5 @@
   47800
  ],
  "tolerance": 2,
- "notes": "Programmatic script (no human recording): PLAY, title, Deal!, YOUR CASE 1, then five cases removed (banker offer follows)."
+ "notes": "Programmatic script (no human recording): PLAY, title, Deal!, YOUR CASE 1, then five cases removed (banker offer follows). The manifest's player for this game is WAFlash, whose random numbers cannot be seeded, so the script names Ruffle as its reference."
 }
