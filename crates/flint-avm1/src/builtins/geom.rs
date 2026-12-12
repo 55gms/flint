@@ -1,7 +1,7 @@
-//! flash.geom: Point, Rectangle and Matrix.
+//! flash.geom: Point, Rectangle, Matrix, ColorTransform and Transform.
 
 use crate::builtins::{arg, num};
-use crate::object::Kind;
+use crate::object::{Kind, Native};
 use crate::value::{Value, f64_to_string};
 use crate::{Avm1, Avm1Host, Res};
 
@@ -445,6 +445,168 @@ fn mat_to_string(avm: &mut Avm1, h: &mut dyn Avm1Host, this: Value, _: &[Value])
     )))
 }
 
+// ---- ColorTransform ----
+
+const CK: [&str; 8] = [
+    "redMultiplier",
+    "greenMultiplier",
+    "blueMultiplier",
+    "alphaMultiplier",
+    "redOffset",
+    "greenOffset",
+    "blueOffset",
+    "alphaOffset",
+];
+
+fn ct_of(avm: &mut Avm1, h: &mut dyn Avm1Host, v: &Value) -> Res<[f64; 8]> {
+    let mut c = [0.0; 8];
+    for (i, k) in CK.iter().enumerate() {
+        c[i] = get(avm, h, v, k)?;
+    }
+    Ok(c)
+}
+
+fn ct_store(avm: &mut Avm1, h: &mut dyn Avm1Host, this: &Value, c: [f64; 8]) -> Res<()> {
+    for (i, k) in CK.iter().enumerate() {
+        set(avm, h, this, k, c[i])?;
+    }
+    Ok(())
+}
+
+fn ct_construct(avm: &mut Avm1, h: &mut dyn Avm1Host, this: Value, args: &[Value]) -> R {
+    let mut c = [1.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0];
+    if args.len() >= 8 {
+        for (i, x) in c.iter_mut().enumerate() {
+            *x = num(avm, h, args, i)?;
+        }
+    }
+    ct_store(avm, h, &this, c)?;
+    Ok(this)
+}
+
+/// `this` after `other`.
+fn ct_concat(avm: &mut Avm1, h: &mut dyn Avm1Host, this: Value, args: &[Value]) -> R {
+    let a = ct_of(avm, h, &this)?;
+    let b = ct_of(avm, h, &arg(args, 0))?;
+    let mut c = [0.0; 8];
+    for i in 0..4 {
+        c[i] = a[i] * b[i];
+        c[i + 4] = a[i + 4] + a[i] * b[i + 4];
+    }
+    ct_store(avm, h, &this, c)?;
+    Ok(Value::Undefined)
+}
+
+fn ct_get_rgb(avm: &mut Avm1, h: &mut dyn Avm1Host, this: Value, _: &[Value]) -> R {
+    let c = ct_of(avm, h, &this)?;
+    Ok(Value::Number((((c[4] as i32) << 16) | ((c[5] as i32) << 8) | c[6] as i32) as f64))
+}
+
+fn ct_set_rgb(avm: &mut Avm1, h: &mut dyn Avm1Host, this: Value, args: &[Value]) -> R {
+    let v = crate::value::to_u32(num(avm, h, args, 0)?);
+    let mut c = ct_of(avm, h, &this)?;
+    c[..3].fill(0.0);
+    c[4] = ((v >> 16) & 0xff) as f64;
+    c[5] = ((v >> 8) & 0xff) as f64;
+    c[6] = (v & 0xff) as f64;
+    ct_store(avm, h, &this, c)?;
+    Ok(Value::Undefined)
+}
+
+fn ct_to_string(avm: &mut Avm1, h: &mut dyn Avm1Host, this: Value, _: &[Value]) -> R {
+    let c = ct_of(avm, h, &this)?;
+    let parts: Vec<String> = CK.iter().zip(c).map(|(k, v)| format!("{k}={}", f64_to_string(v))).collect();
+    Ok(Value::from(format!("({})", parts.join(", "))))
+}
+
+// ---- Transform ----
+
+pub fn transform_new(avm: &mut Avm1, target: Option<crate::DisplayId>) -> Value {
+    let p = avm.protos.transform;
+    Value::Object(avm.alloc(Some(p), Kind::Native(Box::new(Native::Transform { target }))))
+}
+
+pub fn transform_target(avm: &mut Avm1, h: &mut dyn Avm1Host, v: &Value) -> Option<crate::DisplayId> {
+    match avm.native(v) {
+        Some(Native::Transform { target: Some(t) }) => Some(*t).filter(|t| h.alive(*t)),
+        _ => None,
+    }
+}
+
+fn tf_construct(avm: &mut Avm1, h: &mut dyn Avm1Host, this: Value, args: &[Value]) -> R {
+    let target = avm.target_value(h, &arg(args, 0))?;
+    if let Value::Object(o) = this {
+        avm.heap.get_mut(o).kind = Kind::Native(Box::new(Native::Transform { target }));
+    }
+    Ok(this)
+}
+
+fn tf_matrix(avm: &mut Avm1, h: &mut dyn Avm1Host, this: Value, _: &[Value]) -> R {
+    match transform_target(avm, h, &this) {
+        Some(t) => {
+            let m = h.matrix(t, false);
+            mat_new(avm, h, m)
+        }
+        None => Ok(Value::Undefined),
+    }
+}
+
+fn tf_world_matrix(avm: &mut Avm1, h: &mut dyn Avm1Host, this: Value, _: &[Value]) -> R {
+    match transform_target(avm, h, &this) {
+        Some(t) => {
+            let m = h.matrix(t, true);
+            mat_new(avm, h, m)
+        }
+        None => Ok(Value::Undefined),
+    }
+}
+
+fn tf_set_matrix(avm: &mut Avm1, h: &mut dyn Avm1Host, this: Value, args: &[Value]) -> R {
+    let v = arg(args, 0);
+    if let (Some(t), Value::Object(_)) = (transform_target(avm, h, &this), &v) {
+        let m = mat_of(avm, h, &v)?;
+        if m.iter().all(|x| x.is_finite()) {
+            h.set_matrix(t, m);
+        }
+    }
+    Ok(Value::Undefined)
+}
+
+fn tf_color(avm: &mut Avm1, h: &mut dyn Avm1Host, this: Value, _: &[Value]) -> R {
+    let Some(t) = transform_target(avm, h, &this) else {
+        return Ok(Value::Undefined);
+    };
+    let c = h.color_transform(t);
+    let p = avm.protos.color_transform;
+    let o = Value::Object(avm.alloc(Some(p), Kind::Plain));
+    ct_store(avm, h, &o, c)?;
+    Ok(o)
+}
+
+fn tf_set_color(avm: &mut Avm1, h: &mut dyn Avm1Host, this: Value, args: &[Value]) -> R {
+    let v = arg(args, 0);
+    if let (Some(t), Value::Object(_)) = (transform_target(avm, h, &this), &v) {
+        let c = ct_of(avm, h, &v)?;
+        if c.iter().all(|x| x.is_finite()) {
+            h.set_color_transform(t, c);
+        }
+    }
+    Ok(Value::Undefined)
+}
+
+fn tf_pixel_bounds(avm: &mut Avm1, h: &mut dyn Avm1Host, this: Value, _: &[Value]) -> R {
+    let Some(t) = transform_target(avm, h, &this) else {
+        return Ok(Value::Undefined);
+    };
+    let (x0, y0, x1, y1) = h.bounds(t, None);
+    let m = h.matrix(t, true);
+    let xs = [(x0, y0), (x1, y0), (x0, y1), (x1, y1)].map(|(x, y)| (m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]));
+    let lo = xs.iter().fold((f64::MAX, f64::MAX), |a, p| (a.0.min(p.0), a.1.min(p.1)));
+    let hi = xs.iter().fold((f64::MIN, f64::MIN), |a, p| (a.0.max(p.0), a.1.max(p.1)));
+    let p = avm.protos.rectangle;
+    new_of(avm, h, p, &[("x", lo.0.floor()), ("y", lo.1.floor()), ("width", hi.0.ceil() - lo.0.floor()), ("height", hi.1.ceil() - lo.1.floor())])
+}
+
 pub fn init(avm: &mut Avm1) {
     let ns = package(avm, "geom");
     let p = avm.protos.point;
@@ -508,4 +670,19 @@ pub fn init(avm: &mut Avm1) {
         avm.define_fn(p, n, f);
     }
     avm.define(ns, "Matrix", Value::Object(c), 0);
+
+    let p = avm.protos.color_transform;
+    let c = avm.new_class(ct_construct, Some(ct_construct), p);
+    avm.define_fn(p, "concat", ct_concat);
+    avm.define_fn(p, "toString", ct_to_string);
+    avm.define_accessor(p, "rgb", ct_get_rgb, Some(ct_set_rgb));
+    avm.define(ns, "ColorTransform", Value::Object(c), 0);
+
+    let p = avm.protos.transform;
+    let c = avm.new_class(tf_construct, Some(tf_construct), p);
+    avm.define_accessor(p, "matrix", tf_matrix, Some(tf_set_matrix));
+    avm.define_accessor(p, "concatenatedMatrix", tf_world_matrix, None);
+    avm.define_accessor(p, "colorTransform", tf_color, Some(tf_set_color));
+    avm.define_accessor(p, "pixelBounds", tf_pixel_bounds, None);
+    avm.define(ns, "Transform", Value::Object(c), 0);
 }

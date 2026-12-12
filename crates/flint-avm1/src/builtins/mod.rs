@@ -94,6 +94,8 @@ pub fn create() -> Avm1 {
     let rectangle = mk(&mut heap);
     let matrix = mk(&mut heap);
     let point = mk(&mut heap);
+    let transform = mk(&mut heap);
+    let color_transform = mk(&mut heap);
     let blur_filter = mk(&mut heap);
     let context_menu = mk(&mut heap);
     let context_menu_item = mk(&mut heap);
@@ -153,6 +155,8 @@ pub fn create() -> Avm1 {
         rectangle,
         matrix,
         point,
+        transform,
+        color_transform,
         blur_filter,
         context_menu,
         context_menu_item,

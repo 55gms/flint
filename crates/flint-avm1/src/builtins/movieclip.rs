@@ -607,6 +607,69 @@ fn noop(_: &mut Avm1, _: &mut dyn Avm1Host, _: Value, _: &[Value]) -> R {
 
 // ---- filters ----
 
+fn get_transform(avm: &mut Avm1, h: &mut dyn Avm1Host, this: Value, _: &[Value]) -> R {
+    let Some(d) = this_clip(avm, h, &this) else {
+        return Ok(Value::Undefined);
+    };
+    Ok(crate::builtins::geom::transform_new(avm, Some(d)))
+}
+
+/// `clip.transform = other.transform` copies the matrix and colours.
+fn set_transform(avm: &mut Avm1, h: &mut dyn Avm1Host, this: Value, args: &[Value]) -> R {
+    let from = crate::builtins::geom::transform_target(avm, h, &arg(args, 0));
+    if let (Some(d), Some(s)) = (this_clip(avm, h, &this), from) {
+        let m = h.matrix(s, false);
+        h.set_matrix(d, m);
+        let ct = h.color_transform(s);
+        h.set_color_transform(d, ct);
+    }
+    Ok(Value::Undefined)
+}
+
+const BLEND: [(&str, flint_swf::BlendMode); 14] = {
+    use flint_swf::BlendMode as B;
+    [
+        ("normal", B::Normal),
+        ("layer", B::Layer),
+        ("multiply", B::Multiply),
+        ("screen", B::Screen),
+        ("lighten", B::Lighten),
+        ("darken", B::Darken),
+        ("difference", B::Difference),
+        ("add", B::Add),
+        ("subtract", B::Subtract),
+        ("invert", B::Invert),
+        ("alpha", B::Alpha),
+        ("erase", B::Erase),
+        ("overlay", B::Overlay),
+        ("hardlight", B::HardLight),
+    ]
+};
+
+fn get_blend_mode(avm: &mut Avm1, h: &mut dyn Avm1Host, this: Value, _: &[Value]) -> R {
+    let Some(d) = this_clip(avm, h, &this) else {
+        return Ok(Value::Undefined);
+    };
+    let m = h.blend_mode(d);
+    Ok(BLEND.iter().find(|b| b.1 == m).map(|b| Value::from(b.0)).unwrap_or(Value::Undefined))
+}
+
+/// A name, or the number the file format uses (1 to 14).
+fn set_blend_mode(avm: &mut Avm1, h: &mut dyn Avm1Host, this: Value, args: &[Value]) -> R {
+    let Some(d) = this_clip(avm, h, &this) else {
+        return Ok(Value::Undefined);
+    };
+    let mode = match arg(args, 0) {
+        Value::Number(n) => flint_swf::BlendMode::from_u8(n as u8).unwrap_or_default(),
+        v => {
+            let s = avm.to_string(h, &v)?.to_string();
+            BLEND.iter().find(|b| b.0 == s).map(|b| b.1).unwrap_or_default()
+        }
+    };
+    h.set_blend_mode(d, mode);
+    Ok(Value::Undefined)
+}
+
 fn get_filters(avm: &mut Avm1, h: &mut dyn Avm1Host, this: Value, _: &[Value]) -> R {
     let Value::Object(o) = this else {
         return Ok(Value::Undefined);
@@ -698,6 +761,8 @@ pub fn init(avm: &mut Avm1) {
         avm.define_fn(p, n, *f);
     }
     avm.define_accessor(p, "filters", get_filters, Some(set_filters));
+    avm.define_accessor(p, "transform", get_transform, Some(set_transform));
+    avm.define_accessor(p, "blendMode", get_blend_mode, Some(set_blend_mode));
     avm.define(p, "enabled", Value::Bool(true), DONT_ENUM);
     avm.define(p, "useHandCursor", Value::Bool(true), DONT_ENUM);
     global(avm, "MovieClip", Value::Object(ctor));

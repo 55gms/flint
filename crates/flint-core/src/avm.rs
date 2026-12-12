@@ -1155,6 +1155,41 @@ impl Avm1Host for Player {
         (b.x0 as f64 / 20.0, b.y0 as f64 / 20.0, b.x1 as f64 / 20.0, b.y1 as f64 / 20.0)
     }
 
+    fn matrix(&mut self, d: DisplayId, world: bool) -> [f64; 6] {
+        let id = unpack(d);
+        let m = if world { self.world_matrix(id) } else { self.tree.get(id).map(|n| n.matrix).unwrap_or_default() };
+        [m.a as f64, m.b as f64, m.c as f64, m.d as f64, m.tx as f64 / 20.0, m.ty as f64 / 20.0]
+    }
+
+    fn set_matrix(&mut self, d: DisplayId, m: [f64; 6]) {
+        let id = unpack(d);
+        if let Some(n) = self.tree.get_mut(id) {
+            n.matrix = Matrix {
+                a: m[0] as f32,
+                b: m[1] as f32,
+                c: m[2] as f32,
+                d: m[3] as f32,
+                tx: (m[4] * 20.0) as f32,
+                ty: (m[5] * 20.0) as f32,
+            };
+            n.script.xform = None;
+            n.script.transformed = true;
+        }
+        self.tree.mark_dirty(id);
+    }
+
+    fn blend_mode(&self, d: DisplayId) -> flint_swf::BlendMode {
+        self.node(d).map(|n| n.blend).unwrap_or_default()
+    }
+
+    fn set_blend_mode(&mut self, d: DisplayId, mode: flint_swf::BlendMode) {
+        let id = unpack(d);
+        if let Some(n) = self.tree.get_mut(id) {
+            n.blend = mode;
+        }
+        self.tree.mark_dirty(id);
+    }
+
     fn local_to_global(&mut self, d: DisplayId, x: f64, y: f64) -> (f64, f64) {
         let m = self.world_matrix(unpack(d));
         let (gx, gy) = m.apply((x * 20.0) as f32, (y * 20.0) as f32);

@@ -59,6 +59,8 @@ pub enum Native {
     TextFormat,
     LoadVars,
     Color { target: Option<DisplayId> },
+    /// flash.geom.Transform of a clip.
+    Transform { target: Option<DisplayId> },
     ClipLoader,
     LocalConnection,
 }

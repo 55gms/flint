@@ -411,6 +411,16 @@ pub trait Avm1Host {
     fn bounds(&mut self, d: DisplayId, space: Option<DisplayId>) -> (f64, f64, f64, f64) {
         (0.0, 0.0, 0.0, 0.0)
     }
+    /// The clip's matrix `[a, b, c, d, tx, ty]` (tx, ty in px), or with
+    /// `world` the one from its coordinates to the stage.
+    fn matrix(&mut self, d: DisplayId, world: bool) -> [f64; 6] {
+        [1.0, 0.0, 0.0, 1.0, 0.0, 0.0]
+    }
+    fn set_matrix(&mut self, d: DisplayId, m: [f64; 6]) {}
+    fn blend_mode(&self, d: DisplayId) -> flint_swf::BlendMode {
+        flint_swf::BlendMode::Normal
+    }
+    fn set_blend_mode(&mut self, d: DisplayId, mode: flint_swf::BlendMode) {}
     fn local_to_global(&mut self, d: DisplayId, x: f64, y: f64) -> (f64, f64) {
         (x, y)
     }
@@ -604,6 +614,8 @@ pub struct Protos {
     pub rectangle: ObjRef,
     pub matrix: ObjRef,
     pub point: ObjRef,
+    pub transform: ObjRef,
+    pub color_transform: ObjRef,
     pub blur_filter: ObjRef,
     pub context_menu: ObjRef,
     pub context_menu_item: ObjRef,
@@ -726,7 +738,7 @@ impl Avm1 {
         r.extend([
             p.object, p.function, p.array, p.string, p.number, p.boolean, p.date, p.error, p.movieclip, p.button,
             p.textfield, p.textformat, p.sound, p.xml, p.xml_node, p.load_vars, p.shared_object, p.color, p.bitmap_data,
-            p.rectangle, p.matrix, p.point, p.blur_filter, p.context_menu, p.context_menu_item, p.clip_loader,
+            p.rectangle, p.matrix, p.point, p.transform, p.color_transform, p.blur_filter, p.context_menu, p.context_menu_item, p.clip_loader,
             p.local_connection,
         ]);
         for (d, o) in &self.clip_objects {
