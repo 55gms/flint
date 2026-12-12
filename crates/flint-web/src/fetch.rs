@@ -32,6 +32,15 @@ pub async fn stream(url: &str, mut chunk: impl FnMut(&[u8]) -> Result<(), String
     }
 }
 
+/// On an https page, browsers block http requests: ask over https instead.
+pub fn for_page(url: String) -> String {
+    let secure = web_sys::window().and_then(|w| w.location().protocol().ok()).is_some_and(|p| p == "https:");
+    match url.strip_prefix("http://") {
+        Some(rest) if secure => format!("https://{rest}"),
+        _ => url,
+    }
+}
+
 /// Fetches `url` whole (GET, or POST with a form-encoded `body`).
 pub async fn fetch_all(url: &str, method: &str, body: Option<&str>) -> Result<Vec<u8>, String> {
     let window = web_sys::window().ok_or("no window")?;

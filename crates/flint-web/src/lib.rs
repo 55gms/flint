@@ -180,6 +180,7 @@ pub(crate) fn handle_requests(inner: &Rc<RefCell<Inner>>, canvas: &web_sys::Html
                 // Relative to the movie's URL; any origin (no policy files).
                 let base = inner.borrow().player.url().to_string();
                 let abs = web_sys::Url::new_with_base(&url, &base).map(|u| u.href()).unwrap_or(url);
+                let abs = fetch::for_page(abs);
                 let weak = Rc::downgrade(inner);
                 wasm_bindgen_futures::spawn_local(async move {
                     let r = fetch::fetch_all(&abs, &method, body.as_deref()).await;
