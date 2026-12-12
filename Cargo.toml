@@ -5,6 +5,7 @@ members = [
     "crates/flint-heap",
     "crates/flint-audio",
     "crates/flint-avm1",
+    "crates/flint-avm2",
     "crates/flint-core",
     "crates/flint-render",
     "crates/flint-web",

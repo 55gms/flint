@@ -181,6 +181,14 @@ fn s24(r: &mut Reader) -> Result<i32> {
     Ok(((v << 8) as i32) >> 8)
 }
 
+/// The instruction at `pos` and where the next one starts.
+pub fn decode_op_at(code: &[u8], pos: usize) -> Result<(Op, usize)> {
+    let rest = code.get(pos..).unwrap_or(&[]);
+    let mut r = Reader::new(rest, 10);
+    let op = r.u8().and_then(|c| decode_op(c, &mut r))?;
+    Ok((op, pos + r.pos()))
+}
+
 /// Decodes a method body's code. Each item is the instruction's byte
 /// offset and the op. Stops at the end of `code` or after the first error.
 pub fn decode_ops(code: &[u8]) -> impl Iterator<Item = Result<(usize, Op)>> + '_ {

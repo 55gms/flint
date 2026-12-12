@@ -10,7 +10,7 @@ pub mod ops;
 use crate::error::{Result, SwfError};
 use crate::read::{Reader, SwfStr};
 
-pub use ops::{Op, decode_ops, op_name};
+pub use ops::{Op, decode_op_at, decode_ops, op_name};
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct AbcFile<'a> {
