@@ -667,11 +667,20 @@ impl Player {
             self.wait_ms = 0.0;
         }
         let mut n = 0;
+        let wall = self.config.wall_clock;
+        let t0 = wall.map(|w| w());
         while self.acc_ms >= frame_ms && n < MAX_FRAMES_PER_TICK {
             self.acc_ms -= frame_ms;
             self.step();
             n += 1;
             if !self.pending_images.is_empty() {
+                break;
+            }
+            // Scripts too slow for the frame rate: the movie slows down and
+            // shows every frame, as in Flash, rather than falling further
+            // behind with each catch-up.
+            if wall.zip(t0).is_some_and(|(w, t)| w() - t >= frame_ms) {
+                self.acc_ms = self.acc_ms.min(frame_ms);
                 break;
             }
         }
