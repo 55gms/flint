@@ -96,12 +96,17 @@ impl BitmapSource {
 
     /// A bitmap whose pixels are already known.
     pub fn ready(id: CharacterId, image: Rgba8Image) -> BitmapSource {
+        BitmapSource::shared(id, Rc::new(image))
+    }
+
+    /// The same on pixels another bitmap has too, until one is changed.
+    pub fn shared(id: CharacterId, image: Rc<Rgba8Image>) -> BitmapSource {
         BitmapSource {
             id,
             width: Cell::new(image.width),
             height: Cell::new(image.height),
             data: RefCell::new(None),
-            state: RefCell::new(BitmapState::Ready(Rc::new(image))),
+            state: RefCell::new(BitmapState::Ready(image)),
         }
     }
 

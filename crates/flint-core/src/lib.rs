@@ -1298,7 +1298,9 @@ impl Drawer<'_> {
             // A script changed its pixels since it was last drawn.
             if self.p.stale_bitmaps.remove(&id) {
                 if let (Some(img), Some(b)) = (self.p.library.bitmap(id).and_then(|b| b.image()), self.p.backend.as_mut()) {
-                    b.update_bitmap(h, &img);
+                    if !b.update_bitmap(h, &img) && self.p.config.plain {
+                        return Some(h);
+                    }
                 }
             }
             return Some(h);

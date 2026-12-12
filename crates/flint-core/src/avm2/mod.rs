@@ -14,6 +14,7 @@ mod graphics;
 mod input;
 mod media;
 mod net;
+mod noise;
 mod system;
 mod text;
 
