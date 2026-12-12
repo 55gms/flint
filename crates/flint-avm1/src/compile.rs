@@ -251,7 +251,7 @@ impl Builder<'_> {
         let (data, shift): (&[u8], u32) = if (start as usize) < self.data.len() {
             (self.data, 0)
         } else {
-            match if start as usize == self.data.len() { None } else { (self.outside)(self.base.start.wrapping_add(start)) } {
+            match if self.past_end(start) { None } else { (self.outside)(self.base.start.wrapping_add(start)) } {
                 Some(v) => {
                     outer = v;
                     (&outer, start)
@@ -274,7 +274,7 @@ impl Builder<'_> {
                 }
                 return;
             }
-            if off >= data.len() {
+            if off >= data.len() || self.past_end(at(off)) {
                 self.push_raw(at(off), vec![Instr::End], vec![]);
                 return;
             }
@@ -441,9 +441,15 @@ impl Builder<'_> {
         off
     }
 
+    /// Code at or after the block's end is an implicit return: a jump
+    /// there ends the block or function (a jump before its start runs on).
+    fn past_end(&self, at: u32) -> bool {
+        at as i32 >= self.data.len() as i32
+    }
+
     /// Notes a jump out of the block.
     fn leaving(&mut self, t: u32) {
-        self.left_block |= t as usize > self.data.len();
+        self.left_block |= (t as i32) < 0;
     }
 
     fn push_raw(&mut self, off: u32, instrs: Vec<Instr>, jumps: Vec<(usize, u32)>) {
