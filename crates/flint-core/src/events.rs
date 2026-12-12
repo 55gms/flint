@@ -414,10 +414,12 @@ impl Player {
         let (x, y) = (self.mouse.0 * 20.0, self.mouse.1 * 20.0);
         let now = self.pick(x, y);
         let old = self.hover.filter(|h| self.tree.get(*h).is_some_and(|n| !n.script.removed));
+        // Also drops a hovered object that went away: left in place, it
+        // would take the next press from whatever is really there.
+        self.hover = now;
         if now == old {
             return;
         }
-        self.hover = now;
         match self.pressed {
             Some(p) if self.mouse_down => {
                 if old == Some(p) {

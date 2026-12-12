@@ -2,7 +2,8 @@
 //! runs a game natively in bench mode (fixed clock, seeded random) and
 //! prints its trace output, script errors and, at the end, the display
 //! tree. Input ops, applied before frame f: `m:x,y` (move, stage px),
-//! `d` (down), `u` (up), `c:x,y` (move, down, up), `k:code` (key press), `kd:code`, `ku:code`.
+//! `d` (down), `u` (up), `c:x,y` (move, down, up), `k:code` (key press), `kd:code`, `ku:code`,
+//! `t:text` (type).
 //! A debugging aid for the player; it draws nothing.
 
 use flint_audio::{AudioBackend, Decodable, InstanceId, SoundHandle, StartOpts};
@@ -135,6 +136,13 @@ pub fn play(bytes: &[u8], frames: u32, input: &str, depth: usize, url: &str, see
                     p.key_down(nums[0] as u8, 0);
                     p.key_up(nums[0] as u8, 0);
                 }
+                "t" => {
+                    for c in args.chars() {
+                        let k = c.to_ascii_uppercase() as u8;
+                        p.key_down(k, c as u32);
+                        p.key_up(k, c as u32);
+                    }
+                }
                 "kd" if !nums.is_empty() => p.key_down(nums[0] as u8, 0),
                 "ku" if !nums.is_empty() => p.key_up(nums[0] as u8, 0),
                 _ => {
@@ -143,6 +151,8 @@ pub fn play(bytes: &[u8], frames: u32, input: &str, depth: usize, url: &str, see
             }
         }
         p.step();
+        // Timers run between frames.
+        p.tick(0.0);
         for l in audio_log.borrow_mut().drain(..) {
             let _ = writeln!(out, "[{f}] audio {l}");
         }
