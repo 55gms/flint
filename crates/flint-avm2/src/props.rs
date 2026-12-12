@@ -1009,7 +1009,15 @@ impl Cx<'_> {
             Some(a) => a(self, c)?,
             None => NativeData::None,
         };
-        Ok(Value::Obj(self.avm.alloc(c, native)))
+        let id = match &native {
+            NativeData::Display(id) => Some(*id),
+            _ => None,
+        };
+        let o = self.avm.alloc(c, native);
+        if let Some(id) = id {
+            self.host.allocated(o, id);
+        }
+        Ok(Value::Obj(o))
     }
 
     pub fn construct_class(&mut self, c: ClassId, args: &[Value]) -> Res<Value> {

@@ -60,6 +60,10 @@ pub trait Host {
     fn as_any(&mut self) -> &mut dyn Any;
     /// Objects the host keeps alive.
     fn roots(&mut self, out: &mut Vec<ObjRef>);
+    /// A display object was made, its constructor not yet run.
+    fn allocated(&mut self, _obj: ObjRef, _id: u64) {}
+    /// What the host keeps alive through a live object.
+    fn visit(&mut self, _native: &NativeData, _out: &mut Vec<ObjRef>) {}
 }
 
 /// Classes the VM refers to itself.
@@ -508,7 +512,7 @@ impl Avm2 {
         for d in &self.domains {
             out.extend(d.memory);
         }
-        self.heap.collect(&out);
+        self.heap.collect_with(&out, &mut |o, out| host.visit(&o.native, out));
     }
 
     /// What a method is called in traces: `Class/method`.

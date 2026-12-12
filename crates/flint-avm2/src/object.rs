@@ -280,12 +280,24 @@ pub enum NativeData {
     Host(Box<dyn HostData>),
 }
 
+/// An EventDispatcher's listener.
+#[derive(Debug, Clone)]
+pub struct Listener {
+    pub event: Atom,
+    pub func: ObjRef,
+    pub capture: bool,
+    pub priority: i32,
+    pub weak: bool,
+}
+
 #[derive(Default, Debug)]
 pub struct Ext {
     pub props: DynMap,
     /// Method closures already made, by dispatch id: the same closure
     /// comes back each time (`removeEventListener(this.f)`).
     pub bound: Vec<(u32, ObjRef)>,
+    /// By priority, then age.
+    pub listeners: Vec<Listener>,
 }
 
 pub struct Object {
@@ -333,6 +345,7 @@ impl Trace for Object {
         if let Some(e) = &self.ext {
             e.props.trace(out);
             out.extend(e.bound.iter().map(|b| b.1));
+            out.extend(e.listeners.iter().filter(|l| !l.weak).map(|l| l.func));
         }
         match &self.native {
             NativeData::Array(v) => v.iter().for_each(|x| x.trace(out)),

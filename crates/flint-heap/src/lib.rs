@@ -128,6 +128,11 @@ impl<T: Trace> Heap<T> {
 
     /// Frees everything not reachable from `roots`.
     pub fn collect(&mut self, roots: &[ObjRef]) {
+        self.collect_with(roots, &mut |_, _| {});
+    }
+
+    /// `collect`, asking `visit` what else each live value keeps alive.
+    pub fn collect_with(&mut self, roots: &[ObjRef], visit: &mut dyn FnMut(&T, &mut Vec<ObjRef>)) {
         let mut stack: Vec<ObjRef> = roots.to_vec();
         let mut out = Vec::new();
         while let Some(r) = stack.pop() {
@@ -143,6 +148,7 @@ impl<T: Trace> Heap<T> {
             s.marked = true;
             out.clear();
             v.trace(&mut out);
+            visit(v, &mut out);
             stack.extend(out.iter().copied());
         }
         for (i, s) in self.slots.iter_mut().enumerate() {

@@ -32,8 +32,17 @@ pub struct Pack {
     pub allocs: &'static [(&'static str, AllocFn)],
 }
 
-fn stub(_: &mut Cx, _: &Value, _: &[Value]) -> Res<Value> {
-    Ok(Value::Undefined)
+/// What a declared member without a Rust function does: nothing, and
+/// gives its type's zero.
+fn stub(ty: &str) -> NativeFn {
+    match ty {
+        "*" | "void" => |_, _, _| Ok(Value::Undefined),
+        "int" => |_, _, _| Ok(Value::Int(0)),
+        "uint" => |_, _, _| Ok(Value::Uint(0)),
+        "Number" => |_, _, _| Ok(Value::Number(0.0)),
+        "Boolean" => |_, _, _| Ok(Value::Bool(false)),
+        _ => |_, _, _| Ok(Value::Null),
+    }
 }
 
 /// A default value as the declarations write it.
@@ -139,7 +148,7 @@ impl Avm2 {
                         let q = self.names.qname(name);
                         let simple = name.rsplit("::").next().unwrap_or(name);
                         let e = VtEntry {
-                            func: Func::Native(fns.get(simple).copied().unwrap_or(stub)),
+                            func: Func::Native(fns.get(simple).copied().unwrap_or(stub(ty))),
                             def: global,
                             ret: TyRef::Native(ty),
                             name: q.name,
@@ -167,7 +176,7 @@ impl Avm2 {
                         let q = QName { ns, name: self.names.atom(name) };
                         let key = format!("{simple}.{name}");
                         let entry = |f: Option<&NativeFn>| VtEntry {
-                            func: Func::Native(f.copied().unwrap_or(stub)),
+                            func: Func::Native(f.copied().unwrap_or(stub(ty))),
                             def: on,
                             ret: TyRef::Native(ty),
                             name: q.name,
@@ -178,12 +187,31 @@ impl Avm2 {
                             "c" | "v" => {
                                 c.add_slot(q, TyRef::Native(ty), literal(ty, def), kind == "c");
                             }
-                            "m" => c.add_method(q, entry(fns.get(key.as_str()))),
+                            "m" => {
+                                let f = fns.get(key.as_str());
+                                // Declared again without a function of its
+                                // own: the inherited one stays.
+                                if f.is_some() || c.find(q.name, &[q.ns]).is_none() {
+                                    c.add_method(q, entry(f));
+                                }
+                            }
                             "g" | "p" => {
-                                c.add_accessor(q, entry(fns.get(key.as_str())), false);
+                                let get = fns.get(key.as_str());
+                                let set = fns.get(format!("{key}=").as_str());
+                                if get.is_none() && set.is_none() {
+                                    if c.find(q.name, &[q.ns]).is_some() {
+                                        continue;
+                                    }
+                                    // A property nothing implements keeps
+                                    // what is put in it.
+                                    if kind == "p" {
+                                        c.add_slot(q, TyRef::Native(ty), literal(ty, def), false);
+                                        continue;
+                                    }
+                                }
+                                c.add_accessor(q, entry(get), false);
                                 if kind == "p" {
-                                    let f = fns.get(format!("{key}=").as_str());
-                                    c.add_accessor(q, entry(f), true);
+                                    c.add_accessor(q, entry(set), true);
                                 }
                             }
                             _ => {}
