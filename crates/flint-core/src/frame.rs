@@ -105,13 +105,12 @@ impl Ctx<'_> {
         if st.frame < total {
             let next = st.frame + 1;
             self.frame_actions_part(id, next, Part::Early);
-            self.goto_frame(id, next, true);
+            self.goto_frame(id, next, true, false);
             self.frame_actions_part(id, next, Part::Late);
         } else if st.sprite == 0 && !self.root_complete {
             // Waiting for the next frame to load.
         } else if loops && total > 1 {
-            self.goto_frame(id, 1, false);
-            self.frame_actions(id, 1);
+            self.goto_frame(id, 1, false, true);
         } else {
             self.set_playing(id, false);
         }
@@ -137,8 +136,7 @@ impl Ctx<'_> {
         if frame == st.frame {
             return;
         }
-        self.goto_frame(id, frame, frame == st.frame + 1);
-        self.frame_actions(id, frame);
+        self.goto_frame(id, frame, frame == st.frame + 1, true);
     }
 
     /// Queues frame `f`'s DoAction blocks (and, on the root, the
@@ -235,7 +233,12 @@ impl Ctx<'_> {
 
     /// Puts clip `id` on `frame`. `sequential` (one frame forward) only
     /// visits the depths that change; otherwise the whole list is diffed.
-    pub fn goto_frame(&mut self, id: NodeId, frame: u16, sequential: bool) {
+    /// With `actions` (a jump) the frame's own actions are queued too, in
+    /// the order Ruffle's `run_goto` uses: after the children that came
+    /// before this frame, ahead of those placed on it, wherever the
+    /// DoAction tag stands. A child's load handler can thus read what the
+    /// frame's script set.
+    pub fn goto_frame(&mut self, id: NodeId, frame: u16, sequential: bool, actions: bool) {
         let Some(NodeKind::Clip(mut st)) = self.tree.get(id).map(|n| n.kind) else {
             return;
         };
@@ -255,12 +258,9 @@ impl Ctx<'_> {
                 None => return,
             }
         };
-        if sequential {
+        let mut todo: Vec<(Depth, Option<Placement>)> = if sequential {
             let depths: Vec<Depth> = tl.changes_at(frame).to_vec();
-            let todo: Vec<(Depth, Option<Placement>)> = depths.into_iter().map(|d| (d, tl.placement_at(d, frame))).collect();
-            for (d, p) in todo {
-                self.apply_depth(id, d, p);
-            }
+            depths.into_iter().map(|d| (d, tl.placement_at(d, frame))).collect()
         } else {
             let wanted: Vec<(Depth, Placement)> = tl.state_at(frame).collect();
             let stale: Vec<NodeId> = self
@@ -279,9 +279,28 @@ impl Ctx<'_> {
                     self.remove_node(c);
                 }
             }
-            for (d, p) in wanted {
-                self.apply_depth(id, d, Some(p));
+            wanted.into_iter().map(|(d, p)| (d, Some(p))).collect()
+        };
+        if actions {
+            let (now, before): (Vec<_>, Vec<_>) = todo.into_iter().partition(|(_, p)| p.as_ref().is_some_and(|p| p.start >= frame));
+            // What the new children replace goes first.
+            for (d, p) in &now {
+                let Some(e) = self.tree.child_at(id, tl_depth(*d)) else {
+                    continue;
+                };
+                let start = p.as_ref().map(|p| p.start);
+                if self.tree.get(e).is_some_and(|n| n.placed_by_timeline && Some(n.place_frame) != start) {
+                    self.remove_node(e);
+                }
             }
+            for (d, p) in before {
+                self.apply_depth(id, d, p);
+            }
+            self.frame_actions(id, frame);
+            todo = now;
+        }
+        for (d, p) in todo {
+            self.apply_depth(id, d, p);
         }
     }
 
@@ -447,7 +466,7 @@ impl Ctx<'_> {
                 self.clip_event(id, ClipEvent::Load);
                 self.nesting += 1;
                 self.frame_actions_part(id, 1, Part::Early);
-                self.goto_frame(id, 1, false);
+                self.goto_frame(id, 1, false, false);
                 self.nesting -= 1;
                 self.frame_actions_part(id, 1, Part::Late);
                 if let Some(n) = self.tree.get_mut(id) {

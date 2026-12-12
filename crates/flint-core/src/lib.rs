@@ -507,7 +507,7 @@ impl Player {
         c.exec.push(root);
         c.events.push(ScriptEvent::Created { node: root, init: Vec::new(), construct: Vec::new() });
         c.frame_actions_part(root, 1, frame::Part::Early);
-        c.goto_frame(root, 1, false);
+        c.goto_frame(root, 1, false, false);
         c.frame_actions_part(root, 1, frame::Part::Late);
         c.clip_event(root, events::ClipEvent::Load);
         if let Some(n) = self.tree.get_mut(root) {
