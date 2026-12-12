@@ -333,6 +333,10 @@ pub trait Avm1Host {
         if n == 0 { Some(self.root_clip()) } else { None }
     }
     fn alive(&self, d: DisplayId) -> bool;
+    /// Off the display list, though its object may still be around.
+    fn removed(&self, d: DisplayId) -> bool {
+        !self.alive(d)
+    }
     fn parent(&self, d: DisplayId) -> Option<DisplayId>;
     fn child_by_name(&self, d: DisplayId, name: &str, case_sensitive: bool) -> Option<DisplayId>;
     /// Named children, highest depth first.

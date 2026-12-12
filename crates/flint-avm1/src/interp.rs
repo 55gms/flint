@@ -384,14 +384,16 @@ impl Avm1 {
                     None => break,
                 },
             };
+            // What a clip had queued is dropped once it is removed, except its
+            // unload handlers.
             match q {
                 Queued::Block { clip, block, unload } => {
-                    if unload || host.alive(clip) {
+                    if unload || !host.removed(clip) {
                         let _ = self.run_block_any(host, block, clip);
                     }
                 }
                 Queued::Method { clip, name, args, unload } => {
-                    if unload || host.alive(clip) {
+                    if unload || !host.removed(clip) {
                         let o = self.clip_object(host, clip);
                         self.call_handler(host, o, name, &args);
                     }
@@ -400,7 +402,7 @@ impl Avm1 {
                     self.call_top(host, f, this, &args);
                 }
                 Queued::Construct { clip, events } => {
-                    if !host.alive(clip) {
+                    if host.removed(clip) {
                         continue;
                     }
                     // Looked up now, not when queued: the frame's init actions,

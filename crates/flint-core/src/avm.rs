@@ -409,6 +409,10 @@ impl Avm1Host for Player {
         self.tree.contains(unpack(d))
     }
 
+    fn removed(&self, d: DisplayId) -> bool {
+        self.tree.get(unpack(d)).is_none_or(|n| n.script.removed)
+    }
+
     fn parent(&self, d: DisplayId) -> Option<DisplayId> {
         self.node(d)?.parent.map(pack)
     }
