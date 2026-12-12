@@ -112,6 +112,9 @@ pub struct Node {
     pub placed_by_timeline: bool,
     pub parent: Option<NodeId>,
     pub children: BTreeMap<i32, NodeId>,
+    /// AS3 containers: every child in drawing order (`children` then only
+    /// holds the ones a timeline placed, by depth).
+    pub list: Option<Vec<NodeId>>,
     /// The frame the timeline span that placed it starts (its identity at
     /// its depth); 0 when not placed by a timeline.
     pub place_frame: u16,
@@ -127,6 +130,14 @@ pub struct Node {
 }
 
 impl Node {
+    /// The children in drawing order, back to front.
+    pub fn kids(&self) -> Kids<'_> {
+        match &self.list {
+            Some(l) => Kids::List(l.iter()),
+            None => Kids::Map(self.children.values()),
+        }
+    }
+
     pub fn new(kind: NodeKind, depth: i32) -> Node {
         Node {
             kind,
@@ -143,6 +154,7 @@ impl Node {
             placed_by_timeline: false,
             parent: None,
             children: BTreeMap::new(),
+            list: None,
             place_frame: 0,
             dirty: true,
             cached: None,
@@ -154,6 +166,33 @@ impl Node {
     /// Drawn into an offscreen layer (filters, a blend mode or cacheAsBitmap).
     pub fn needs_layer(&self) -> bool {
         !self.filters.is_empty() || self.blend != BlendMode::Normal || self.cache_as_bitmap
+    }
+}
+
+/// See `Node::kids`.
+#[derive(Clone)]
+pub enum Kids<'a> {
+    List(std::slice::Iter<'a, NodeId>),
+    Map(std::collections::btree_map::Values<'a, i32, NodeId>),
+}
+
+impl Iterator for Kids<'_> {
+    type Item = NodeId;
+
+    fn next(&mut self) -> Option<NodeId> {
+        match self {
+            Kids::List(i) => i.next().copied(),
+            Kids::Map(i) => i.next().copied(),
+        }
+    }
+}
+
+impl DoubleEndedIterator for Kids<'_> {
+    fn next_back(&mut self) -> Option<NodeId> {
+        match self {
+            Kids::List(i) => i.next_back().copied(),
+            Kids::Map(i) => i.next_back().copied(),
+        }
     }
 }
 
@@ -223,9 +262,9 @@ impl DisplayTree {
         self.get(id).is_some()
     }
 
-    /// Children in depth order.
+    /// Children in drawing order.
     pub fn children(&self, id: NodeId) -> impl Iterator<Item = NodeId> + '_ {
-        self.get(id).into_iter().flat_map(|n| n.children.values().copied())
+        self.get(id).into_iter().flat_map(|n| n.kids())
     }
 
     pub fn child_at(&self, id: NodeId, depth: i32) -> Option<NodeId> {
@@ -267,7 +306,7 @@ impl DisplayTree {
         while let Some(n) = stack.pop() {
             if let Some(node) = self.get_mut(n) {
                 node.script.removed = true;
-                stack.extend(node.children.values().copied());
+                stack.extend(node.kids());
             }
         }
     }
@@ -339,7 +378,7 @@ impl DisplayTree {
                 continue;
             }
             if let Some(node) = s.node.take() {
-                stack.extend(node.children.values().copied());
+                stack.extend(node.kids());
                 s.generation = s.generation.wrapping_add(1);
                 self.free.push(n.index);
                 self.live -= 1;

@@ -189,7 +189,7 @@ fn page_swf(
         need.insert(c.item.id);
     }
     let max_id = lib.ids().max().unwrap_or(0);
-    let mask_id = max_id + 1;
+    let mask_id = max_id as u16 + 1;
     let mut t = Writer::new();
     t.tag(69, &0u32.to_le_bytes()); // FileAttributes: AS1/2, no network
     t.tag(9, &[0xc8, 0xc8, 0xc8]); // SetBackgroundColor
@@ -198,7 +198,7 @@ fn page_swf(
     }
     // Definitions in the movie's order (fonts before texts, bitmaps
     // before the shapes that fill with them).
-    let mut order: Vec<&TagRecord> = need.iter().filter_map(|id| defs.get(id)).flatten().copied().collect();
+    let mut order: Vec<&TagRecord> = need.iter().filter_map(|id| defs.get(&(*id as u16))).flatten().copied().collect();
     order.sort_by_key(|r| r.offset);
     for r in order {
         t.tag(r.code, &r.data);
@@ -219,7 +219,7 @@ fn page_swf(
         let id = c.item.id;
         t.tag(2, &rect_shape(next, w.max(20), h.max(20), |b| {
             b.u8(0x43); // clipped, not smoothed
-            b.u16(id);
+            b.u16(id as u16);
             b.matrix(20.0, 20.0, 0, 0);
         }));
         bitmap_shapes.insert(c.item.id, next);
@@ -232,7 +232,7 @@ fn page_swf(
         let d = (n * 3 + 1) as u16;
         let at = flint_core::geom::Matrix::translate((c.x * 20) as f32, (c.y * 20) as f32);
         t.tag(26, &place(d, mask_id, &at, None, Some(d + 2)));
-        let id = bitmap_shapes.get(&c.item.id).copied().unwrap_or(c.item.id);
+        let id = bitmap_shapes.get(&c.item.id).copied().unwrap_or(c.item.id as u16);
         let ratio = (c.item.kind == SheetKind::Morph).then_some(c.item.ratio);
         t.tag(26, &place(d + 1, id, &c.matrix, ratio, None));
     }

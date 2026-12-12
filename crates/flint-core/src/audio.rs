@@ -431,7 +431,7 @@ impl Player {
         };
         if let Some((id, info)) = s {
             if id != 0 {
-                self.start_event_sound(id, Some(node), &info);
+                self.start_event_sound(crate::library::sibling(button, id), Some(node), &info);
             }
         }
     }

@@ -6,7 +6,7 @@ use std::rc::Rc;
 use flint_swf::{FillStyle, Gradient, LineStyle, Rgba};
 
 use crate::geom::Bounds;
-use crate::library::{PathEdge, ShapeDef, ShapePath, StyleLayer, path_bounds};
+use crate::library::{CharacterId, PathEdge, ShapeDef, ShapePath, StyleLayer, path_bounds};
 
 #[derive(Debug, Clone, Default)]
 pub struct Drawing {
@@ -22,6 +22,8 @@ pub struct Drawing {
     line: Option<u32>,
     stroke: Option<ShapePath>,
     pen: (i32, i32),
+    /// The SWF its bitmap fills are from (the high half of a character).
+    pub swf: CharacterId,
     /// Bumped on every change; the player re-registers the shape.
     pub version: u32,
     shape: Option<Rc<ShapeDef>>,
@@ -40,9 +42,9 @@ impl Drawing {
     }
 
     pub fn clear(&mut self) {
-        let v = self.version;
+        let (v, swf) = (self.version, self.swf);
         *self = Drawing::default();
-        self.version = v;
+        (self.version, self.swf) = (v, swf);
         self.changed();
     }
 
@@ -209,13 +211,14 @@ impl Drawing {
         let mut deps = Vec::new();
         for f in &self.fills {
             if let FillStyle::Bitmap { id, .. } = f {
-                if *id != 0xffff && !deps.contains(id) {
-                    deps.push(*id);
+                let dep = crate::library::sibling(self.swf, *id);
+                if *id != 0xffff && !deps.contains(&dep) {
+                    deps.push(dep);
                 }
             }
         }
         Rc::new(ShapeDef {
-            id: 0,
+            id: self.swf,
             bounds: b,
             edge_bounds: path_bounds(&paths),
             flags: 0,

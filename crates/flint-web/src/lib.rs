@@ -407,7 +407,7 @@ impl FlintPlayer {
     /// next frame), else `{ pages, cell, label, cells: [{ id, kind, ratio,
     /// scale, x, y }] }` in page pixels. `only` (a character id, or
     /// undefined) draws that character's cells alone.
-    pub fn render_library(&self, page: u32, only: Option<u16>) -> JsValue {
+    pub fn render_library(&self, page: u32, only: Option<u32>) -> JsValue {
         use flint_core::sheet;
         let mut i = self.inner.borrow_mut();
         i.sheet = true;

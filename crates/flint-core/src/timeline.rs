@@ -62,10 +62,10 @@ pub struct PlaceDelta {
 }
 
 impl PlaceDelta {
-    fn from_place(p: &PlaceObject, version: u8) -> PlaceDelta {
+    fn from_place(p: &PlaceObject, version: u8, base: CharacterId) -> PlaceDelta {
         PlaceDelta {
             character: match p.action {
-                PlaceAction::Place(id) | PlaceAction::Replace(id) => Some(id),
+                PlaceAction::Place(id) | PlaceAction::Replace(id) => Some(base | id as CharacterId),
                 PlaceAction::Modify => None,
             },
             matrix: p.matrix.as_ref().map(Matrix::from_swf),
@@ -230,7 +230,7 @@ impl Timeline {
     pub fn place(&mut self, p: &PlaceObject, version: u8, library: &mut Library) {
         let frame = self.building_frame();
         let depth = p.depth;
-        let delta = PlaceDelta::from_place(p, version);
+        let delta = PlaceDelta::from_place(p, version, library.base);
         let new_char = match p.action {
             PlaceAction::Place(id) => Some(id),
             PlaceAction::Replace(id) if self.open_span(depth).is_none() => Some(id),
@@ -249,7 +249,7 @@ impl Timeline {
             let span = Span {
                 start: frame,
                 end: OPEN,
-                character: id,
+                character: library.base | id as CharacterId,
                 place,
                 keyframes: Vec::new(),
                 clip_actions: clip_actions.into(),

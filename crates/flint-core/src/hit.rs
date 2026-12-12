@@ -125,18 +125,18 @@ pub fn character_hit(lib: &Library, id: CharacterId, ratio: u16, x: f32, y: f32,
                 None => false,
             }
         }),
-        Some(Character::Button(b)) => button_area_hit(lib, &b.records, x, y, depth + 1),
+        Some(Character::Button(b)) => button_area_hit(lib, b, x, y, depth + 1),
         _ => false,
     }
 }
 
 /// A button's hit-state records.
-pub fn button_area_hit(lib: &Library, records: &[flint_swf::ButtonRecord], x: f32, y: f32, depth: u32) -> bool {
-    records.iter().filter(|r| r.states & flint_swf::tags::button::BUTTON_STATE_HIT_TEST != 0).any(|r| {
+pub fn button_area_hit(lib: &Library, b: &crate::library::ButtonDef, x: f32, y: f32, depth: u32) -> bool {
+    b.records.iter().filter(|r| r.states & flint_swf::tags::button::BUTTON_STATE_HIT_TEST != 0).any(|r| {
         match Matrix::from_swf(&r.matrix).invert() {
             Some(inv) => {
                 let (lx, ly) = inv.apply(x, y);
-                character_hit(lib, r.id, 0, lx, ly, depth)
+                character_hit(lib, crate::library::sibling(b.id, r.id), 0, lx, ly, depth)
             }
             None => false,
         }
@@ -183,7 +183,7 @@ pub fn local_hit(tree: &DisplayTree, lib: &Library, id: NodeId, x: f32, y: f32, 
             children_hit(tree, lib, id, x, y, visible_only)
         }
         NodeKind::Button(b) => match lib.get(b) {
-            Some(Character::Button(def)) => button_area_hit(lib, &def.records, x, y, 0),
+            Some(Character::Button(def)) => button_area_hit(lib, def, x, y, 0),
             _ => false,
         },
         NodeKind::EditText(_) if n.text.is_some() => contains(&n.text.as_ref().unwrap().bounds, x, y),
@@ -196,7 +196,7 @@ fn children_hit(tree: &DisplayTree, lib: &Library, id: NodeId, x: f32, y: f32, v
         return false;
     };
     let kids: Vec<(NodeId, Option<i32>, i32)> =
-        n.children.values().filter_map(|c| tree.get(*c).map(|cn| (*c, cn.clip_depth, cn.depth))).collect();
+        n.kids().filter_map(|c| tree.get(c).map(|cn| (c, cn.clip_depth, cn.depth))).collect();
     // Masks: a child under a mask hits only where the mask does.
     let mut masks: Vec<(i32, bool)> = Vec::new();
     for (c, clip, depth) in kids {

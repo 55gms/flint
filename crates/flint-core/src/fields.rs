@@ -16,7 +16,7 @@ impl Player {
             return;
         }
         let bold = face == 1 || face == 3;
-        if let Some(f) = text::parse_device_font(DEVICE_FONT_BASE + face as u16, DEVICE_FILES[face], bold, data) {
+        if let Some(f) = text::parse_device_font(DEVICE_FONT_BASE + face as u32, DEVICE_FILES[face], bold, data) {
             self.device_fonts[face] = Some(Rc::new(f));
             self.font_gen = self.font_gen.wrapping_add(1);
         }
@@ -190,7 +190,7 @@ impl Player {
                 let b = t.bounds;
                 (lx >= b.x0 && lx <= b.x1 && ly >= b.y0 && ly <= b.y1 && (t.selectable || t.input)).then_some(id)
             }
-            NodeKind::Clip(_) => n.children.values().rev().find_map(|c| self.pick_field(*c, lx, ly)),
+            NodeKind::Clip(_) => n.kids().rev().find_map(|c| self.pick_field(c, lx, ly)),
             _ => None,
         }
     }

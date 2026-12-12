@@ -295,9 +295,8 @@ impl Player {
                 let kids: Vec<(NodeId, Option<i32>, i32)> = self
                     .tree
                     .get(id)?
-                    .children
-                    .values()
-                    .filter_map(|c| self.tree.get(*c).map(|cn| (*c, cn.clip_depth, cn.depth)))
+                    .kids()
+                    .filter_map(|c| self.tree.get(c).map(|cn| (c, cn.clip_depth, cn.depth)))
                     .collect();
                 // Masks: which depth ranges are masked away at this point.
                 let mut blocked: Vec<(i32, i32)> = Vec::new();

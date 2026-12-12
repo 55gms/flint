@@ -10,7 +10,7 @@ use flint_swf::FillStyle;
 
 use crate::bounds::character_bounds;
 use crate::geom::{Bounds, ColorTransform, Matrix};
-use crate::library::{Character, CharacterId, Library};
+use crate::library::{Character, CharacterId, Library, sibling};
 use crate::render::{Command, Viewport};
 use crate::{Player, ShapeKey};
 
@@ -139,25 +139,26 @@ fn cell_matrix(b: &Bounds, scale: f32, x: u32, y: u32) -> Matrix {
 /// fonts its text uses.
 pub fn dependencies(lib: &Library, id: CharacterId) -> Vec<CharacterId> {
     let mut out = Vec::new();
+    let me = id;
     match lib.get(id) {
         Some(Character::Shape(s)) => out.extend(s.bitmap_deps.iter().copied()),
         Some(Character::Morph(m)) => {
             for (a, b) in &m.fills {
                 for f in [a, b] {
                     if let FillStyle::Bitmap { id, .. } = f {
-                        out.push(*id);
+                        out.push(sibling(me, *id));
                     }
                 }
             }
             for (a, b) in &m.lines {
                 for l in [a, b] {
                     if let Some(FillStyle::Bitmap { id, .. }) = &l.fill {
-                        out.push(*id);
+                        out.push(sibling(me, *id));
                     }
                 }
             }
         }
-        Some(Character::Text(t)) => out.extend(t.records.iter().filter_map(|r| r.font)),
+        Some(Character::Text(t)) => out.extend(t.records.iter().filter_map(|r| r.font).map(|f| sibling(me, f))),
         _ => {}
     }
     out.sort_unstable();

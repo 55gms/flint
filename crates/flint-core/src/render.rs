@@ -5,7 +5,7 @@ use flint_swf::{BlendMode, Filter, Rgb};
 
 use crate::bitmap::Rgba8Image;
 use crate::display::NodeId;
-use crate::library::{CharacterId, ShapeDef};
+use crate::library::ShapeDef;
 use crate::Quality;
 
 pub use crate::geom::{Bounds as Rect, ColorTransform, Matrix};
@@ -92,9 +92,9 @@ pub struct BitmapInfo {
     pub height: u32,
 }
 
-/// Bitmaps a shape's fills refer to, by character id.
+/// Bitmaps a shape's fills refer to, by their id in the shape's SWF.
 pub trait BitmapLookup {
-    fn bitmap(&self, id: CharacterId) -> Option<BitmapInfo>;
+    fn bitmap(&self, id: u16) -> Option<BitmapInfo>;
 }
 
 pub trait RenderBackend {

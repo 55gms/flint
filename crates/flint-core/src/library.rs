@@ -15,7 +15,18 @@ use crate::geom::{Bounds, ColorTransform, Matrix};
 use crate::morph::MorphCache;
 use crate::timeline::Timeline;
 
-pub type CharacterId = u16;
+/// A character: its SWF's number (0 is the main movie) in the high half, its
+/// id in that SWF in the low one.
+pub type CharacterId = u32;
+
+/// The character another definition of the same SWF refers to by `id`.
+pub fn sibling(of: CharacterId, id: u16) -> CharacterId {
+    (of & 0xFFFF_0000) | id as u32
+}
+
+/// The SWF number BitmapData objects and other things scripts make file
+/// their characters under.
+pub const SCRIPT_SWF: CharacterId = 0xFFFF_0000;
 
 /// AVM1 action bytes, by position in the uncompressed file.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -164,10 +175,12 @@ impl ShapeDef {
         layers.push(StyleLayer { fills: fill_base..fills.len() as u32, lines: line_base..lines.len() as u32 });
 
         let mut deps: Vec<CharacterId> = Vec::new();
+        let shape = id;
         let mut note = |f: &FillStyle| {
             if let FillStyle::Bitmap { id, .. } = f {
-                if *id != 0xffff && !deps.contains(id) {
-                    deps.push(*id);
+                let dep = sibling(shape, *id);
+                if *id != 0xffff && !deps.contains(&dep) {
+                    deps.push(dep);
                 }
             }
         };
@@ -306,7 +319,7 @@ pub struct EditTextDef {
     pub id: CharacterId,
     pub bounds: Bounds,
     pub flags: u16,
-    pub font_id: Option<u16>,
+    pub font_id: Option<CharacterId>,
     pub font_class: Option<String>,
     pub height: Option<u16>,
     pub color: Option<Rgba>,
@@ -355,6 +368,8 @@ pub enum Character {
 
 #[derive(Debug, Default)]
 pub struct Library {
+    /// The SWF whose tags are being read, as the high half of a character.
+    pub base: CharacterId,
     chars: HashMap<CharacterId, Character>,
     exports: HashMap<String, CharacterId>,
     export_names: HashMap<CharacterId, String>,
@@ -488,21 +503,25 @@ impl Library {
     /// are not the library's (frame, display list and sound-stream tags).
     /// DefineSprite is handled by the caller, which builds its timeline.
     pub fn define(&mut self, tag: &Tag, version: u8) -> bool {
+        let base = self.base;
+        let at = |id: u16| base | id as u32;
         match tag {
             Tag::DefineShape(s) => {
+                let id = at(s.id);
                 let def = ShapeDef::from_records(
-                    s.id,
+                    id,
                     Bounds::from_swf(&s.bounds),
                     s.edge_bounds.as_ref().map(Bounds::from_swf),
                     s.flags,
                     &s.styles,
                     &s.records,
                 );
-                self.chars.insert(s.id, Character::Shape(Rc::new(def)));
+                self.chars.insert(id, Character::Shape(Rc::new(def)));
             }
             Tag::DefineMorphShape(m) => {
+                let id = at(m.id);
                 let def = MorphDef {
-                    id: m.id,
+                    id,
                     start_bounds: Bounds::from_swf(&m.start_bounds),
                     end_bounds: Bounds::from_swf(&m.end_bounds),
                     start_edge_bounds: Bounds::from_swf(m.start_edge_bounds.as_ref().unwrap_or(&m.start_bounds)),
@@ -514,7 +533,7 @@ impl Library {
                     end: m.end.clone(),
                     cache: RefCell::new(MorphCache::default()),
                 };
-                self.chars.insert(m.id, Character::Morph(Rc::new(def)));
+                self.chars.insert(id, Character::Morph(Rc::new(def)));
             }
             Tag::JpegTables(t) => {
                 // Only the first JPEGTables counts; empty ones are ignored.
@@ -523,22 +542,26 @@ impl Library {
                 }
             }
             Tag::DefineBits { id, jpeg } => {
+                let id = at(*id);
                 let tables = self.jpeg_tables.clone();
-                let src = BitmapSource::jpeg(*id, crate::bitmap::glue_tables(jpeg, tables.as_deref()), None);
-                self.chars.insert(*id, Character::Bitmap(Rc::new(src)));
+                let src = BitmapSource::jpeg(id, crate::bitmap::glue_tables(jpeg, tables.as_deref()), None);
+                self.chars.insert(id, Character::Bitmap(Rc::new(src)));
             }
             Tag::DefineBitsJpeg2 { id, data } => {
-                let src = BitmapSource::jpeg(*id, data.to_vec(), None);
-                self.chars.insert(*id, Character::Bitmap(Rc::new(src)));
+                let id = at(*id);
+                let src = BitmapSource::jpeg(id, data.to_vec(), None);
+                self.chars.insert(id, Character::Bitmap(Rc::new(src)));
             }
             Tag::DefineBitsJpeg3 { id, data, alpha_zlib, .. } => {
+                let id = at(*id);
                 let alpha = if alpha_zlib.is_empty() { None } else { Some(alpha_zlib.to_vec()) };
-                let src = BitmapSource::jpeg(*id, data.to_vec(), alpha);
-                self.chars.insert(*id, Character::Bitmap(Rc::new(src)));
+                let src = BitmapSource::jpeg(id, data.to_vec(), alpha);
+                self.chars.insert(id, Character::Bitmap(Rc::new(src)));
             }
             Tag::DefineBitsLossless { version, id, format, width, height, palette_size, zlib_data } => {
+                let id = at(*id);
                 let src = BitmapSource::lossless(
-                    *id,
+                    id,
                     *version,
                     *format,
                     *width,
@@ -546,7 +569,7 @@ impl Library {
                     palette_size.unwrap_or(0),
                     zlib_data.to_vec(),
                 );
-                self.chars.insert(*id, Character::Bitmap(Rc::new(src)));
+                self.chars.insert(id, Character::Bitmap(Rc::new(src)));
             }
             Tag::DefineFont(f) => {
                 let white = ShapeStyles {
@@ -567,8 +590,9 @@ impl Library {
                         ))
                     })
                     .collect();
+                let id = at(f.id);
                 let def = FontDef {
-                    id: f.id,
+                    id,
                     version: f.version,
                     name: f.name.map(|n| n.decode(version).into_owned()).unwrap_or_default(),
                     flags: f.flags,
@@ -581,34 +605,37 @@ impl Library {
                     leading: f.leading,
                     kerning: f.kerning.clone(),
                 };
-                self.chars.insert(f.id, Character::Font(Rc::new(def)));
-                self.index_font(f.id);
+                self.chars.insert(id, Character::Font(Rc::new(def)));
+                self.index_font(id);
             }
             Tag::DefineFontInfo { id, name, flags, codes, .. } => {
-                if let Some(Character::Font(f)) = self.chars.get_mut(id) {
+                let id = at(*id);
+                if let Some(Character::Font(f)) = self.chars.get_mut(&id) {
                     let f = Rc::make_mut(f);
                     f.name = name.decode(version).into_owned();
                     f.flags |= flags & 0x06;
                     f.codes = codes.clone();
                 }
-                self.index_font(*id);
+                self.index_font(id);
             }
             Tag::DefineText(t) => {
+                let id = at(t.id);
                 let def = TextDef {
-                    id: t.id,
+                    id,
                     version: t.version,
                     bounds: Bounds::from_swf(&t.bounds),
                     matrix: Matrix::from_swf(&t.matrix),
                     records: t.records.clone(),
                 };
-                self.chars.insert(t.id, Character::Text(Rc::new(def)));
+                self.chars.insert(id, Character::Text(Rc::new(def)));
             }
             Tag::DefineEditText(e) => {
+                let id = at(e.id);
                 let def = EditTextDef {
-                    id: e.id,
+                    id,
                     bounds: Bounds::from_swf(&e.bounds),
                     flags: e.flags,
-                    font_id: e.font_id,
+                    font_id: e.font_id.map(|f| sibling(id, f)),
                     font_class: e.font_class.map(|s| s.decode(version).into_owned()),
                     height: e.height,
                     color: e.color,
@@ -617,33 +644,35 @@ impl Library {
                     variable_name: e.variable_name.decode(version).into_owned(),
                     initial_text: e.initial_text.map(|s| s.decode(version).into_owned()),
                 };
-                self.chars.insert(e.id, Character::EditText(Rc::new(def)));
+                self.chars.insert(id, Character::EditText(Rc::new(def)));
             }
             Tag::DefineButton(b) => {
                 let actions = b.actions.iter().map(|a| (a.conditions, self.add_actions(a.actions))).collect();
+                let id = at(b.id);
                 let def = ButtonDef {
-                    id: b.id,
+                    id,
                     track_as_menu: b.track_as_menu,
                     records: b.records.clone(),
                     actions,
                     cxform: None,
                     sounds: Default::default(),
                 };
-                self.chars.insert(b.id, Character::Button(Rc::new(def)));
+                self.chars.insert(id, Character::Button(Rc::new(def)));
             }
             Tag::DefineButtonCxform { id, transform } => {
-                if let Some(Character::Button(b)) = self.chars.get_mut(id) {
+                if let Some(Character::Button(b)) = self.chars.get_mut(&at(*id)) {
                     Rc::make_mut(b).cxform = Some(ColorTransform::from_swf(transform));
                 }
             }
             Tag::DefineButtonSound { id, sounds } => {
-                if let Some(Character::Button(b)) = self.chars.get_mut(id) {
+                if let Some(Character::Button(b)) = self.chars.get_mut(&at(*id)) {
                     Rc::make_mut(b).sounds = sounds.clone();
                 }
             }
             Tag::DefineSound { id, format, rate, is_16bit, stereo, sample_count, data } => {
+                let id = at(*id);
                 let def = SoundDef {
-                    id: *id,
+                    id,
                     format: *format,
                     rate: *rate,
                     is_16bit: *is_16bit,
@@ -651,11 +680,12 @@ impl Library {
                     sample_count: *sample_count,
                     data: Rc::from(*data),
                 };
-                self.chars.insert(*id, Character::Sound(Rc::new(def)));
+                self.chars.insert(id, Character::Sound(Rc::new(def)));
             }
             Tag::DefineVideoStream { id, frames, width, height, deblocking, smoothing, codec } => {
+                let id = at(*id);
                 let def = VideoDef {
-                    id: *id,
+                    id,
                     frames: *frames,
                     width: *width,
                     height: *height,
@@ -663,25 +693,25 @@ impl Library {
                     smoothing: *smoothing,
                     codec: *codec,
                 };
-                self.chars.insert(*id, Character::Video(Rc::new(def)));
+                self.chars.insert(id, Character::Video(Rc::new(def)));
             }
             Tag::DefineBinaryData { id, data } => {
-                self.chars.insert(*id, Character::Binary(Rc::from(*data)));
+                self.chars.insert(at(*id), Character::Binary(Rc::from(*data)));
             }
             Tag::ExportAssets(list) => {
                 for (id, name) in list {
                     let n = name.decode(version).into_owned();
-                    self.export_names.entry(*id).or_insert_with(|| n.clone());
-                    self.exports.insert(n, *id);
+                    self.export_names.entry(at(*id)).or_insert_with(|| n.clone());
+                    self.exports.insert(n, at(*id));
                 }
             }
             Tag::SymbolClass(list) => {
                 for (id, name) in list {
-                    self.classes.insert(*id, name.decode(version).into_owned());
+                    self.classes.insert(at(*id), name.decode(version).into_owned());
                 }
             }
             Tag::DefineScalingGrid { id, rect } => {
-                self.scaling_grids.insert(*id, Bounds::from_swf(rect));
+                self.scaling_grids.insert(at(*id), Bounds::from_swf(rect));
             }
             _ => return false,
         }

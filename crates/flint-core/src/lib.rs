@@ -33,7 +33,7 @@ use display::{ClipState, DisplayTree, Node, NodeId, NodeKind};
 use events::{Drag, ScriptEvent};
 use frame::{Ctx, InitActions};
 use geom::{Bounds, ColorTransform, Matrix};
-use library::{Character, CharacterId, Library, ShapeDef, SpriteDef};
+use library::{Character, CharacterId, Library, ShapeDef, SpriteDef, sibling};
 use render::{BitmapHandle, BitmapInfo, BitmapLookup, Command, CommandList, RenderBackend, ShapeHandle, Viewport};
 use timeline::Timeline;
 
@@ -248,11 +248,14 @@ struct ShapeReg {
 
 struct Lookup<'a> {
     lib: &'a Library,
+    /// The shape whose fills are looked up (they name bitmaps of its SWF).
+    of: CharacterId,
     handles: &'a HashMap<CharacterId, BitmapHandle>,
 }
 
 impl BitmapLookup for Lookup<'_> {
-    fn bitmap(&self, id: CharacterId) -> Option<BitmapInfo> {
+    fn bitmap(&self, id: u16) -> Option<BitmapInfo> {
+        let id = sibling(self.of, id);
         let handle = *self.handles.get(&id)?;
         let b = self.lib.bitmap(id)?;
         Some(BitmapInfo { handle, width: b.width.get(), height: b.height.get() })
@@ -441,16 +444,17 @@ impl Player {
             Tag::DoInitAction { sprite_id, actions } => {
                 let r = self.library.add_actions(actions);
                 let f = self.root.timeline.building_frame();
-                self.init.list.push((f, *sprite_id, r));
+                self.init.list.push((f, *sprite_id as CharacterId, r));
                 self.init.done.push(false);
             }
             Tag::DefineSprite { id, frame_count, tags } => {
-                let sprite = build_sprite(&mut self.library, *id, *frame_count, tags, rec.data_offset() + 4, version);
-                self.library.insert(*id, Character::Sprite(Rc::new(sprite)));
+                let id = *id as CharacterId;
+                let sprite = build_sprite(&mut self.library, id, *frame_count, tags, rec.data_offset() + 4, version);
+                self.library.insert(id, Character::Sprite(Rc::new(sprite)));
             }
             Tag::DefineSound { id, .. } => {
                 frame_tag(&mut self.library, &mut self.root, &tag, version);
-                self.audio.preload.push(*id);
+                self.audio.preload.push(*id as CharacterId);
             }
             _ => frame_tag(&mut self.library, &mut self.root, &tag, version),
         }
@@ -897,9 +901,8 @@ impl Drawer<'_> {
     fn children(&mut self, parent: NodeId, m: &Matrix, cx: &ColorTransform, in_mask: bool) {
         let kids: Vec<(NodeId, i32, Option<i32>)> = match self.p.tree.get(parent) {
             Some(n) => n
-                .children
-                .values()
-                .filter_map(|c| self.p.tree.get(*c).map(|cn| (*c, cn.depth, cn.clip_depth)))
+                .kids()
+                .filter_map(|c| self.p.tree.get(c).map(|cn| (c, cn.depth, cn.clip_depth)))
                 .collect(),
             None => return,
         };
@@ -1037,7 +1040,7 @@ impl Drawer<'_> {
                 if let Some((_, h)) = old {
                     backend.release_shape(*h);
                 }
-                let h = backend.register_shape(&def, &Lookup { lib: &self.p.library, handles: &self.p.bitmap_handles });
+                let h = backend.register_shape(&def, &Lookup { lib: &self.p.library, of: def.id, handles: &self.p.bitmap_handles });
                 self.p.drawn.insert(id, (version, h));
                 h
             }
@@ -1081,7 +1084,7 @@ impl Drawer<'_> {
         let mut height = 240.0f32;
         for r in &t.records {
             if let Some(f) = r.font {
-                font = self.p.library.font(f).cloned();
+                font = self.p.library.font(sibling(t.id, f)).cloned();
             }
             if let Some(c) = r.color {
                 color = [c.r, c.g, c.b, c.a];
@@ -1263,7 +1266,7 @@ impl Drawer<'_> {
                 if let Some(h) = old {
                     backend.release_shape(h);
                 }
-                let h = backend.register_shape(def, &Lookup { lib: library, handles: bitmap_handles });
+                let h = backend.register_shape(def, &Lookup { lib: library, of: def.id, handles: bitmap_handles });
                 self.p.shapes.insert(key, ShapeReg { handle: h, provisional: !ready });
                 h
             }
@@ -1364,7 +1367,7 @@ fn frame_tag(lib: &mut Library, sprite: &mut SpriteDef, tag: &Tag, version: u8) 
             if sprite.frame_sounds.len() < f {
                 sprite.frame_sounds.resize(f, Vec::new());
             }
-            sprite.frame_sounds[f - 1].push((*id, info.clone()));
+            sprite.frame_sounds[f - 1].push((lib.base | *id as u32, info.clone()));
         }
         Tag::SoundStreamHead { format, rate, is_16bit, stereo, .. } => {
             if sprite.stream.is_none() {

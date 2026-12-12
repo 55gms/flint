@@ -10,7 +10,7 @@ use crate::bitmap::ImageDecoder;
 use crate::display::{BUTTON_DOWN, BUTTON_OVER, BUTTON_UP, ClipState, DisplayTree, Node, NodeId, NodeKind};
 use crate::events::{ClipEvent, ScriptEvent};
 use crate::geom::{ColorTransform, Matrix};
-use crate::library::{ActionRef, Character, CharacterId, Library, SpriteDef};
+use crate::library::{ActionRef, Character, CharacterId, Library, SpriteDef, sibling};
 use crate::timeline::{ClipActionRef, Depth, PlaceState, Placement};
 
 /// Deepest sprite nesting instantiated (guards against self-containing
@@ -508,7 +508,7 @@ impl Ctx<'_> {
         let wanted: Vec<&flint_swf::ButtonRecord> = b.records.iter().filter(|r| r.states & flag != 0).collect();
         let existing: Vec<(i32, NodeId)> = self.tree.get(id).map(|n| n.children.iter().map(|(d, c)| (*d, *c)).collect()).unwrap_or_default();
         for (d, c) in existing {
-            let keep = wanted.iter().any(|r| tl_depth(r.depth) == d && self.tree.get(c).is_some_and(|n| n.kind.character() == r.id));
+            let keep = wanted.iter().any(|r| tl_depth(r.depth) == d && self.tree.get(c).is_some_and(|n| n.kind.character() == sibling(button, r.id)));
             if !keep {
                 self.remove_node(c);
             }
@@ -536,7 +536,7 @@ impl Ctx<'_> {
                     }
                 }
                 None => {
-                    self.create(id, d, r.id, &st, 0, false, None);
+                    self.create(id, d, sibling(button, r.id), &st, 0, false, None);
                 }
             }
         }
@@ -551,7 +551,7 @@ impl Ctx<'_> {
                 .fills
                 .iter()
                 .filter_map(|(f, _)| match f {
-                    flint_swf::FillStyle::Bitmap { id, .. } => Some(*id),
+                    flint_swf::FillStyle::Bitmap { id, .. } => Some(sibling(character, *id)),
                     _ => None,
                 })
                 .collect(),

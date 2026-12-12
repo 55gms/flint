@@ -36,13 +36,16 @@ pub fn subtree_bounds(tree: &DisplayTree, library: &Library, id: NodeId, m: &Mat
     };
     match n.kind {
         NodeKind::Clip(_) | NodeKind::Button(_) => {
-            let mut b = Bounds::EMPTY;
-            for c in n.children.values() {
-                if let Some(cn) = tree.get(*c) {
+            let mut b = match &n.script.drawing {
+                Some(d) if !d.is_empty() => d.current().bounds.transform(m),
+                _ => Bounds::EMPTY,
+            };
+            for c in n.kids() {
+                if let Some(cn) = tree.get(c) {
                     if !cn.visible || cn.clip_depth.is_some() {
                         continue;
                     }
-                    b = b.union(&subtree_bounds(tree, library, *c, &m.mul(&cn.matrix)));
+                    b = b.union(&subtree_bounds(tree, library, c, &m.mul(&cn.matrix)));
                 }
             }
             b
