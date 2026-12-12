@@ -25,6 +25,14 @@ pub fn tl_depth(d: Depth) -> i32 {
     d as i32 - TIMELINE_DEPTH_OFFSET
 }
 
+/// Which of a frame's DoAction blocks to queue.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Part {
+    All,
+    Early,
+    Late,
+}
+
 /// DoInitAction blocks of the root, run once each when the root first
 /// reaches their frame.
 #[derive(Debug, Default)]
@@ -49,6 +57,7 @@ pub(crate) struct Ctx<'a> {
     pub instances: &'a mut u32,
     pub init: &'a mut InitActions,
     pub version: u8,
+    pub sounds: &'a mut Vec<crate::audio::SoundCmd>,
 }
 
 impl Ctx<'_> {
@@ -95,8 +104,9 @@ impl Ctx<'_> {
         let (total, loops) = self.frame_count(&st);
         if st.frame < total {
             let next = st.frame + 1;
+            self.frame_actions_part(id, next, Part::Early);
             self.goto_frame(id, next, true);
-            self.frame_actions(id, next);
+            self.frame_actions_part(id, next, Part::Late);
         } else if st.sprite == 0 && !self.root_complete {
             // Waiting for the next frame to load.
         } else if loops && total > 1 {
@@ -134,28 +144,67 @@ impl Ctx<'_> {
     /// Queues frame `f`'s DoAction blocks (and, on the root, the
     /// DoInitAction blocks up to `f` that have not run).
     pub fn frame_actions(&mut self, id: NodeId, f: u16) {
+        self.frame_actions_part(id, f, Part::All);
+    }
+
+    /// Part of `frame_actions`: the blocks tagged before the frame's first
+    /// PlaceObject (with the init actions and the frame's sounds), or the
+    /// rest.
+    pub fn frame_actions_part(&mut self, id: NodeId, f: u16, part: Part) {
         let Some(NodeKind::Clip(st)) = self.tree.get(id).map(|n| n.kind) else {
             return;
         };
+        let pick = |s: &SpriteDef| -> Vec<ActionRef> {
+            let Some(a) = s.frame_actions.get(f as usize - 1) else {
+                return Vec::new();
+            };
+            let early = (s.early_actions.get(f as usize - 1).copied().unwrap_or(0) as usize).min(a.len());
+            match part {
+                Part::All => a.clone(),
+                Part::Early => a[..early].to_vec(),
+                Part::Late => a[early..].to_vec(),
+            }
+        };
+        let first = part != Part::Late;
         if st.sprite == 0 {
-            for i in 0..self.init.list.len() {
-                let (frame, _, r) = self.init.list[i];
-                if frame <= f && !self.init.done[i] {
-                    self.init.done[i] = true;
-                    self.events.push(ScriptEvent::Init { node: id, actions: r });
+            let a = pick(self.root);
+            if first {
+                for i in 0..self.init.list.len() {
+                    let (frame, _, r) = self.init.list[i];
+                    if frame <= f && !self.init.done[i] {
+                        self.init.done[i] = true;
+                        self.events.push(ScriptEvent::Init { node: id, actions: r });
+                    }
                 }
             }
-            if let Some(a) = self.root.frame_actions.get(f as usize - 1) {
-                if !a.is_empty() {
-                    self.events.push(ScriptEvent::Actions { node: id, actions: a.clone(), unload: false });
-                }
+            if !a.is_empty() {
+                self.events.push(ScriptEvent::Actions { node: id, actions: a, unload: false });
+            }
+            if part != Part::Early {
+                let root = self.root;
+                Self::frame_sounds(self.sounds, root, id, f);
             }
         } else if let Some(s) = self.sprite(st.sprite) {
-            if let Some(a) = s.frame_actions.get(f as usize - 1) {
-                if !a.is_empty() {
-                    self.events.push(ScriptEvent::Actions { node: id, actions: a.clone(), unload: false });
-                }
+            let a = pick(&s);
+            if !a.is_empty() {
+                self.events.push(ScriptEvent::Actions { node: id, actions: a, unload: false });
             }
+            if part != Part::Early {
+                Self::frame_sounds(self.sounds, &s, id, f);
+            }
+        }
+    }
+
+    /// Queues frame `f`'s StartSound tags and stream block.
+    fn frame_sounds(out: &mut Vec<crate::audio::SoundCmd>, s: &SpriteDef, node: NodeId, f: u16) {
+        use crate::audio::SoundCmd;
+        if let Some(list) = s.frame_sounds.get(f as usize - 1) {
+            for (id, info) in list {
+                out.push(SoundCmd::Event { node, id: *id, info: info.clone() });
+            }
+        }
+        if s.stream.as_ref().is_some_and(|st| st.has_block(f)) {
+            out.push(SoundCmd::Stream { node, sprite: s.id, frame: f });
         }
     }
 
@@ -397,9 +446,10 @@ impl Ctx<'_> {
                 }
                 self.clip_event(id, ClipEvent::Load);
                 self.nesting += 1;
+                self.frame_actions_part(id, 1, Part::Early);
                 self.goto_frame(id, 1, false);
                 self.nesting -= 1;
-                self.frame_actions(id, 1);
+                self.frame_actions_part(id, 1, Part::Late);
                 if let Some(n) = self.tree.get_mut(id) {
                     n.script.initialized = true;
                 }

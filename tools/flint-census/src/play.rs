@@ -5,12 +5,66 @@
 //! `d` (down), `u` (up), `c:x,y` (move, down, up), `k:code` (key press), `kd:code`, `ku:code`.
 //! A debugging aid for the player; it draws nothing.
 
+use flint_audio::{AudioBackend, Decodable, InstanceId, SoundHandle, StartOpts};
 use flint_core::display::{NodeId, NodeKind};
+use std::cell::RefCell;
+use std::rc::Rc;
 use flint_core::{Player, PlayerConfig, Request};
 use std::fmt::Write;
 
+/// An audio backend that only logs what it is asked.
+struct LogAudio {
+    log: Rc<RefCell<Vec<String>>>,
+    next: u32,
+    sounds: u32,
+}
+
+impl AudioBackend for LogAudio {
+    fn register_sound(&mut self, sound: Decodable) -> SoundHandle {
+        let h = self.sounds;
+        self.sounds += 1;
+        let what = match &sound {
+            Decodable::Pcm(p) => {
+                let peak = p.samples.iter().fold(0f32, |a, v| a.max(v.abs()));
+                let rms = (p.samples.iter().map(|v| (v * v) as f64).sum::<f64>() / p.samples.len().max(1) as f64).sqrt();
+                let clipped = p.samples.iter().filter(|v| v.abs() >= 0.999).count();
+                format!("pcm {} Hz x{} {} frames peak {peak:.3} rms {rms:.3} clipped {clipped}", p.rate, p.channels, p.frames())
+            }
+            Decodable::Mp3(b) => format!("mp3 {} bytes", b.len()),
+            Decodable::Silent => "silent".to_string(),
+        };
+        self.log.borrow_mut().push(format!("register #{h}: {what}"));
+        h
+    }
+    fn start(&mut self, sound: SoundHandle, o: &StartOpts) -> InstanceId {
+        let id = self.next;
+        self.next += 1;
+        self.log.borrow_mut().push(format!(
+            "start #{sound} as {id}: in {:.0} ms out {:?} loops {} vol {:.2} pan {:.2} env {}",
+            o.in_ms,
+            o.out_ms,
+            o.loops,
+            o.volume,
+            o.pan,
+            o.envelope.len()
+        ));
+        id
+    }
+    fn stop(&mut self, id: InstanceId) {
+        self.log.borrow_mut().push(format!("stop {id}"));
+    }
+    fn stop_all(&mut self) {
+        self.log.borrow_mut().push("stop all".to_string());
+    }
+    fn set_volume_pan(&mut self, id: InstanceId, volume: f32, pan: f32) {
+        self.log.borrow_mut().push(format!("mix {id}: vol {volume:.2} pan {pan:.2}"));
+    }
+}
+
 pub fn play(bytes: &[u8], frames: u32, input: &str, depth: usize) -> String {
     let mut p = Player::new(PlayerConfig { bench: true, fonts: true, ..PlayerConfig::default() });
+    let audio_log = Rc::new(RefCell::new(Vec::new()));
+    p.attach_audio(Box::new(LogAudio { log: audio_log.clone(), next: 1, sounds: 0 }));
     let mut out = String::new();
     if let Err(e) = p.push_bytes(bytes).and_then(|_| p.finish_bytes()) {
         let _ = writeln!(out, "decode: {e}");
@@ -50,6 +104,9 @@ pub fn play(bytes: &[u8], frames: u32, input: &str, depth: usize) -> String {
             }
         }
         p.step();
+        for l in audio_log.borrow_mut().drain(..) {
+            let _ = writeln!(out, "[{f}] audio {l}");
+        }
         for r in p.take_requests() {
             let _ = match r {
                 Request::Trace(t) => writeln!(out, "[{f}] trace {t}"),

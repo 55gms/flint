@@ -6,4 +6,10 @@ MIT OR Apache-2.0) is used as a reference. Any code adapted from Ruffle keeps
 its original notice, listed here and in a comment at the top of the file.
 
 Adapted files:
-(none yet)
+- crates/flint-audio/src/nellymoser.rs and nelly_tables.rs: adapted from
+  nellymoser-rs (https://github.com/ruffle-rs/nellymoser, commit d933486),
+  MIT License, Copyright (c) 2021 relrelb; based on nelly2pcm and FFmpeg,
+  Copyright (c) 2007 a840bda5870ba11f19698ff6eb9581dfb0f95fa5,
+  539459aeb7d425140b62a3ec7dbf6dc8e408a306 and
+  520e17cd55896441042b14df2566a6eb610ed444, Copyright (c) 2007 Loic Minier
+  and Benjamin Larsson. The full MIT notice is at the top of nellymoser.rs.

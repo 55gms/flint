@@ -229,6 +229,34 @@ pub struct SpriteDef {
     pub labels: Vec<(u16, String)>,
     /// Index 0 is frame 1.
     pub frame_actions: Vec<Vec<ActionRef>>,
+    /// How many of each frame's DoAction blocks came before any
+    /// PlaceObject in that frame: they queue ahead of the frame's new
+    /// clips' events, as tag order has it (index 0 is frame 1).
+    pub early_actions: Vec<u16>,
+    /// While building: the current frame has had a PlaceObject.
+    pub placed_in_frame: bool,
+    /// StartSound tags by frame (index 0 is frame 1).
+    pub frame_sounds: Vec<Vec<(CharacterId, SoundInfo)>>,
+    /// The timeline's sound stream (SoundStreamHead and its blocks).
+    pub stream: Option<StreamDef>,
+}
+
+/// A timeline's sound stream as read.
+#[derive(Debug, Clone)]
+pub struct StreamDef {
+    /// SWF format, rate, 16-bit and stereo fields.
+    pub format: u8,
+    pub rate: u8,
+    pub is_16bit: bool,
+    pub stereo: bool,
+    /// (frame, SoundStreamBlock body), in frame order.
+    pub blocks: Vec<(u16, Rc<[u8]>)>,
+}
+
+impl StreamDef {
+    pub fn has_block(&self, frame: u16) -> bool {
+        self.blocks.binary_search_by_key(&frame, |b| b.0).is_ok()
+    }
 }
 
 /// DefineText 1 and 2.

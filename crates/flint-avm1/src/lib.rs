@@ -470,6 +470,10 @@ pub trait Avm1Host {
     /// Volume (0-100 scale, can exceed) and pan for sounds owned by `owner`
     /// (None: global).
     fn set_sound_transform(&mut self, owner: Option<DisplayId>, volume: f64, pan: f64) {}
+    /// The (volume, pan) last set for `owner` (None: global).
+    fn sound_transform(&self, owner: Option<DisplayId>) -> (f64, f64) {
+        (100.0, 0.0)
+    }
     fn load_sound(&mut self, owner: ObjRef, url: &str, streaming: bool) {}
     /// Sound instances that finished since the last call.
     fn finished_sounds(&mut self) -> Vec<u32> {

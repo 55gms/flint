@@ -48,6 +48,17 @@ fn with(inner: &std::rc::Weak<RefCell<Inner>>, f: impl FnOnce(&mut Inner)) {
     handle_requests(&inner, &canvas, reqs);
 }
 
+/// A user gesture: the audio context may start.
+fn gesture(inner: &std::rc::Weak<RefCell<Inner>>) {
+    if let Some(i) = inner.upgrade() {
+        if let Ok(i) = i.try_borrow() {
+            if let Some(a) = &i.audio {
+                a.resume();
+            }
+        }
+    }
+}
+
 fn stage_xy(i: &mut Inner, e: &web_sys::MouseEvent) -> (f32, f32) {
     let r = i.canvas.get_bounding_client_rect();
     let x = (e.client_x() as f64 - r.left()) as f32 * i.dpr;
@@ -124,6 +135,7 @@ pub fn attach(inner: &Rc<RefCell<Inner>>) {
             return;
         }
         let _ = c2.focus();
+        gesture(&w);
         if let Some(pe) = e.dyn_ref::<web_sys::PointerEvent>() {
             let _ = c2.set_pointer_capture(pe.pointer_id());
         }
@@ -143,23 +155,38 @@ pub fn attach(inner: &Rc<RefCell<Inner>>) {
         if me.button() != 0 {
             return;
         }
+        gesture(&w);
         with(&w, |i| {
             let (x, y) = stage_xy(i, me);
             i.player.mouse_move(x, y);
             i.player.mouse_up();
         });
+        sync_text_focus(&w);
     }));
 
-    // Keys go to the movie when the canvas has focus or nothing does.
+    // The hidden text area that holds the keyboard while an input text
+    // field has focus, so mobile keyboards, IME and the clipboard work.
+    let ta = make_textarea(&canvas);
+    if let Some(ta) = &ta {
+        inner.borrow_mut().textarea = Some(ta.clone());
+    }
+
+    // Keys go to the movie when the canvas (or its text area) has focus,
+    // or nothing does.
     let has_keys = {
         let c = canvas.clone();
+        let ta = ta.clone();
         move || {
             let doc = web_sys::window().and_then(|w| w.document());
             match doc.and_then(|d| d.active_element()) {
                 None => true,
                 Some(a) => {
                     let ce: &web_sys::Element = c.as_ref();
-                    a == *ce || a.tag_name().eq_ignore_ascii_case("body")
+                    let on_ta = ta.as_ref().is_some_and(|t| {
+                        let te: &web_sys::Element = t.as_ref();
+                        a == *te
+                    });
+                    a == *ce || on_ta || a.tag_name().eq_ignore_ascii_case("body")
                 }
             }
         }
@@ -171,16 +198,82 @@ pub fn attach(inner: &Rc<RefCell<Inner>>) {
         let Some(ke) = e.dyn_ref::<web_sys::KeyboardEvent>() else {
             return;
         };
-        if !hk() || ke.ctrl_key() || ke.meta_key() {
+        if !hk() {
             return;
         }
+        gesture(&w);
         let code = flash_code(ke);
-        if swallow(code) {
+        // IME and virtual keyboards report their text through the text
+        // area's input event instead.
+        let composing = ke.is_composing() || ke.key_code() == 229 || ke.key() == "Unidentified" || ke.key() == "Process";
+        let in_field = w.upgrade().and_then(|i| i.try_borrow().ok().map(|i| i.player.text_input_focused())).unwrap_or(false);
+        let shortcut = ke.ctrl_key() || ke.meta_key();
+        let ch = if composing {
+            0
+        } else if shortcut {
+            // Ctrl+A selects the field; other shortcuts (copy, paste,
+            // reload …) stay with the browser.
+            if in_field && code == 65 { 'a' as u32 } else { 0 }
+        } else {
+            char_code(ke)
+        };
+        if swallow(code) || (in_field && !shortcut && !composing && ch != 0) || (in_field && shortcut && code == 65) {
             e.prevent_default();
         }
-        let ch = char_code(ke);
         with(&w, |i| i.player.key_down(code, ch));
+        sync_text_focus(&w);
     }));
+
+    if let Some(ta) = &ta {
+        let tt: web_sys::EventTarget = ta.clone().into();
+        let w = Rc::downgrade(inner);
+        let t2 = ta.clone();
+        list.push(listen(&tt, "input", move |e| {
+            let composing = e.dyn_ref::<web_sys::InputEvent>().is_some_and(|ie| ie.is_composing());
+            if composing {
+                return;
+            }
+            let v = t2.value();
+            t2.set_value("");
+            if !v.is_empty() {
+                with(&w, |i| i.player.paste_text(&v));
+            }
+        }));
+        let w = Rc::downgrade(inner);
+        let t2 = ta.clone();
+        list.push(listen(&tt, "compositionend", move |_| {
+            let v = t2.value();
+            t2.set_value("");
+            if !v.is_empty() {
+                with(&w, |i| i.player.paste_text(&v));
+            }
+        }));
+        let w = Rc::downgrade(inner);
+        list.push(listen(&tt, "paste", move |e| {
+            let Some(ce) = e.dyn_ref::<web_sys::ClipboardEvent>() else {
+                return;
+            };
+            e.prevent_default();
+            let text = ce.clipboard_data().and_then(|d| d.get_data("text").ok()).unwrap_or_default();
+            if !text.is_empty() {
+                with(&w, |i| i.player.paste_text(&text));
+            }
+        }));
+        for (name, cut) in [("copy", false), ("cut", true)] {
+            let w = Rc::downgrade(inner);
+            list.push(listen(&tt, name, move |e| {
+                let Some(ce) = e.dyn_ref::<web_sys::ClipboardEvent>() else {
+                    return;
+                };
+                let mut text = None;
+                with(&w, |i| text = if cut { i.player.cut_selection() } else { i.player.selected_text() });
+                if let (Some(t), Some(d)) = (text, ce.clipboard_data()) {
+                    let _ = d.set_data("text/plain", &t);
+                    e.prevent_default();
+                }
+            }));
+        }
+    }
 
     let w = Rc::downgrade(inner);
     list.push(listen(&wtarget, "keyup", move |e| {
@@ -195,5 +288,72 @@ pub fn attach(inner: &Rc<RefCell<Inner>>) {
         with(&w, |i| i.player.key_up(code, ch));
     }));
 
+    // Touch: pointer events already map touches to the mouse; a touch end
+    // is also a gesture that may start audio.
+    let w = Rc::downgrade(inner);
+    list.push(listen(&target, "touchend", move |_| gesture(&w)));
+
     inner.borrow_mut().listeners = list;
+}
+
+/// An off-screen text area for text entry.
+fn make_textarea(canvas: &web_sys::HtmlCanvasElement) -> Option<web_sys::HtmlTextAreaElement> {
+    let doc = web_sys::window()?.document()?;
+    let ta: web_sys::HtmlTextAreaElement = doc.create_element("textarea").ok()?.dyn_into().ok()?;
+    let st = ta.style();
+    for (k, v) in [
+        ("position", "fixed"),
+        ("left", "0"),
+        ("top", "0"),
+        ("width", "1px"),
+        ("height", "1px"),
+        ("opacity", "0"),
+        ("pointer-events", "none"),
+        ("resize", "none"),
+        ("border", "0"),
+        ("padding", "0"),
+        ("font-size", "16px"),
+    ] {
+        let _ = st.set_property(k, v);
+    }
+    let _ = ta.set_attribute("aria-hidden", "true");
+    let _ = ta.set_attribute("autocomplete", "off");
+    let _ = ta.set_attribute("autocapitalize", "off");
+    let _ = ta.set_attribute("spellcheck", "false");
+    let _ = ta.set_attribute("tabindex", "-1");
+    let parent = canvas.parent_node().or_else(|| doc.body().map(Into::into))?;
+    parent.append_child(&ta).ok()?;
+    Some(ta)
+}
+
+/// Moves the page's keyboard focus between the canvas and the text area
+/// as an input text field gains or loses focus in the movie.
+pub fn sync_text_focus(inner: &std::rc::Weak<RefCell<Inner>>) {
+    let Some(inner) = inner.upgrade() else {
+        return;
+    };
+    let Ok(i) = inner.try_borrow() else {
+        return;
+    };
+    let Some(ta) = i.textarea.clone() else {
+        return;
+    };
+    let want = i.player.text_input_focused();
+    let canvas = i.canvas.clone();
+    drop(i);
+    let doc = web_sys::window().and_then(|w| w.document());
+    let active = doc.and_then(|d| d.active_element());
+    let te: &web_sys::Element = ta.as_ref();
+    let ce: &web_sys::Element = canvas.as_ref();
+    let on_ta = active.as_ref().is_some_and(|a| a == te);
+    let on_canvas = active.as_ref().is_some_and(|a| a == ce);
+    if want && !on_ta && (on_canvas || active.is_none()) {
+        let _ = ta.focus();
+    } else if !want && on_ta {
+        let _ = canvas.focus();
+    }
+}
+
+pub fn remove_textarea(ta: &web_sys::HtmlTextAreaElement) {
+    ta.remove();
 }

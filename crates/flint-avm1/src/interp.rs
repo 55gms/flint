@@ -1734,7 +1734,10 @@ impl Avm1 {
                 let q = host.quality();
                 host.set_quality(if q == "LOW" { "HIGH" } else { "LOW" });
             }
-            I::StopSounds => host.stop_all_sounds(),
+            I::StopSounds => {
+                host.stop_all_sounds();
+                self.sounds.clear();
+            }
             I::SetTarget(path) => {
                 let p = path.clone();
                 self.set_target(host, fi, Value::String(p))?;

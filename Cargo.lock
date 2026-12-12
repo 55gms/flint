@@ -141,6 +141,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "flint-audio"
+version = "0.1.0"
+
+[[package]]
 name = "flint-avm1"
 version = "0.1.0"
 dependencies = [
@@ -153,6 +157,7 @@ name = "flint-census"
 version = "0.1.0"
 dependencies = [
  "flate2",
+ "flint-audio",
  "flint-core",
  "flint-swf",
  "lzma-rs",
@@ -166,6 +171,7 @@ name = "flint-core"
 version = "0.1.0"
 dependencies = [
  "flate2",
+ "flint-audio",
  "flint-avm1",
  "flint-swf",
  "ttf-parser",
@@ -198,6 +204,7 @@ dependencies = [
 name = "flint-web"
 version = "0.1.0"
 dependencies = [
+ "flint-audio",
  "flint-core",
  "flint-render",
  "flint-swf",

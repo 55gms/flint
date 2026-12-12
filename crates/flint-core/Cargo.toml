@@ -10,6 +10,7 @@ avm1 = ["dep:flint-avm1"]
 
 [dependencies]
 flint-swf = { path = "../flint-swf" }
+flint-audio = { path = "../flint-audio" }
 flint-avm1 = { path = "../flint-avm1", optional = true }
 ttf-parser = { version = "0.25", default-features = false, features = ["std"] }
 flate2 = { version = "1", default-features = false, features = ["rust_backend"] }

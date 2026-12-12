@@ -357,8 +357,10 @@ impl Player {
                     _ => None,
                 };
                 if let Some(def) = def {
-                    if n.script.button_state != state {
+                    let from = n.script.button_state;
+                    if from != state {
                         self.ctx().build_button(id, b, state);
+                        self.button_sound(id, b, from, state);
                     }
                     let blocks: Vec<ActionRef> =
                         def.actions.iter().filter(|(c, _)| c & condition != 0).map(|(_, a)| *a).collect();

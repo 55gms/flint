@@ -11,11 +11,34 @@ crate-type = ["cdylib", "rlib"]
 flint-core = { path = "../flint-core" }
 flint-render = { path = "../flint-render" }
 flint-swf = { path = "../flint-swf" }
+flint-audio = { path = "../flint-audio" }
 glow = "0.18"
 wasm-bindgen = "0.2"
 wasm-bindgen-futures = "0.4"
 js-sys = "0.3"
 web-sys = { version = "0.3", features = [
+  "AudioBuffer",
+  "AudioBufferSourceNode",
+  "AudioContext",
+  "AudioContextState",
+  "AudioDestinationNode",
+  "AudioNode",
+  "AudioParam",
+  "AudioScheduledSourceNode",
+  "BaseAudioContext",
+  "GainNode",
+  "StereoPannerNode",
+  "HtmlTextAreaElement",
+  "InputEvent",
+  "ClipboardEvent",
+  "DataTransfer",
+  "CompositionEvent",
+  "FocusEvent",
+  "Touch",
+  "TouchEvent",
+  "TouchList",
+  "WheelEvent",
+  "Node",
   "Blob",
   "BlobPropertyBag",
   "CanvasRenderingContext2d",

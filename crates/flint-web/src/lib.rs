@@ -4,6 +4,7 @@
 //! Events on the canvas: `flint:firstframe` (`detail.ms`, from `load` to the
 //! first frame drawn), `flint:loaded`, `flint:error` (`detail.message`).
 
+mod audio;
 mod fetch;
 mod images;
 mod input;
@@ -38,6 +39,10 @@ struct Inner {
     cursor: &'static str,
     /// Where device fonts are fetched from (`fonts/<name>.ttf`).
     font_base: String,
+    /// The WebAudio context, resumed on the first user gesture.
+    audio: Option<audio::AudioControl>,
+    /// The hidden text area used while an input text field has focus.
+    textarea: Option<web_sys::HtmlTextAreaElement>,
 }
 
 fn now() -> f64 {
@@ -225,6 +230,13 @@ impl FlintPlayer {
             fonts: true,
         });
         player.attach_backend(Box::new(GlBackend::new(gl)));
+        let audio = match audio::WebAudio::new() {
+            Some((backend, control)) => {
+                player.attach_audio(Box::new(backend));
+                Some(control)
+            }
+            None => None,
+        };
         let inner = Rc::new(RefCell::new(Inner {
             player,
             canvas,
@@ -242,6 +254,8 @@ impl FlintPlayer {
             listeners: Vec::new(),
             cursor: "default",
             font_base,
+            audio,
+            textarea: None,
         }));
         input::attach(&inner);
         let weak = Rc::downgrade(&inner);
@@ -262,6 +276,7 @@ impl FlintPlayer {
                 dispatch(&canvas, "flint:firstframe", obj(&[("ms", ms.into())]));
             }
             handle_requests(&inner, &canvas, reqs);
+            input::sync_text_focus(&Rc::downgrade(&inner));
             schedule(&inner);
         });
         inner.borrow_mut().raf = Some(cb);
@@ -308,11 +323,26 @@ impl FlintPlayer {
     }
 
     pub fn play(&self) {
-        self.inner.borrow_mut().playing = true;
+        let mut i = self.inner.borrow_mut();
+        i.playing = true;
+        if let Some(a) = &i.audio {
+            a.resume();
+        }
     }
 
     pub fn pause(&self) {
-        self.inner.borrow_mut().playing = false;
+        let mut i = self.inner.borrow_mut();
+        i.playing = false;
+        if let Some(a) = &i.audio {
+            a.suspend();
+        }
+    }
+
+    /// Mutes or unmutes the movie's sound.
+    pub fn set_muted(&self, muted: bool) {
+        if let Some(b) = self.inner.borrow_mut().player.audio_backend_mut() {
+            b.set_muted(muted);
+        }
     }
 
     /// Advances one frame and draws it.
@@ -351,6 +381,9 @@ impl FlintPlayer {
         use flint_core::sheet;
         let mut i = self.inner.borrow_mut();
         i.sheet = true;
+        if let Some(a) = &i.audio {
+            a.suspend();
+        }
         i.playing = false;
         i.fit();
         let vp = Viewport { width_px: i.size.0, height_px: i.size.1, dpr: i.dpr };
@@ -387,5 +420,11 @@ impl FlintPlayer {
             let _ = w.cancel_animation_frame(id);
         }
         i.raf = None;
+        if let Some(a) = i.audio.take() {
+            a.close();
+        }
+        if let Some(t) = i.textarea.take() {
+            input::remove_textarea(&t);
+        }
     }
 }

@@ -2,7 +2,7 @@
 //! timelines, the drawing API, hit tests, time and the page.
 
 use flint_avm1::{
-    Avm1, Avm1Host, BlockRef, Broadcaster, ClipProp, DisplayId, DisplayKind, DrawCmd, FrameRef, HostEvent, TextFormatData, TextProp, Value,
+    Avm1, Avm1Host, BlockRef, Broadcaster, ClipProp, DisplayId, DisplayKind, DrawCmd, FrameRef, HostEvent, SoundStart, SwfId, TextFormatData, TextProp, Value,
 };
 
 use crate::display::{ClipState, NodeId, NodeKind, Xform};
@@ -97,6 +97,7 @@ impl Player {
             return;
         };
         avm.run_timers(self);
+        avm.run_sound_complete(self);
         avm.run_queue(self);
         self.report(&mut avm);
         self.avm = Some(avm);
@@ -1153,6 +1154,49 @@ impl Avm1Host for Player {
         if let Some(n) = self.tree.get_mut(unpack(d)) {
             n.script.disabled = !enabled;
         }
+    }
+
+    fn sound_lookup(&self, d: Option<DisplayId>, name: &str) -> Option<(SwfId, u16)> {
+        let _ = d;
+        let id = if self.version() <= 6 { self.library.exported_ci(name) } else { self.library.exported(name) }?;
+        match self.library.get(id) {
+            Some(Character::Sound(_)) => Some((0, id)),
+            _ => None,
+        }
+    }
+
+    fn sound_start(&mut self, s: SoundStart) -> Option<u32> {
+        let owner = s.owner.map(unpack);
+        let loops = if s.loops == 0 { 1 } else { s.loops };
+        self.script_start_sound(s.sound.1, owner, s.offset_s, loops)
+    }
+
+    fn sound_stop(&mut self, instance: Option<u32>, sound: Option<(SwfId, u16)>, owner: Option<DisplayId>) {
+        self.script_stop_sound(instance, sound.map(|s| s.1), owner.map(unpack));
+    }
+
+    fn stop_all_sounds(&mut self) {
+        Player::stop_all_sounds(self);
+    }
+
+    fn sound_position(&self, instance: u32) -> Option<f64> {
+        self.sound_position_ms(instance)
+    }
+
+    fn sound_duration(&self, sound: (SwfId, u16)) -> f64 {
+        self.sound_duration_ms(sound.1)
+    }
+
+    fn set_sound_transform(&mut self, owner: Option<DisplayId>, volume: f64, pan: f64) {
+        Player::set_sound_transform(self, owner.map(unpack), volume, pan);
+    }
+
+    fn sound_transform(&self, owner: Option<DisplayId>) -> (f64, f64) {
+        Player::sound_transform(self, owner.map(unpack))
+    }
+
+    fn finished_sounds(&mut self) -> Vec<u32> {
+        self.take_finished_sounds()
     }
 
     fn mouse_position(&self) -> (f64, f64) {

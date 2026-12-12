@@ -2,6 +2,7 @@
 //! It never touches the browser; each frame it emits a `CommandList` that a
 //! `RenderBackend` draws.
 
+mod audio;
 #[cfg(feature = "avm1")]
 mod avm;
 pub mod bitmap;
@@ -183,6 +184,7 @@ pub struct Player {
     selecting: bool,
     /// A unit square, for text field boxes, carets and clipping.
     unit_square: Option<Rc<library::ShapeDef>>,
+    audio: audio::Audio,
     #[cfg(feature = "avm1")]
     avm: Option<Box<flint_avm1::Avm1>>,
 }
@@ -261,6 +263,7 @@ impl Player {
             focus: None,
             selecting: false,
             unit_square: None,
+            audio: audio::Audio::default(),
             #[cfg(feature = "avm1")]
             avm: Some(Box::new(flint_avm1::Avm1::new())),
         }
@@ -394,6 +397,10 @@ impl Player {
                 let sprite = build_sprite(&mut self.library, *id, *frame_count, tags, rec.offset, version);
                 self.library.insert(*id, Character::Sprite(Rc::new(sprite)));
             }
+            Tag::DefineSound { id, .. } => {
+                frame_tag(&mut self.library, &mut self.root, &tag, version);
+                self.audio.preload.push(*id);
+            }
             _ => frame_tag(&mut self.library, &mut self.root, &tag, version),
         }
     }
@@ -437,6 +444,7 @@ impl Player {
             instances: &mut self.instances,
             init: &mut self.init,
             version,
+            sounds: &mut self.audio.cmds,
         }
     }
 
@@ -453,8 +461,9 @@ impl Player {
         let mut c = self.ctx();
         c.exec.push(root);
         c.events.push(ScriptEvent::Created { node: root, init: Vec::new(), construct: Vec::new() });
+        c.frame_actions_part(root, 1, frame::Part::Early);
         c.goto_frame(root, 1, false);
-        c.frame_actions(root, 1);
+        c.frame_actions_part(root, 1, frame::Part::Late);
         c.clip_event(root, events::ClipEvent::Load);
         if let Some(n) = self.tree.get_mut(root) {
             n.script.initialized = true;
@@ -462,10 +471,7 @@ impl Player {
         self.started = true;
         self.run_scripts();
         self.sync_bound_fields();
-        if let Some(f) = self.focused_field() {
-            // The caret blinks: a cached ancestor must redraw.
-            self.tree.mark_dirty(f);
-        }
+        self.update_audio();
         self.end_frame();
     }
 
@@ -480,6 +486,11 @@ impl Player {
         }
         self.run_scripts();
         self.sync_bound_fields();
+        self.update_audio();
+        if let Some(f) = self.focused_field() {
+            // The caret blinks: a cached ancestor must redraw.
+            self.tree.mark_dirty(f);
+        }
         self.end_frame();
     }
 
@@ -1161,9 +1172,15 @@ fn filter_padding(filters: &[flint_swf::Filter]) -> (f32, f32) {
 fn frame_tag(lib: &mut Library, sprite: &mut SpriteDef, tag: &Tag, version: u8) {
     let tl = &mut sprite.timeline;
     match tag {
-        Tag::PlaceObject(p) => tl.place(p, version, lib),
+        Tag::PlaceObject(p) => {
+            tl.place(p, version, lib);
+            sprite.placed_in_frame = true;
+        }
         Tag::RemoveObject { depth, .. } => tl.remove(*depth),
-        Tag::ShowFrame => tl.show_frame(),
+        Tag::ShowFrame => {
+            tl.show_frame();
+            sprite.placed_in_frame = false;
+        }
         Tag::FrameLabel { name, .. } => sprite.labels.push((tl.building_frame(), name.decode(version).into_owned())),
         Tag::DoAction(bytes) => {
             let f = tl.building_frame() as usize;
@@ -1172,6 +1189,38 @@ fn frame_tag(lib: &mut Library, sprite: &mut SpriteDef, tag: &Tag, version: u8) 
             }
             let r = lib.add_actions(bytes);
             sprite.frame_actions[f - 1].push(r);
+            if !sprite.placed_in_frame {
+                if sprite.early_actions.len() < f {
+                    sprite.early_actions.resize(f, 0);
+                }
+                sprite.early_actions[f - 1] += 1;
+            }
+        }
+        Tag::StartSound { id, info } => {
+            let f = tl.building_frame() as usize;
+            if sprite.frame_sounds.len() < f {
+                sprite.frame_sounds.resize(f, Vec::new());
+            }
+            sprite.frame_sounds[f - 1].push((*id, info.clone()));
+        }
+        Tag::SoundStreamHead { format, rate, is_16bit, stereo, .. } => {
+            if sprite.stream.is_none() {
+                sprite.stream = Some(library::StreamDef {
+                    format: *format,
+                    rate: *rate,
+                    is_16bit: *is_16bit,
+                    stereo: *stereo,
+                    blocks: Vec::new(),
+                });
+            }
+        }
+        Tag::SoundStreamBlock(data) => {
+            let f = tl.building_frame();
+            if let Some(s) = sprite.stream.as_mut() {
+                if s.blocks.last().is_none_or(|b| b.0 < f) {
+                    s.blocks.push((f, Rc::from(*data)));
+                }
+            }
         }
         _ => {
             lib.define(tag, version);

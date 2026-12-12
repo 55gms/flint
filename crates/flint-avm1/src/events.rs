@@ -163,6 +163,22 @@ impl Avm1 {
         }
     }
 
+    /// onSoundComplete for the Sound objects whose instances ended.
+    pub fn run_sound_complete(&mut self, host: &mut dyn Avm1Host) {
+        let done = host.finished_sounds();
+        if done.is_empty() {
+            return;
+        }
+        let name = self.intern("onSoundComplete");
+        for id in done {
+            let Some(o) = self.sounds.remove(&id) else {
+                continue;
+            };
+            self.call_handler(host, o, name, &[]);
+            self.run_queue(host);
+        }
+    }
+
     /// Adds a timer; returns its id.
     pub fn add_timer(&mut self, mut t: Timer) -> u32 {
         t.id = self.next_timer;
