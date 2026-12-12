@@ -118,7 +118,9 @@ impl Inner {
         let dt = self.last_ts.map(|l| ts - l).unwrap_or(0.0);
         self.last_ts = Some(ts);
         self.player.tick(if self.playing { dt } else { 0.0 });
-        self.draw();
+        if self.first_frame_ms.is_none() || !self.player.images_pending() {
+            self.draw();
+        }
     }
 }
 

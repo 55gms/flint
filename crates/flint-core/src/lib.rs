@@ -656,6 +656,13 @@ impl Player {
         }
     }
 
+    /// The frame shown now has images still decoding: the page should keep
+    /// the last picture rather than show it with holes.
+    pub fn images_pending(&self) -> bool {
+        let lib = &self.library;
+        self.pending_images.iter().any(|id| matches!(lib.bitmap(*id).map(|b| b.state()), Some(bitmap::BitmapState::Pending)))
+    }
+
     /// Runs exactly one frame (the dev viewer's step).
     pub fn step(&mut self) {
         if !self.started {
