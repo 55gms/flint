@@ -29,6 +29,16 @@ struct Inst {
     _ended: Option<Closure<dyn FnMut()>>,
 }
 
+/// The browser must not call `_ended` once it is gone: a stopped source
+/// still fires `ended`, later.
+impl Drop for Inst {
+    fn drop(&mut self) {
+        if let Some(src) = &self.src {
+            sched(src).set_onended(None);
+        }
+    }
+}
+
 struct Shared {
     ctx: web_sys::AudioContext,
     master: web_sys::GainNode,
@@ -69,8 +79,8 @@ impl AudioControl {
         if let Some(s) = self.0.upgrade() {
             if let Ok(mut s) = s.try_borrow_mut() {
                 for (_, i) in s.instances.drain() {
-                    if let Some(src) = i.src {
-                        let _ = sched(&src).stop();
+                    if let Some(src) = &i.src {
+                        let _ = sched(src).stop();
                     }
                 }
                 let _ = s.ctx.close();
@@ -280,8 +290,7 @@ impl AudioBackend for WebAudio {
         let mut s = self.0.borrow_mut();
         if let Some(i) = s.instances.remove(&id) {
             if let Some(src) = &i.src {
-                sched(src).set_onended(None);
-                let _ = sched(&src).stop();
+                let _ = sched(src).stop();
             }
             let _ = i.gain.disconnect();
         }
@@ -291,8 +300,7 @@ impl AudioBackend for WebAudio {
         let mut s = self.0.borrow_mut();
         for (_, i) in s.instances.drain() {
             if let Some(src) = &i.src {
-                sched(src).set_onended(None);
-                let _ = sched(&src).stop();
+                let _ = sched(src).stop();
             }
             let _ = i.gain.disconnect();
         }
