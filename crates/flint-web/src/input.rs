@@ -23,7 +23,7 @@ impl Listener {
     }
 }
 
-fn listen(target: &web_sys::EventTarget, name: &'static str, f: impl FnMut(web_sys::Event) + 'static) -> Listener {
+pub(crate) fn listen(target: &web_sys::EventTarget, name: &'static str, f: impl FnMut(web_sys::Event) + 'static) -> Listener {
     let f = Closure::<dyn FnMut(web_sys::Event)>::new(f);
     let _ = target.add_event_listener_with_callback(name, f.as_ref().unchecked_ref());
     Listener { target: target.clone(), name, f }

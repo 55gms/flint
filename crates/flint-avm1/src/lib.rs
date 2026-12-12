@@ -284,7 +284,7 @@ pub enum LoadKind {
     Movie { target: LoadTarget, loader: Option<ObjRef> },
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub enum LoadTarget {
     Clip(DisplayId),
     Level(i32),
@@ -521,6 +521,10 @@ pub trait Avm1Host {
     }
     fn load_url(&mut self, url: &str, method: &str, data: Option<String>, kind: LoadKind) {}
     fn unload_movie(&mut self, target: LoadTarget) {}
+    /// Bytes loaded and total of a movie load into `target`, once started.
+    fn load_progress(&self, target: LoadTarget) -> Option<(f64, f64)> {
+        None
+    }
     fn storage_get(&self, key: &str) -> Option<String> {
         None
     }

@@ -70,6 +70,9 @@ web-sys = { version = "0.3", features = [
   "ReadableStream",
   "ReadableStreamDefaultReader",
   "Response",
+  "RequestInit",
+  "Headers",
+  "Storage",
   "WebGl2RenderingContext",
   "Window",
 ] }

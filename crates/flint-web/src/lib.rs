@@ -8,6 +8,7 @@ mod audio;
 mod fetch;
 mod images;
 mod input;
+mod storage;
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -173,6 +174,23 @@ pub(crate) fn handle_requests(inner: &Rc<RefCell<Inner>>, canvas: &web_sys::Html
                 dispatch(canvas, "flint:error", obj(&[("kind", kind.into()), ("message", message.into())]));
             }
             Request::Trace(m) => web_sys::console::log_1(&format!("trace: {m}").into()),
+            Request::Load { id, url, method, body } => {
+                // Relative to the movie's URL; any origin (no policy files).
+                let base = inner.borrow().player.url().to_string();
+                let abs = web_sys::Url::new_with_base(&url, &base).map(|u| u.href()).unwrap_or(url);
+                let weak = Rc::downgrade(inner);
+                wasm_bindgen_futures::spawn_local(async move {
+                    let r = fetch::fetch_all(&abs, &method, body.as_deref()).await;
+                    if let Err(e) = &r {
+                        web_sys::console::warn_1(&format!("flint: load {abs}: {e}").into());
+                    }
+                    if let Some(i) = weak.upgrade() {
+                        if let Ok(mut i) = i.try_borrow_mut() {
+                            i.player.load_done(id, r);
+                        }
+                    }
+                });
+            }
         }
     }
 }
@@ -225,6 +243,8 @@ impl FlintPlayer {
             epoch_ms: if bench { 1_262_304_000_000.0 } else { date.get_time() },
             tz_offset_min: if bench { 0.0 } else { -date.get_timezone_offset() },
             url: String::new(),
+            movie_url: opt("movieUrl").and_then(|v| v.as_string()).unwrap_or_default(),
+            storage: Box::new(storage::WebStorage::new()),
             wall_clock: Some(wall),
             random: Some(random),
             fonts: true,
@@ -258,6 +278,8 @@ impl FlintPlayer {
             textarea: None,
         }));
         input::attach(&inner);
+        let flush = storage::attach_flush(&inner);
+        inner.borrow_mut().listeners.extend(flush);
         let weak = Rc::downgrade(&inner);
         let cb = Closure::<dyn FnMut(f64)>::new(move |ts: f64| {
             let Some(inner) = weak.upgrade() else {
@@ -412,6 +434,9 @@ impl FlintPlayer {
 
     pub fn destroy(&self) {
         let mut i = self.inner.borrow_mut();
+        if !i.destroyed {
+            i.player.flush_shared_objects();
+        }
         i.destroyed = true;
         for l in std::mem::take(&mut i.listeners) {
             l.remove();

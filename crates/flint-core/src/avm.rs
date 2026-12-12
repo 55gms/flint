@@ -1,8 +1,11 @@
 //! The player as AVM1's host: display objects by id, their properties,
 //! timelines, the drawing API, hit tests, time and the page.
 
+use std::collections::HashMap;
+
 use flint_avm1::{
-    Avm1, Avm1Host, BlockRef, Broadcaster, ClipProp, DisplayId, DisplayKind, DrawCmd, FrameRef, HostEvent, SoundStart, SwfId, TextFormatData, TextProp, Value,
+    Avm1, Avm1Host, BlockRef, Broadcaster, ClipProp, DisplayId, DisplayKind, DrawCmd, FrameRef, HostEvent, LoadKind, LoadTarget, SoundStart, SwfId,
+    TextFormatData, TextProp, Value,
 };
 
 use crate::display::{ClipState, NodeId, NodeKind, Xform};
@@ -77,7 +80,107 @@ fn compose(x: &Xform, tx: f32, ty: f32) -> Matrix {
     }
 }
 
+/// Fetches the page is doing for scripts.
+#[derive(Default)]
+pub struct Loads {
+    pub next: u32,
+    pub pending: HashMap<u32, LoadKind>,
+    /// Finished fetches, handled at the start of the next tick.
+    pub done: Vec<(u32, Result<Vec<u8>, String>)>,
+    /// Bytes loaded and total of movie loads, by target.
+    pub progress: HashMap<(bool, u64), (f64, f64)>,
+}
+
+fn target_key(t: &LoadTarget) -> (bool, u64) {
+    match *t {
+        LoadTarget::Clip(d) => (false, d),
+        LoadTarget::Level(n) => (true, n as i64 as u64),
+    }
+}
+
+/// What a loaded movie file is.
+fn movie_kind(b: &[u8]) -> Option<&'static str> {
+    match b {
+        [b'F' | b'C' | b'Z', b'W', b'S', ..] => Some("swf"),
+        [0xFF, 0xD8, ..] => Some("jpeg"),
+        [0x89, b'P', b'N', b'G', ..] => Some("png"),
+        [b'G', b'I', b'F', ..] => Some("gif"),
+        _ => None,
+    }
+}
+
 impl Player {
+    /// `_url` and SharedObject keys: the configured movie URL, else the
+    /// URL the movie came from.
+    fn shown_url(&self) -> String {
+        if self.config.movie_url.is_empty() { self.config.url.clone() } else { self.config.movie_url.clone() }
+    }
+
+    /// Takes a clip's loaded content away (loadMovie, unloadMovie): its
+    /// children go and it becomes an empty clip.
+    fn empty_clip(&mut self, id: NodeId) {
+        let Some(n) = self.tree.get(id) else {
+            return;
+        };
+        if !matches!(n.kind, NodeKind::Clip(_)) || n.parent.is_none() {
+            return;
+        }
+        let kids: Vec<NodeId> = self.tree.children(id).collect();
+        for k in kids {
+            self.ctx().remove_node(k);
+        }
+        if let Some(n) = self.tree.get_mut(id) {
+            n.kind = NodeKind::Clip(ClipState { sprite: EMPTY_SPRITE, frame: 1, playing: false });
+        }
+        self.tree.mark_dirty(id);
+    }
+
+    /// Hands finished fetches to the scripts that asked for them.
+    ///
+    /// Loaded movies are not run: a clip that loads one is emptied and
+    /// the MovieClipLoader events fire (see the ledger's ruling on child
+    /// SWFs). Every movie load in the corpus fetches an ad or a tracking
+    /// pixel from a server that is gone.
+    fn finish_loads(&mut self, avm: &mut Avm1) {
+        if self.loads.done.is_empty() {
+            return;
+        }
+        for (id, result) in std::mem::take(&mut self.loads.done) {
+            let Some(kind) = self.loads.pending.remove(&id) else {
+                continue;
+            };
+            match kind {
+                LoadKind::Data(o) => {
+                    let text = result.ok().map(|b| String::from_utf8_lossy(&b).into_owned());
+                    avm.data_loaded(self, o, text);
+                }
+                LoadKind::Variables(d) => {
+                    if let Ok(b) = result {
+                        avm.variables_loaded(self, d, &String::from_utf8_lossy(&b));
+                    }
+                }
+                LoadKind::Movie { target, loader } => {
+                    let key = target_key(&target);
+                    match result.as_ref().ok().and_then(|b| movie_kind(b).map(|_| b.len() as f64)) {
+                        Some(len) => {
+                            self.loads.progress.insert(key, (len, len));
+                            if let LoadTarget::Clip(d) = target {
+                                self.empty_clip(unpack(d));
+                            }
+                            avm.movie_loaded(self, target, loader, Some(len));
+                        }
+                        None => {
+                            self.loads.progress.remove(&key);
+                            avm.movie_loaded(self, target, loader, None);
+                        }
+                    }
+                }
+            }
+        }
+        avm.run_queue(self);
+        self.report(avm);
+    }
+
     /// Runs every queued script event to completion.
     pub(crate) fn run_scripts(&mut self) {
         if self.script_events.is_empty() {
@@ -96,6 +199,7 @@ impl Player {
         let Some(mut avm) = self.avm.take() else {
             return;
         };
+        self.finish_loads(&mut avm);
         avm.run_timers(self);
         avm.run_sound_complete(self);
         avm.run_queue(self);
@@ -397,7 +501,7 @@ impl Avm1Host for Player {
                 Value::from(if t.is_empty() { "/".to_string() } else { t })
             }
             ClipProp::DropTarget => Value::str(""),
-            ClipProp::Url => Value::from(self.config.url.clone()),
+            ClipProp::Url => Value::from(self.shown_url()),
             ClipProp::HighQuality => Value::Number(match self.config.quality {
                 crate::Quality::Low => 0.0,
                 crate::Quality::Medium => 1.0,
@@ -1262,7 +1366,50 @@ impl Avm1Host for Player {
     }
 
     fn movie_url(&self, _swf: u32) -> String {
-        self.config.url.clone()
+        self.shown_url()
+    }
+
+    fn load_url(&mut self, url: &str, method: &str, data: Option<String>, kind: LoadKind) {
+        let id = self.loads.next;
+        self.loads.next = self.loads.next.wrapping_add(1).max(1);
+        let post = method.eq_ignore_ascii_case("POST");
+        let mut url = url.to_string();
+        let mut body = None;
+        if let Some(d) = data {
+            if post {
+                body = Some(d);
+            } else if !d.is_empty() {
+                url.push(if url.contains('?') { '&' } else { '?' });
+                url.push_str(&d);
+            }
+        }
+        if let LoadKind::Movie { target, .. } = &kind {
+            self.loads.progress.insert(target_key(target), (0.0, 0.0));
+        }
+        self.loads.pending.insert(id, kind);
+        self.requests.push(Request::Load { id, url, method: if post { "POST".into() } else { "GET".into() }, body });
+    }
+
+    fn unload_movie(&mut self, target: LoadTarget) {
+        if let LoadTarget::Clip(d) = target {
+            self.empty_clip(unpack(d));
+        }
+    }
+
+    fn load_progress(&self, target: LoadTarget) -> Option<(f64, f64)> {
+        self.loads.progress.get(&target_key(&target)).copied()
+    }
+
+    fn storage_get(&self, key: &str) -> Option<String> {
+        self.config.storage.get(key)
+    }
+
+    fn storage_set(&mut self, key: &str, value: &str) -> bool {
+        self.config.storage.set(key, value)
+    }
+
+    fn storage_remove(&mut self, key: &str) {
+        self.config.storage.remove(key)
     }
 
     fn quality(&self) -> String {

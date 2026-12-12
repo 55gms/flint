@@ -31,3 +31,22 @@ pub async fn stream(url: &str, mut chunk: impl FnMut(&[u8]) -> Result<(), String
         chunk(&bytes)?;
     }
 }
+
+/// Fetches `url` whole (GET, or POST with a form-encoded `body`).
+pub async fn fetch_all(url: &str, method: &str, body: Option<&str>) -> Result<Vec<u8>, String> {
+    let window = web_sys::window().ok_or("no window")?;
+    let init = web_sys::RequestInit::new();
+    init.set_method(method);
+    if let Some(b) = body {
+        init.set_body(&JsValue::from_str(b));
+        let headers = web_sys::Headers::new().map_err(err)?;
+        headers.set("Content-Type", "application/x-www-form-urlencoded").map_err(err)?;
+        init.set_headers(&headers);
+    }
+    let resp: web_sys::Response = JsFuture::from(window.fetch_with_str_and_init(url, &init)).await.map_err(err)?.unchecked_into();
+    if !resp.ok() {
+        return Err(format!("HTTP {} for {url}", resp.status()));
+    }
+    let buf = JsFuture::from(resp.array_buffer().map_err(err)?).await.map_err(err)?;
+    Ok(js_sys::Uint8Array::new(&buf).to_vec())
+}

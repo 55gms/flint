@@ -17,6 +17,7 @@ pub mod library;
 pub mod morph;
 pub mod render;
 pub mod sheet;
+pub mod storage;
 pub mod text;
 mod fields;
 pub mod timeline;
@@ -63,8 +64,15 @@ pub struct PlayerConfig {
     /// timezone's offset from UTC in minutes.
     pub epoch_ms: f64,
     pub tz_offset_min: f64,
-    /// The page URL the movie came from (`_url`, SharedObject paths).
+    /// The URL the movie was fetched from: relative loads resolve
+    /// against it.
     pub url: String,
+    /// The URL `_url` reports and SharedObject keys are computed from.
+    /// Pages that move a game from Ruffle set it to the URL Ruffle was
+    /// given, so existing saves keep their keys. Empty: `url`.
+    pub movie_url: String,
+    /// SharedObject storage.
+    pub storage: Box<dyn storage::Storage>,
     /// Wall clock for script timeouts (ms, any origin).
     pub wall_clock: Option<fn() -> f64>,
     /// Random numbers in [0, 1) outside bench mode.
@@ -83,6 +91,8 @@ impl Default for PlayerConfig {
             epoch_ms: 0.0,
             tz_offset_min: 0.0,
             url: String::new(),
+            movie_url: String::new(),
+            storage: Box::new(storage::MemoryStorage::default()),
             wall_clock: None,
             random: None,
             fonts: false,
@@ -104,6 +114,9 @@ pub enum Request {
     /// Fetch device font `fonts/<file>.ttf` and pass it to
     /// `add_device_font(face, bytes)`.
     LoadFont { face: usize, file: &'static str },
+    /// Fetch `url` (relative to the movie's URL) and pass the body to
+    /// `load_done(id, …)`. `body` is sent with POST.
+    Load { id: u32, url: String, method: String, body: Option<String> },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -161,6 +174,8 @@ pub struct Player {
     /// Stage pixels.
     mouse: (f32, f32),
     mouse_down: bool,
+    /// The mouse has been over the stage (until then nothing is picked).
+    mouse_seen: bool,
     hover: Option<NodeId>,
     pressed: Option<NodeId>,
     keys: [bool; 256],
@@ -187,6 +202,8 @@ pub struct Player {
     audio: audio::Audio,
     #[cfg(feature = "avm1")]
     avm: Option<Box<flint_avm1::Avm1>>,
+    #[cfg(feature = "avm1")]
+    loads: avm::Loads,
 }
 
 /// What a registered shape was made from.
@@ -249,6 +266,7 @@ impl Player {
             rng: 0x2545_F491_4F6C_DD1D,
             mouse: (0.0, 0.0),
             mouse_down: false,
+            mouse_seen: false,
             hover: None,
             pressed: None,
             keys: [false; 256],
@@ -266,6 +284,8 @@ impl Player {
             audio: audio::Audio::default(),
             #[cfg(feature = "avm1")]
             avm: Some(Box::new(flint_avm1::Avm1::new())),
+            #[cfg(feature = "avm1")]
+            loads: avm::Loads::default(),
         }
     }
 
@@ -485,6 +505,7 @@ impl Player {
             self.ctx().run_frame(id);
         }
         self.run_scripts();
+        self.frame_hover();
         self.sync_bound_fields();
         self.update_audio();
         if let Some(f) = self.focused_field() {
@@ -645,9 +666,38 @@ impl Player {
         (x / 20.0, y / 20.0)
     }
 
-    /// The URL the movie was loaded from (`_url`, SharedObject paths).
+    /// The URL the movie was fetched from (relative loads).
     pub fn set_url(&mut self, url: &str) {
         self.config.url = url.to_string();
+    }
+
+    /// The URL the movie was fetched from.
+    pub fn url(&self) -> &str {
+        &self.config.url
+    }
+
+    /// The URL `_url` reports and SharedObject keys use (see
+    /// `PlayerConfig::movie_url`).
+    pub fn set_movie_url(&mut self, url: &str) {
+        self.config.movie_url = url.to_string();
+    }
+
+    /// The page finished a `Request::Load`: the body, or why it failed.
+    pub fn load_done(&mut self, id: u32, result: Result<Vec<u8>, String>) {
+        #[cfg(feature = "avm1")]
+        self.loads.done.push((id, result));
+        #[cfg(not(feature = "avm1"))]
+        let _ = (id, result);
+    }
+
+    /// Writes every SharedObject to storage (the page is being hidden or
+    /// closed), as Ruffle does on unload.
+    pub fn flush_shared_objects(&mut self) {
+        #[cfg(feature = "avm1")]
+        if let Some(mut avm) = self.avm.take() {
+            avm.flush_shared_objects(self);
+            self.avm = Some(avm);
+        }
     }
 
     /// Takes what the page must do since the last call.

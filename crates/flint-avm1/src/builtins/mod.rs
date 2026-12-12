@@ -52,6 +52,10 @@ pub fn undef(_: &mut Avm1, _: &mut dyn Avm1Host, _: Value, _: &[Value]) -> Res<V
     Ok(Value::Undefined)
 }
 
+pub fn ret_null(_: &mut Avm1, _: &mut dyn Avm1Host, _: Value, _: &[Value]) -> Res<Value> {
+    Ok(Value::Null)
+}
+
 pub fn ret_this(_: &mut Avm1, _: &mut dyn Avm1Host, this: Value, _: &[Value]) -> Res<Value> {
     Ok(this)
 }

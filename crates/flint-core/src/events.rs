@@ -438,9 +438,27 @@ impl Player {
         }
     }
 
+    /// Each frame, a still mouse picks again when nothing is hovered or
+    /// the hovered object went away or was hidden (Ruffle's
+    /// `update_mouse_state` after a frame): a button that appears under
+    /// the pointer gets its rollOver without the mouse moving.
+    pub(crate) fn frame_hover(&mut self) {
+        if !self.mouse_seen || !self.started {
+            return;
+        }
+        if let Some(h) = self.hover {
+            if self.tree.get(h).is_some_and(|n| !n.script.removed && n.visible) {
+                return;
+            }
+        }
+        self.update_hover();
+        self.run_scripts();
+    }
+
     /// The mouse moved to stage pixel (x, y).
     pub fn mouse_move(&mut self, x: f32, y: f32) {
         self.mouse = (x, y);
+        self.mouse_seen = true;
         if !self.started {
             return;
         }

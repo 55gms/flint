@@ -135,7 +135,12 @@ fn main() -> ExitCode {
             let bytes = std::fs::read(&e.path).map_err(|err| format!("{}: {err}", e.path.display()))?;
             let frames = arg(&args, "--frames", "100").parse().unwrap_or(100);
             let depth = arg(&args, "--depth", "3").parse().unwrap_or(3);
-            print!("{}", play::play(&bytes, frames, &arg(&args, "--input", ""), depth));
+            let url = arg(&args, "--url", &format!("file:///{id}.swf"));
+            let seed = match arg(&args, "--seed", "").as_str() {
+                "" => None,
+                f => Some(std::fs::read_to_string(f).map_err(|err| format!("{f}: {err}"))?),
+            };
+            print!("{}", play::play(&bytes, frames, &arg(&args, "--input", ""), depth, &url, seed.as_deref()));
             Ok(true)
         }),
         _ => {

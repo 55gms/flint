@@ -61,8 +61,47 @@ impl AudioBackend for LogAudio {
     }
 }
 
-pub fn play(bytes: &[u8], frames: u32, input: &str, depth: usize) -> String {
-    let mut p = Player::new(PlayerConfig { bench: true, fonts: true, ..PlayerConfig::default() });
+/// Storage that logs writes, for checking SharedObject saves.
+struct LogStorage {
+    map: Rc<RefCell<std::collections::BTreeMap<String, String>>>,
+    log: Rc<RefCell<Vec<String>>>,
+}
+
+impl flint_core::storage::Storage for LogStorage {
+    fn get(&self, key: &str) -> Option<String> {
+        self.map.borrow().get(key).cloned()
+    }
+    fn set(&mut self, key: &str, value: &str) -> bool {
+        self.log.borrow_mut().push(format!("set {key} ({} chars)", value.len()));
+        self.map.borrow_mut().insert(key.to_string(), value.to_string());
+        true
+    }
+    fn remove(&mut self, key: &str) {
+        self.log.borrow_mut().push(format!("remove {key}"));
+        self.map.borrow_mut().remove(key);
+    }
+}
+
+/// Runs a game for `frames` frames with scripted input. `url` is the
+/// movie URL (SharedObject keys); `seed` is localStorage-style JSON
+/// (`{"key": "base64"}`) the storage starts with.
+pub fn play(bytes: &[u8], frames: u32, input: &str, depth: usize, url: &str, seed: Option<&str>) -> String {
+    let map = Rc::new(RefCell::new(std::collections::BTreeMap::new()));
+    if let Some(Ok(serde_json::Value::Object(m))) = seed.map(serde_json::from_str::<serde_json::Value>) {
+        for (k, v) in m {
+            if let Some(v) = v.as_str() {
+                map.borrow_mut().insert(k, v.to_string());
+            }
+        }
+    }
+    let store_log = Rc::new(RefCell::new(Vec::new()));
+    let mut p = Player::new(PlayerConfig {
+        bench: true,
+        fonts: true,
+        url: url.to_string(),
+        storage: Box::new(LogStorage { map: map.clone(), log: store_log.clone() }),
+        ..PlayerConfig::default()
+    });
     let audio_log = Rc::new(RefCell::new(Vec::new()));
     p.attach_audio(Box::new(LogAudio { log: audio_log.clone(), next: 1, sounds: 0 }));
     let mut out = String::new();
@@ -107,6 +146,9 @@ pub fn play(bytes: &[u8], frames: u32, input: &str, depth: usize) -> String {
         for l in audio_log.borrow_mut().drain(..) {
             let _ = writeln!(out, "[{f}] audio {l}");
         }
+        for l in store_log.borrow_mut().drain(..) {
+            let _ = writeln!(out, "[{f}] storage {l}");
+        }
         for r in p.take_requests() {
             let _ = match r {
                 Request::Trace(t) => writeln!(out, "[{f}] trace {t}"),
@@ -120,9 +162,22 @@ pub fn play(bytes: &[u8], frames: u32, input: &str, depth: usize) -> String {
                     }
                     Ok(())
                 }
+                Request::Load { id, url, method, .. } => {
+                    // No network here: every fetch fails, as the corpus's
+                    // ad and score servers do on the web.
+                    p.load_done(id, Err("offline".into()));
+                    writeln!(out, "[{f}] load {method} {url} (failed: offline)")
+                }
                 other => writeln!(out, "[{f}] {other:?}"),
             };
         }
+    }
+    p.flush_shared_objects();
+    for l in store_log.borrow_mut().drain(..) {
+        let _ = writeln!(out, "[end] storage {l}");
+    }
+    for (k, v) in map.borrow().iter() {
+        let _ = writeln!(out, "stored {k} = {v}");
     }
     let _ = writeln!(out, "frame {} nodes {}", p.frame(), p.tree().len());
     tree(&mut out, &p, p.tree().root(), 0, depth);
