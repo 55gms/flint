@@ -1514,7 +1514,7 @@ impl Avm1Host for Player {
     }
 
     fn now_ms(&mut self) -> f64 {
-        self.clock_ms.floor()
+        self.script_clock().floor()
     }
 
     fn wall_ms(&self) -> f64 {
@@ -1525,7 +1525,7 @@ impl Avm1Host for Player {
     }
 
     fn date_ms(&mut self) -> f64 {
-        self.config.epoch_ms + self.clock_ms
+        self.config.epoch_ms + self.script_clock()
     }
 
     fn tz_offset_min(&self) -> f64 {

@@ -188,6 +188,10 @@ pub struct Player {
     instances: u32,
     /// getTimer, ms.
     clock_ms: f64,
+    /// Wall clock when `clock_ms` last moved, and the last time scripts
+    /// were given.
+    clock_wall: f64,
+    script_ms: f64,
     #[cfg_attr(not(feature = "avm1"), allow(dead_code))]
     rng: rng::BenchRng,
     /// Stage pixels.
@@ -284,6 +288,8 @@ impl Player {
             graveyard: Vec::new(),
             instances: 0,
             clock_ms: 0.0,
+            clock_wall: 0.0,
+            script_ms: 0.0,
             rng: rng::BenchRng::new(BENCH_SEED),
             mouse: (0.0, 0.0),
             mouse_down: false,
@@ -620,10 +626,28 @@ impl Player {
         let frame_ms = self.frame_ms();
         if !self.frame_clock() {
             self.clock_ms += dt_ms.max(0.0);
+            if let Some(wall) = self.config.wall_clock {
+                self.clock_wall = wall();
+            }
         }
         self.advance(dt_ms, frame_ms);
         // Time passes for the timeline first, then for timers, as in Ruffle.
         self.run_timers();
+    }
+
+    /// The time scripts see. It runs on while they do (some games hold a
+    /// frame in a loop until enough time has passed) and never goes back.
+    fn script_clock(&mut self) -> f64 {
+        let mut t = self.clock_ms;
+        if let (Some(wall), true, false) = (self.config.wall_clock, self.started, self.frame_clock()) {
+            if self.clock_wall > 0.0 {
+                // At most a second: an event can come long after a pause.
+                t += (wall() - self.clock_wall).clamp(0.0, 1000.0);
+            }
+            t = t.max(self.script_ms);
+            self.script_ms = t;
+        }
+        t
     }
 
     /// getTimer and Date advance a frame's time per frame (bench mode).
