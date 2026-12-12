@@ -22,7 +22,7 @@ pub mod text;
 mod fields;
 pub mod timeline;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 use flint_swf::{Header, Rgb, StreamDecoder, SwfError, Tag, TagRecord, parse_tag, tag_name, tag_records};
@@ -150,6 +150,12 @@ pub struct Player {
     wait_ms: f64,
     started: bool,
     pending_images: Vec<CharacterId>,
+    /// BitmapData objects by character id: each is a bitmap character the
+    /// script made, kept with whether it has alpha.
+    #[cfg_attr(not(feature = "avm1"), allow(dead_code))]
+    script_bitmaps: HashMap<CharacterId, bool>,
+    /// Bitmaps attached with smoothing on.
+    smooth_bitmaps: HashSet<CharacterId>,
     /// DoInitAction blocks of the root, by frame.
     init: InitActions,
     backend: Option<Box<dyn RenderBackend>>,
@@ -252,6 +258,8 @@ impl Player {
             wait_ms: 0.0,
             started: false,
             pending_images: Vec::new(),
+            script_bitmaps: HashMap::new(),
+            smooth_bitmaps: HashSet::new(),
             init: InitActions::default(),
             backend: None,
             shapes: HashMap::new(),
@@ -722,6 +730,34 @@ impl Player {
         &self.list
     }
 
+    /// Draws a display object's content or a bitmap on a transparent image
+    /// (BitmapData.draw). `m` maps the source's pixels to the image's.
+    #[cfg(feature = "avm1")]
+    fn draw_image(&mut self, w: u32, h: u32, source: DrawSource, m: [f32; 6]) -> Option<Rgba8Image> {
+        self.backend.as_ref()?;
+        let view = Matrix { a: m[0] / 20.0, b: m[1] / 20.0, c: m[2] / 20.0, d: m[3] / 20.0, tx: m[4], ty: m[5] };
+        let list = CommandList { viewport: Viewport { width_px: w, height_px: h, dpr: 1.0 }, ..CommandList::default() };
+        let frame = std::mem::replace(&mut self.list, list);
+        let mut d = Drawer { p: self, view_scale: m[0].abs(), view };
+        let cx = ColorTransform::IDENTITY;
+        match source {
+            DrawSource::Bitmap(b) => d.character(b, 0, &view, &cx),
+            // The source's own matrix and colour are not applied.
+            DrawSource::Node(id) => match d.p.tree.get(id).map(|n| (n.kind, n.ratio)) {
+                Some((NodeKind::Clip(_), _)) => {
+                    d.drawing(id, &view, &cx);
+                    d.children(id, &view, &cx, false);
+                }
+                Some((NodeKind::Button(_), _)) => d.children(id, &view, &cx, false),
+                Some((NodeKind::EditText(_), _)) => d.edit_text(id, &view, &cx),
+                Some((k, ratio)) => d.character(k.character(), ratio, &view, &cx),
+                None => {}
+            },
+        }
+        let list = std::mem::replace(&mut self.list, frame);
+        self.backend.as_mut()?.draw_to_image(&list)
+    }
+
     /// Draws one character on its own (library contact sheets): `m` maps
     /// its twips to device pixels.
     pub fn draw_character(&mut self, id: CharacterId, ratio: u16, m: &Matrix, cx: &ColorTransform) {
@@ -767,6 +803,13 @@ impl Player {
         }
         done
     }
+}
+
+/// What `Player::draw_image` draws.
+#[cfg(feature = "avm1")]
+enum DrawSource {
+    Node(NodeId),
+    Bitmap(CharacterId),
 }
 
 /// The render traversal: depth order, matrices and colour transforms
@@ -955,7 +998,8 @@ impl Drawer<'_> {
             }
             Some(Character::Bitmap(_)) => {
                 if let Some(h) = self.bitmap(id) {
-                    self.emit(Command::DrawBitmap { bitmap: h, transform: *m, cxform: *cx, smoothed: false });
+                    let smoothed = self.p.smooth_bitmaps.contains(&id);
+                    self.emit(Command::DrawBitmap { bitmap: h, transform: *m, cxform: *cx, smoothed });
                 }
             }
             Some(Character::Text(t)) => self.text(&t, m, cx),

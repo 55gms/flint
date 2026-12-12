@@ -108,6 +108,13 @@ pub trait RenderBackend {
     /// Frees a shape the core no longer draws (morph ratios leaving the
     /// cache, shapes registered before their bitmaps arrived).
     fn release_shape(&mut self, _shape: ShapeHandle) {}
+    /// Frees a bitmap whose pixels changed or whose BitmapData is gone.
+    fn release_bitmap(&mut self, _bitmap: BitmapHandle) {}
+    /// Draws a list on a transparent image of the list's viewport size and
+    /// reads it back (BitmapData.draw). `None` when the backend cannot.
+    fn draw_to_image(&mut self, _list: &CommandList) -> Option<Rgba8Image> {
+        None
+    }
     fn set_quality(&mut self, _quality: Quality) {}
 }
 

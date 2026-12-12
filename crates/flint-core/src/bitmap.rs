@@ -116,6 +116,17 @@ impl BitmapSource {
         }
     }
 
+    /// Changes the pixels in place (BitmapData). False before they are in.
+    pub fn edit(&self, f: impl FnOnce(&mut Rgba8Image)) -> bool {
+        match &mut *self.state.borrow_mut() {
+            BitmapState::Ready(i) => {
+                f(Rc::make_mut(i));
+                true
+            }
+            _ => false,
+        }
+    }
+
     /// Starts decoding if nothing has yet: lossless now, JPEG through the
     /// decoder. Returns true once pixels (or a final failure) are in.
     pub fn request(&self, decoder: &mut dyn ImageDecoder) -> bool {

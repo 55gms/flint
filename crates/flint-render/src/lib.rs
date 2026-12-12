@@ -688,6 +688,55 @@ impl RenderBackend for GlBackend {
         BitmapHandle(self.bitmaps.len() as u32 - 1)
     }
 
+    fn release_bitmap(&mut self, bitmap: BitmapHandle) {
+        if let Some(t) = self.bitmaps.get_mut(bitmap.0 as usize).and_then(Option::take) {
+            unsafe { self.gl.delete_texture(t.tex) };
+        }
+    }
+
+    fn draw_to_image(&mut self, list: &CommandList) -> Option<Rgba8Image> {
+        let (w, h) = (list.viewport.width_px, list.viewport.height_px);
+        if w == 0 || h == 0 || w > self.max_texture || h > self.max_texture {
+            return None;
+        }
+        let target = self.pool.get(&self.gl, w, h, self.samples(), true);
+        unsafe {
+            let gl = &self.gl;
+            gl.bind_framebuffer(glow::FRAMEBUFFER, Some(target.draw_fbo()));
+            gl.viewport(0, 0, w as i32, h as i32);
+            gl.color_mask(true, true, true, true);
+            gl.disable(glow::STENCIL_TEST);
+            gl.disable(glow::DEPTH_TEST);
+            gl.disable(glow::CULL_FACE);
+            gl.clear_color(0.0, 0.0, 0.0, 0.0);
+            gl.stencil_mask(0xff);
+            gl.clear_stencil(0);
+            gl.clear(glow::COLOR_BUFFER_BIT | glow::STENCIL_BUFFER_BIT);
+        }
+        self.stack.push(Layer { target, ox: 0, oy: 0, kind: LayerKind::Main, mask: MaskState::default() });
+        self.bind_top();
+        blend::apply(&self.gl, BlendMode::Normal);
+        self.run(list);
+        let target = self.stack.pop().expect("image layer").target;
+        unsafe {
+            self.gl.disable(glow::STENCIL_TEST);
+            self.gl.color_mask(true, true, true, true);
+        }
+        target.resolve(&self.gl);
+        let row = w as usize * 4;
+        let mut up = vec![0u8; row * h as usize];
+        unsafe {
+            let gl = &self.gl;
+            gl.bind_framebuffer(glow::FRAMEBUFFER, Some(target.fbo));
+            gl.read_pixels(0, 0, w as i32, h as i32, glow::RGBA, glow::UNSIGNED_BYTE, glow::PixelPackData::Slice(Some(&mut up)));
+            gl.bind_framebuffer(glow::FRAMEBUFFER, None);
+        }
+        self.pool.put(target);
+        // GL rows run bottom to top.
+        let premultiplied = up.chunks_exact(row).rev().flatten().copied().collect();
+        Some(Rgba8Image { width: w, height: h, premultiplied })
+    }
+
     fn submit(&mut self, list: &CommandList) {
         self.pool.frame += 1;
         let (w, h) = (self.width.max(1), self.height.max(1));

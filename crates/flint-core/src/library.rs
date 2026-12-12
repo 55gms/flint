@@ -429,6 +429,10 @@ impl Library {
         self.chars.insert(id, c);
     }
 
+    pub fn remove(&mut self, id: CharacterId) {
+        self.chars.remove(&id);
+    }
+
     pub fn add_actions(&mut self, bytes: &[u8]) -> ActionRef {
         let start = self.action_data.len() as u32;
         self.action_data.extend_from_slice(bytes);

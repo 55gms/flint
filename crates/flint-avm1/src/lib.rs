@@ -540,8 +540,8 @@ pub trait Avm1Host {
 
     /// The bytes of an action block.
     fn action_bytes(&self, b: BlockRef) -> Option<Vec<u8>>;
-    /// A movie's bitmap character for BitmapData.loadBitmap: (width,
-    /// height, premultiplied RGBA) once decoded.
+    /// A new BitmapData (its id) holding a movie's exported bitmap, for
+    /// BitmapData.loadBitmap.
     fn library_bitmap(&mut self, swf: SwfId, name: &str) -> Option<u32> {
         None
     }
@@ -555,9 +555,19 @@ pub trait Avm1Host {
         0
     }
     fn bitmap_set(&mut self, id: u32, x: i32, y: i32, argb: u32, keep_alpha: bool) {}
-    fn bitmap_draw(&mut self, id: u32, source: DisplayId, matrix: Option<[f64; 6]>) {}
+    fn bitmap_transparent(&self, id: u32) -> bool {
+        true
+    }
+    fn bitmap_draw(&mut self, id: u32, source: BitmapDrawable, matrix: Option<[f64; 6]>) {}
     fn bitmap_dispose(&mut self, id: u32) {}
     fn bitmap_fill_rect(&mut self, id: u32, rect: (i32, i32, i32, i32), argb: u32) {}
+}
+
+/// What BitmapData.draw takes: a display object or another bitmap's id.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BitmapDrawable {
+    Display(DisplayId),
+    Bitmap(u32),
 }
 
 /// Objects every built-in needs.

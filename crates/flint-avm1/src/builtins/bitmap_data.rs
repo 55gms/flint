@@ -3,7 +3,7 @@
 use crate::builtins::{arg, num};
 use crate::object::{Kind, Native};
 use crate::value::Value;
-use crate::{Avm1, Avm1Host, Res};
+use crate::{Avm1, Avm1Host, BitmapDrawable, Res};
 
 type R = Res<Value>;
 
@@ -48,8 +48,8 @@ fn height(avm: &mut Avm1, h: &mut dyn Avm1Host, this: Value, _: &[Value]) -> R {
     })
 }
 
-fn transparent(avm: &mut Avm1, _: &mut dyn Avm1Host, this: Value, _: &[Value]) -> R {
-    Ok(Value::Bool(id_of(avm, &this).is_some()))
+fn transparent(avm: &mut Avm1, h: &mut dyn Avm1Host, this: Value, _: &[Value]) -> R {
+    Ok(Value::Bool(id_of(avm, &this).is_some_and(|id| h.bitmap_transparent(id))))
 }
 
 fn rect(avm: &mut Avm1, h: &mut dyn Avm1Host, this: Value, _: &[Value]) -> R {
@@ -129,7 +129,12 @@ fn draw(avm: &mut Avm1, h: &mut dyn Avm1Host, this: Value, args: &[Value]) -> R 
     let Some(id) = id_of(avm, &this) else {
         return Ok(Value::Undefined);
     };
-    if let Some(src) = avm.target_value(h, &arg(args, 0))? {
+    let source = arg(args, 0);
+    let src = match id_of(avm, &source) {
+        Some(b) => Some(BitmapDrawable::Bitmap(b)),
+        None => avm.target_value(h, &source)?.map(BitmapDrawable::Display),
+    };
+    if let Some(src) = src {
         let m = match args.get(1) {
             Some(Value::Object(mo)) => {
                 let mo = *mo;
@@ -154,8 +159,17 @@ fn dispose(avm: &mut Avm1, h: &mut dyn Avm1Host, this: Value, _: &[Value]) -> R 
     Ok(Value::Undefined)
 }
 
-fn clone(_: &mut Avm1, _: &mut dyn Avm1Host, this: Value, _: &[Value]) -> R {
-    Ok(this)
+fn clone(avm: &mut Avm1, h: &mut dyn Avm1Host, this: Value, _: &[Value]) -> R {
+    let Some(id) = id_of(avm, &this) else {
+        return Ok(Value::Undefined);
+    };
+    let (w, hh) = h.bitmap_size(id);
+    let Some(copy) = h.bitmap_new(w, hh, h.bitmap_transparent(id), 0) else {
+        return Ok(Value::Undefined);
+    };
+    h.bitmap_draw(copy, BitmapDrawable::Bitmap(id), None);
+    let p = avm.protos.bitmap_data;
+    Ok(Value::Object(avm.alloc(Some(p), Kind::Native(Box::new(Native::BitmapData(copy))))))
 }
 
 fn load_bitmap(avm: &mut Avm1, h: &mut dyn Avm1Host, _: Value, args: &[Value]) -> R {

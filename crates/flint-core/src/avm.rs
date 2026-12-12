@@ -8,6 +8,7 @@ use flint_avm1::{
     TextFormatData, TextProp, Value,
 };
 
+use crate::library::CharacterId;
 use crate::display::{ClipState, NodeId, NodeKind, Xform};
 use crate::events::{Drag, Listeners, ScriptEvent};
 use crate::frame::{TIMELINE_DEPTH_OFFSET, apply_state};
@@ -334,6 +335,49 @@ impl Player {
         }
         c.first_frame(id, false);
         Some(id)
+    }
+}
+
+/// Premultiplied RGBA bytes of an 0xAARRGGBB colour.
+fn argb_premultiplied(c: u32) -> [u8; 4] {
+    let a = c >> 24;
+    let p = |v: u32| (((v & 0xff) * a + 127) / 255) as u8;
+    [p(c >> 16), p(c >> 8), p(c), a as u8]
+}
+
+fn argb_straight(p: &[u8]) -> u32 {
+    let a = p[3] as u32;
+    if a == 0 {
+        return 0;
+    }
+    let s = |v: u8| ((v as u32 * 255 + a / 2) / a).min(255);
+    (a << 24) | (s(p[0]) << 16) | (s(p[1]) << 8) | s(p[2])
+}
+
+impl Player {
+    /// Files a BitmapData's pixels as a bitmap character under a free id,
+    /// counting down from below the device fonts'.
+    fn add_script_bitmap(&mut self, image: crate::Rgba8Image, transparent: bool) -> Option<u32> {
+        let id = (1..0xffe0u16).rev().find(|id| self.library.get(*id).is_none())?;
+        self.library.insert(id, Character::Bitmap(std::rc::Rc::new(crate::bitmap::BitmapSource::ready(id, image))));
+        self.script_bitmaps.insert(id, transparent);
+        Some(id as u32)
+    }
+
+    fn drop_bitmap_handle(&mut self, id: CharacterId) {
+        if let (Some(h), Some(b)) = (self.bitmap_handles.remove(&id), self.backend.as_mut()) {
+            b.release_bitmap(h);
+        }
+        self.image_epoch = self.image_epoch.wrapping_add(1);
+    }
+
+    /// Changes a script's bitmap; the renderer takes it in again when next
+    /// drawn. The library's own bitmaps are not changed.
+    fn edit_bitmap(&mut self, id: u32, f: impl FnOnce(&mut crate::Rgba8Image)) {
+        let id = id as CharacterId;
+        if self.script_bitmaps.contains_key(&id) && self.library.bitmap(id).is_some_and(|b| b.edit(f)) {
+            self.drop_bitmap_handle(id);
+        }
     }
 }
 
@@ -1141,6 +1185,121 @@ impl Avm1Host for Player {
 
     fn stop_drag(&mut self) {
         self.drag = None;
+    }
+
+    fn attach_bitmap(&mut self, d: DisplayId, bitmap: u32, depth: i32, smooth: bool) {
+        let parent = unpack(d);
+        let id = bitmap as CharacterId;
+        if self.tree.get(parent).is_none() || self.library.bitmap(id).is_none() {
+            return;
+        }
+        if let Some(old) = self.tree.child_at(parent, depth) {
+            self.ctx().remove_node(old);
+        }
+        if smooth {
+            self.smooth_bitmaps.insert(id);
+        }
+        self.ctx().instantiate(parent, depth, id, &PlaceState::default(), 0, false, None, None);
+    }
+
+    fn library_bitmap(&mut self, _: flint_avm1::SwfId, name: &str) -> Option<u32> {
+        let src = self.library.exported(name).or_else(|| if self.version() <= 6 { self.library.exported_ci(name) } else { None })?;
+        let b = self.library.bitmap(src)?.clone();
+        if !b.request(self.config.image_decoder.as_mut()) && !self.pending_images.contains(&src) {
+            self.pending_images.push(src);
+        }
+        match b.image() {
+            Some(img) => self.add_script_bitmap((*img).clone(), true),
+            // A JPEG still decoding in the browser: hand out the library's
+            // own bitmap, which draws once it is in.
+            None => Some(src as u32),
+        }
+    }
+
+    fn bitmap_new(&mut self, w: u32, h: u32, transparent: bool, fill: u32) -> Option<u32> {
+        let c = argb_premultiplied(if transparent { fill } else { fill | 0xff00_0000 });
+        let premultiplied = c.iter().copied().cycle().take((w * h * 4) as usize).collect();
+        self.add_script_bitmap(crate::Rgba8Image { width: w, height: h, premultiplied }, transparent)
+    }
+
+    fn bitmap_size(&self, id: u32) -> (u32, u32) {
+        self.library.bitmap(id as CharacterId).map_or((0, 0), |b| (b.width.get(), b.height.get()))
+    }
+
+    fn bitmap_transparent(&self, id: u32) -> bool {
+        self.script_bitmaps.get(&(id as CharacterId)).copied().unwrap_or(true)
+    }
+
+    fn bitmap_get(&self, id: u32, x: i32, y: i32) -> u32 {
+        let Some(img) = self.library.bitmap(id as CharacterId).and_then(|b| b.image()) else {
+            return 0;
+        };
+        if x < 0 || y < 0 || x as u32 >= img.width || y as u32 >= img.height {
+            return 0;
+        }
+        let o = (y as usize * img.width as usize + x as usize) * 4;
+        argb_straight(&img.premultiplied[o..o + 4])
+    }
+
+    fn bitmap_set(&mut self, id: u32, x: i32, y: i32, argb: u32, keep_alpha: bool) {
+        let old = if keep_alpha { self.bitmap_get(id, x, y) } else { argb };
+        let opaque = !self.bitmap_transparent(id);
+        let c = (argb & 0xff_ffff) | if opaque { 0xff00_0000 } else { old & 0xff00_0000 };
+        self.edit_bitmap(id, |img| {
+            if x >= 0 && y >= 0 && (x as u32) < img.width && (y as u32) < img.height {
+                let o = (y as usize * img.width as usize + x as usize) * 4;
+                img.premultiplied[o..o + 4].copy_from_slice(&argb_premultiplied(c));
+            }
+        });
+    }
+
+    fn bitmap_fill_rect(&mut self, id: u32, (x, y, w, h): (i32, i32, i32, i32), argb: u32) {
+        let c = argb_premultiplied(if self.bitmap_transparent(id) { argb } else { argb | 0xff00_0000 });
+        self.edit_bitmap(id, |img| {
+            let (iw, ih) = (img.width as i32, img.height as i32);
+            let (x0, x1) = (x.clamp(0, iw), x.saturating_add(w).clamp(0, iw));
+            for yy in y.clamp(0, ih)..y.saturating_add(h).clamp(0, ih) {
+                for xx in x0..x1 {
+                    let o = (yy as usize * iw as usize + xx as usize) * 4;
+                    img.premultiplied[o..o + 4].copy_from_slice(&c);
+                }
+            }
+        });
+    }
+
+    /// Draws with the page's renderer and reads the pixels back, so the
+    /// result is what the stage would show; without a renderer (native
+    /// tools) nothing is drawn.
+    fn bitmap_draw(&mut self, id: u32, source: flint_avm1::BitmapDrawable, matrix: Option<[f64; 6]>) {
+        let (w, h) = self.bitmap_size(id);
+        if w == 0 || h == 0 {
+            return;
+        }
+        let m = matrix.unwrap_or([1.0, 0.0, 0.0, 1.0, 0.0, 0.0]).map(|v| v as f32);
+        let source = match source {
+            flint_avm1::BitmapDrawable::Display(d) => crate::DrawSource::Node(unpack(d)),
+            flint_avm1::BitmapDrawable::Bitmap(b) => crate::DrawSource::Bitmap(b as CharacterId),
+        };
+        let Some(img) = self.draw_image(w, h, source, m) else {
+            return;
+        };
+        self.edit_bitmap(id, |dst| {
+            for (d, s) in dst.premultiplied.chunks_exact_mut(4).zip(img.premultiplied.chunks_exact(4)) {
+                let k = 255 - s[3] as u32;
+                for i in 0..4 {
+                    d[i] = (s[i] as u32 + (d[i] as u32 * k + 127) / 255).min(255) as u8;
+                }
+            }
+        });
+    }
+
+    fn bitmap_dispose(&mut self, id: u32) {
+        let id = id as CharacterId;
+        if self.script_bitmaps.remove(&id).is_some() {
+            self.drop_bitmap_handle(id);
+            self.smooth_bitmaps.remove(&id);
+            self.library.remove(id);
+        }
     }
 
     fn set_mask(&mut self, d: DisplayId, mask: Option<DisplayId>) {
