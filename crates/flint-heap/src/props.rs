@@ -107,6 +107,9 @@ impl<V> PropMap<V> {
     }
 
     fn to_dict(&mut self, shapes: &Shapes, atoms: &Atoms) {
+        if matches!(self, PropMap::Dict { .. }) {
+            return;
+        }
         let PropMap::Shaped { shape, slots } = std::mem::take(self) else {
             return;
         };
