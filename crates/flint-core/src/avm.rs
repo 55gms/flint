@@ -313,15 +313,6 @@ impl Player {
         Some(n.script.drawing.get_or_insert_with(Default::default))
     }
 
-    fn xorshift(&mut self) -> f64 {
-        let mut x = self.rng;
-        x ^= x << 13;
-        x ^= x >> 7;
-        x ^= x << 17;
-        self.rng = x;
-        (x >> 11) as f64 / (1u64 << 53) as f64
-    }
-
     /// Instantiates a library character under `parent` for a script
     /// (attachMovie and friends), replacing what is at `depth`.
     fn script_create(&mut self, parent: NodeId, ch: u16, name: &str, depth: i32, symbol: Option<&str>) -> Option<NodeId> {
@@ -1506,7 +1497,14 @@ impl Avm1Host for Player {
                 return f();
             }
         }
-        self.xorshift()
+        self.rng.next_f64()
+    }
+
+    fn random_int(&mut self, max: i32) -> i32 {
+        if self.config.bench || self.config.random.is_none() {
+            return self.rng.below(max);
+        }
+        if max > 0 { (self.random() * max as f64) as i32 } else { 0 }
     }
 
     fn navigate(&mut self, url: &str, target: &str) {

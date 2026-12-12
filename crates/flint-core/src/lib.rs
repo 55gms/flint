@@ -16,6 +16,7 @@ pub mod hit;
 pub mod library;
 pub mod morph;
 pub mod render;
+mod rng;
 pub mod sheet;
 pub mod storage;
 pub mod text;
@@ -54,12 +55,19 @@ impl Quality {
     }
 }
 
+/// Seeds the bench mode's random numbers: the date its clocks start at, as
+/// Ruffle seeds from the time of its creation.
+pub const BENCH_SEED: u64 = 1_262_304_000_000;
+
 pub struct PlayerConfig {
     pub image_decoder: Box<dyn ImageDecoder>,
     pub quality: Quality,
     /// Bench mode: seeded random numbers, and getTimer/Date advance by
     /// exactly one frame's time per frame.
     pub bench: bool,
+    /// With `bench`: keep the clock on the time `tick` is given instead
+    /// (replays that drive the page's clock themselves).
+    pub bench_page_clock: bool,
     /// Milliseconds since the epoch at start (Date), and the local
     /// timezone's offset from UTC in minutes.
     pub epoch_ms: f64,
@@ -88,6 +96,7 @@ impl Default for PlayerConfig {
             image_decoder: Box::new(NullImageDecoder),
             quality: Quality::High,
             bench: false,
+            bench_page_clock: false,
             epoch_ms: 0.0,
             tz_offset_min: 0.0,
             url: String::new(),
@@ -176,7 +185,7 @@ pub struct Player {
     /// getTimer, ms.
     clock_ms: f64,
     #[cfg_attr(not(feature = "avm1"), allow(dead_code))]
-    rng: u64,
+    rng: rng::BenchRng,
     /// Stage pixels.
     mouse: (f32, f32),
     mouse_down: bool,
@@ -271,7 +280,7 @@ impl Player {
             graveyard: Vec::new(),
             instances: 0,
             clock_ms: 0.0,
-            rng: 0x2545_F491_4F6C_DD1D,
+            rng: rng::BenchRng::new(BENCH_SEED),
             mouse: (0.0, 0.0),
             mouse_down: false,
             mouse_seen: false,
@@ -601,10 +610,20 @@ impl Player {
             return;
         }
         let frame_ms = self.frame_ms();
-        if !self.config.bench {
+        if !self.frame_clock() {
             self.clock_ms += dt_ms.max(0.0);
         }
+        self.advance(dt_ms, frame_ms);
+        // Time passes for the timeline first, then for timers, as in Ruffle.
         self.run_timers();
+    }
+
+    /// getTimer and Date advance a frame's time per frame (bench mode).
+    fn frame_clock(&self) -> bool {
+        self.config.bench && !self.config.bench_page_clock
+    }
+
+    fn advance(&mut self, dt_ms: f64, frame_ms: f64) {
         self.acc_ms += dt_ms.max(0.0);
         if !self.pending_images.is_empty() {
             self.wait_ms += dt_ms.max(0.0);
@@ -635,7 +654,7 @@ impl Player {
             self.tick(0.0);
             return;
         }
-        if self.config.bench {
+        if self.frame_clock() {
             self.clock_ms += self.frame_ms();
         }
         self.run_frame();

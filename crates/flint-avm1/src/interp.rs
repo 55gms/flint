@@ -1856,7 +1856,7 @@ impl Avm1 {
             I::Random => {
                 let m = self.pop(fi);
                 let m = self.to_number(host, &m)?;
-                let r = if m > 0.0 { (host.random() * to_i32(m) as f64).floor() } else { 0.0 };
+                let r = host.random_int(m as i32) as f64;
                 self.push(Value::Number(r));
             }
             I::TargetPath => {

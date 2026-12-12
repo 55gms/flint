@@ -227,7 +227,7 @@ function compareCheckpoints() {
     }
     const script = JSON.parse(fs.readFileSync(sf, "utf8"));
     const tol = script.tolerance ?? 2;
-    const ref = refPlayer(g.player);
+    const ref = refPlayer(script.player ?? g.player);
     const ef = path.join(out, "flint", g.id, "errors.json");
     const errs = fs.existsSync(ef) ? JSON.parse(fs.readFileSync(ef, "utf8")) : null;
     const errCount = errs ? errs.flint.length + errs.page.length + errs.console.length : null;

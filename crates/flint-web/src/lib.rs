@@ -14,7 +14,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use flint_core::render::Viewport;
-use flint_core::{Player, PlayerConfig, Quality, Request};
+use flint_core::{BENCH_SEED, Player, PlayerConfig, Quality, Request};
 use flint_render::GlBackend;
 use wasm_bindgen::prelude::*;
 use wasm_bindgen::JsCast;
@@ -214,6 +214,9 @@ impl FlintPlayer {
     pub fn new(canvas: web_sys::HtmlCanvasElement, options: Option<js_sys::Object>) -> Result<FlintPlayer, JsValue> {
         let opt = |k: &str| options.as_ref().and_then(|o| js_sys::Reflect::get(o, &k.into()).ok()).filter(|v| !v.is_undefined());
         let bench = opt("bench").map(|v| v.is_truthy()).unwrap_or(false);
+        // `pageClock`: bench mode on the page's (driven) clock.
+        let page_clock = opt("pageClock").map(|v| v.is_truthy()).unwrap_or(false);
+        let fixed = bench && !page_clock;
         // Device fonts: the `fontBase` option, else /assets/fonts/ on this
         // origin.
         let mut font_base = opt("fontBase").and_then(|v| v.as_string()).unwrap_or_else(|| "/assets/fonts/".to_string());
@@ -240,8 +243,9 @@ impl FlintPlayer {
             quality: Quality::High,
             bench,
             // Bench runs start every clock at the same date.
-            epoch_ms: if bench { 1_262_304_000_000.0 } else { date.get_time() },
-            tz_offset_min: if bench { 0.0 } else { -date.get_timezone_offset() },
+            bench_page_clock: page_clock,
+            epoch_ms: if fixed { BENCH_SEED as f64 } else { date.get_time() },
+            tz_offset_min: if fixed { 0.0 } else { -date.get_timezone_offset() },
             url: String::new(),
             movie_url: opt("movieUrl").and_then(|v| v.as_string()).unwrap_or_default(),
             storage: Box::new(storage::WebStorage::new()),

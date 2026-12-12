@@ -1,7 +1,7 @@
 // Replays a recorded input script and captures the player at each
 // checkpoint.
 //
-//   node tools/bench/play.mjs --game <id|avm1|all> --player flint|ref [--out bench/out] [--jobs 2]
+//   node tools/bench/play.mjs --game <id|avm1|all> --player flint|ref [--out bench/out] [--jobs 2] [--realtime]
 //
 // Reads tools/bench/scripts/<id>.json:
 //   { id, events: [{ t, type, x, y, code }], checkpoints: [t, …],
@@ -9,8 +9,15 @@
 // `t` is milliseconds from the player's `ready`; x and y are pixels of the
 // player element, which is the game's stage fitted inside 800x600 (as
 // capture.mjs sizes it); type is move, down, up, keydown or keyup, and
-// `code` a KeyboardEvent.code. Events replay against the wall clock on
-// both players. Flint runs in bench mode (seeded random, fixed clock).
+// `code` a KeyboardEvent.code; `player` optionally names the reference to
+// use instead of the manifest's (notes say why).
+//
+// Events replay on a driven clock (clock.js): both players get the same
+// time steps, Flint's bench mode draws the same random numbers as the
+// Ruffle build, and a slow machine does not change what a game does.
+// `--realtime` replays against the wall clock instead. Requests to other
+// servers are blocked (the games' own are gone), except for the reference
+// player's files.
 //
 // Writes <out>/<player>/<id>/cp<n>.png (n from 1) and
 // <out>/<player>/<id>/errors.json: the flint:error events, page errors and
@@ -34,6 +41,7 @@ function arg(name, def) {
 const game = arg("game", "avm1");
 const which = arg("player");
 const out = path.resolve(root, arg("out", "bench/out"));
+const realtime = process.argv.includes("--realtime");
 const JOBS = Number(arg("jobs", "2"));
 const PORT = Number(arg("port", "8798"));
 if (!["flint", "ref"].includes(which)) {
@@ -58,12 +66,13 @@ if (!games.length) {
   process.exit(2);
 }
 
+const PLAYER_FILES = /^https:\/\/cdn\.jsdelivr\.net\/gh\/55gms\/assets@[0-9a-f]+\/misc\/flash\/(?!swf\/)/;
 const refPlayer = (p) => (p === "waflash" ? "waflash" : "ruffle");
 const selector = { flint: "#canvas", ruffle: "#player", waflash: "#canvas" };
 
 async function playOne(browser, g) {
   const script = JSON.parse(fs.readFileSync(path.join(scriptsDir, `${g.id}.json`), "utf8"));
-  const player = which === "flint" ? "flint" : refPlayer(g.player);
+  const player = which === "flint" ? "flint" : refPlayer(script.player ?? g.player);
   const dir = path.join(out, player, g.id);
   fs.rmSync(dir, { recursive: true, force: true });
   fs.mkdirSync(dir, { recursive: true });
@@ -71,7 +80,17 @@ async function playOne(browser, g) {
   const page = await browser.newPage({ viewport: { width: w, height: h }, deviceScaleFactor: 1 });
   const errors = { flint: [], page: [], console: [] };
   page.on("pageerror", (e) => errors.page.push(e.message));
-  page.on("console", (m) => m.type() === "error" && errors.console.push(m.text().slice(0, 300)));
+  const own = (url) => url.startsWith(`http://127.0.0.1:${PORT}/`);
+  page.on("console", (m) => {
+    // A blocked or missing server of the game's is not the player's error.
+    const at = m.location().url;
+    if (m.type() === "error" && !(m.text().startsWith("Failed to load resource") && at && !own(at))) errors.console.push(m.text().slice(0, 300));
+  });
+  await page.route(
+    (url) => !own(url.href) && !PLAYER_FILES.test(url.href) && url.protocol.startsWith("http"),
+    (r) => r.abort(),
+  );
+  if (!realtime) await page.addInitScript({ path: path.join(root, "tools/bench/clock.js") });
   await page.exposeFunction("__flintError", (d) => errors.flint.push(d));
   await page.addInitScript(() => {
     document.addEventListener("DOMContentLoaded", () => {
@@ -80,7 +99,11 @@ async function playOne(browser, g) {
     });
   });
   const q = new URLSearchParams({ swf: `/corpus/${g.id}.swf`, w, h });
-  if (player === "flint") q.set("bench", "1");
+  if (player === "flint") {
+    q.set("bench", "1");
+    if (!realtime) q.set("clock", "page");
+  }
+  const size = fs.statSync(path.join(root, "corpus", `${g.id}.swf`)).size;
   const steps = [
     ...script.events.map((e) => ({ t: e.t, e })),
     ...script.checkpoints.map((t, i) => ({ t, cp: i + 1 })),
@@ -88,15 +111,41 @@ async function playOne(browser, g) {
   try {
     await page.goto(`http://127.0.0.1:${PORT}/tools/bench/harness/${player}.html?${q}`);
     await page.waitForFunction(() => window.__bench, null, { timeout: READY_TIMEOUT });
-    await page.evaluate((t) => Promise.race([window.__bench.ready, new Promise((_, r) => setTimeout(() => r(new Error("not ready")), t))]), READY_TIMEOUT);
+    if (realtime) {
+      await page.evaluate((t) => Promise.race([window.__bench.ready, new Promise((_, r) => setTimeout(() => r(new Error("not ready")), t))]), READY_TIMEOUT);
+    } else {
+      // Time starts once the whole movie is in and its sounds are decoded.
+      await page.evaluate(
+        async ({ t, size }) => {
+          let ok = false;
+          let err = null;
+          window.__bench.ready.then(() => (ok = true), (e) => (err = e));
+          const real = setTimeout(() => (err = new Error("not ready")), t);
+          await window.__clock.idle(() => {
+            if (err) throw err;
+            return ok && (!window.__player || window.__player.stats().bytesIn >= size);
+          });
+          clearTimeout(real);
+        },
+        { t: READY_TIMEOUT, size },
+      );
+      const rate = player === "flint" ? 0 : info.get(g.id)?.frame_rate;
+      if (rate) await page.evaluate((ms) => window.__clock.skip(ms), 1000 / rate);
+    }
+    const lead = realtime ? 0 : await page.evaluate(() => window.__clock.now());
     const t0 = Date.now();
     const el = page.locator(selector[player]).first();
     const box = await el.boundingBox();
     let late = 0;
     for (const s of steps) {
-      const wait = t0 + s.t - Date.now();
-      if (wait > 0) await page.waitForTimeout(wait);
-      else late = Math.max(late, -wait);
+      if (!realtime) {
+        await page.evaluate((t) => window.__clock.to(t), s.t + lead);
+        if (s.cp) await page.evaluate(() => window.__clock.present());
+      } else {
+        const wait = t0 + s.t - Date.now();
+        if (wait > 0) await page.waitForTimeout(wait);
+        else late = Math.max(late, -wait);
+      }
       if (s.cp) {
         await el.screenshot({ path: path.join(dir, `cp${s.cp}.png`), animations: "allow" });
         continue;
@@ -109,7 +158,7 @@ async function playOne(browser, g) {
       else if (e.type === "keyup") await page.keyboard.up(e.code);
     }
     fs.writeFileSync(path.join(dir, "errors.json"), JSON.stringify(errors, null, 1) + "\n");
-    console.log(`${player} ${g.id}: ${script.checkpoints.length} checkpoints, ${script.events.length} events, at most ${late} ms late`);
+    console.log(`${player} ${g.id}: ${script.checkpoints.length} checkpoints, ${script.events.length} events, ${realtime ? `at most ${late} ms late` : `${((Date.now() - t0) / 1000).toFixed(0)} s`}`);
   } catch (err) {
     errors.page.push(`play: ${err.message.split("\n")[0]}`);
     fs.writeFileSync(path.join(dir, "errors.json"), JSON.stringify(errors, null, 1) + "\n");

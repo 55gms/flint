@@ -513,6 +513,10 @@ pub trait Avm1Host {
         0.0
     }
     fn random(&mut self) -> f64;
+    /// A whole number in 0..max, or 0 when max is not positive.
+    fn random_int(&mut self, max: i32) -> i32 {
+        if max > 0 { (self.random() * max as f64) as i32 } else { 0 }
+    }
     fn navigate(&mut self, url: &str, target: &str) {}
     fn fscommand(&mut self, cmd: &str, args: &str) {}
     fn trace(&mut self, msg: &str) {}
