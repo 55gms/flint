@@ -257,5 +257,5 @@
   49300
  ],
  "tolerance": 2,
- "notes": "Programmatic script (no human recording): Play, character select, five duel rounds (holster low, draw on the signal, fire at the opponent). The manifest's player for this game is WAFlash, whose random numbers cannot be seeded, so the script names Ruffle as its reference."
+ "notes": "Programmatic script (no human recording): Play, character select, one duel won (holster low, draw on the signal, fire at the opponent); the later presses land on the round summary. The manifest's player for this game is WAFlash, whose random numbers cannot be seeded, so the script names Ruffle as its reference."
 }
