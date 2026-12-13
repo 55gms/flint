@@ -21,7 +21,8 @@ const ready = new Promise((resolve, reject) => {
   canvas.addEventListener("flint:error", (e) => reject(new Error(e.detail.message)), { once: true });
 });
 window.__bench = { ready, frame: () => (player ? player.stats().frame : 0) };
-await init();
+const { memory } = await init();
+window.__bench.wasmBytes = () => memory.buffer.byteLength;
 // ?bench=1 (set by capture.mjs) seeds Math.random and fixes the clock.
 window.__flintBench = q.get("bench") === "1";
 // ?clock=page: play.mjs drives the page's clock, and the movie follows it.

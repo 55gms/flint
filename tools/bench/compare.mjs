@@ -15,7 +15,7 @@
 // cell over the tolerance, and for each such character a crop with Flint's
 // three cells over Ruffle's at <out>/sheet/flagged/<id>/<page>-<char>.png.
 //
-//   node tools/bench/compare.mjs --checkpoints [--game <id|avm1|all>] [--scripts dir]
+//   node tools/bench/compare.mjs --checkpoints [--game <id|avm1|avm2|all>] [--scripts dir]
 //
 // compares the checkpoints play.mjs captured (<out>/<player>/<id>/cp<n>.png)
 // and writes <out>/compare.md with one row per (game, checkpoint). A row
@@ -39,10 +39,11 @@ const tolerance = Number(arg("tolerance", sheetMode ? "10" : "2"));
 const out = path.resolve(root, arg("out", "bench/out"));
 
 const manifest = JSON.parse(fs.readFileSync(path.join(root, "corpus/manifest.json"), "utf8"));
-const only = game && game !== "avm1" && game !== "all" ? new Set(game.split(",")) : null;
+const byVm = game === "avm1" || game === "avm2";
+const only = game && !byVm && game !== "all" ? new Set(game.split(",")) : null;
 const census = JSON.parse(fs.readFileSync(path.join(root, "census/census.json"), "utf8"));
 const avm = new Map(census.games.map((g) => [g.id, g.avm]));
-const games = manifest.filter((g) => g.status === "ok" && (!only || only.has(g.id)) && (game !== "avm1" || avm.get(g.id) === "avm1"));
+const games = manifest.filter((g) => g.status === "ok" && (!only || only.has(g.id)) && (!byVm || avm.get(g.id) === game));
 const refPlayer = (p) => (p === "waflash" ? "waflash" : "ruffle");
 
 const read = (f) => (fs.existsSync(f) ? PNG.sync.read(fs.readFileSync(f)) : null);
@@ -232,6 +233,19 @@ function compareCheckpoints() {
     const errs = fs.existsSync(ef) ? JSON.parse(fs.readFileSync(ef, "utf8")) : null;
     const errCount = errs ? errs.flint.length + errs.page.length + errs.console.length : null;
     const errNote = errs === null ? "flint: not played" : errCount ? `flint errors: ${[...errs.flint.map((e) => e.kind || e.message), ...errs.page, ...errs.console][0]}` : "";
+    let memoryNote = "";
+    if (avm.get(g.id) === "avm2") {
+      const file = path.join(out, "flint", g.id, "memory.json");
+      const { minute, end } = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, "utf8")) : {};
+      if (minute?.t !== 60000 || !(end?.t >= 300000)) memoryNote = "five-minute memory samples missing";
+      else {
+        for (const key of ["jsHeapBytes", "wasmBytes"]) {
+          if (!(minute[key] > 0 && end[key] > 0)) memoryNote = `missing ${key}`;
+          else if (end[key] > minute[key] * 1.5) memoryNote = `${key} grew ${(end[key] / minute[key]).toFixed(2)}×`;
+          if (memoryNote) break;
+        }
+      }
+    }
     script.checkpoints.forEach((t, i) => {
       const n = i + 1;
       total++;
@@ -251,7 +265,8 @@ function compareCheckpoints() {
         fs.mkdirSync(path.join(out, "diff", g.id), { recursive: true });
         fs.writeFileSync(path.join(out, "diff", g.id, `cp${n}.png`), PNG.sync.write(diff));
       }
-      const ok = pct !== null && pct <= tol && errCount === 0;
+      if (memoryNote) note = [note, memoryNote].filter(Boolean).join(", ");
+      const ok = pct !== null && pct <= tol && errCount === 0 && !memoryNote;
       if (ok) pass++;
       rows.push(`| ${g.id} | ${n} | ${t} | ${ref} | ${pct === null ? "-" : pct.toFixed(2)} | ${tol} | ${ok ? "pass" : "fail"} | ${note.replace(/\|/g, "\\|")} |`);
     });
