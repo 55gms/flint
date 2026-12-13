@@ -158,22 +158,10 @@ fn u30(r: &mut Reader) -> Result<u32> {
     r.encoded_u32()
 }
 
-/// s32: variable length, sign-extended from the bits read.
+/// ABC int constants use the same encoding as uint. Only bit 31 is
+/// the sign bit. For example, a single 0x64 byte encodes 100.
 fn s32(r: &mut Reader) -> Result<i32> {
-    let mut out: u32 = 0;
-    for i in 0..5u32 {
-        let b = r.u8()?;
-        out |= ((b & 0x7f) as u32).checked_shl(i * 7).unwrap_or(0);
-        if b & 0x80 == 0 {
-            let bits = (i + 1) * 7;
-            if bits < 32 {
-                let shift = 32 - bits;
-                return Ok(((out << shift) as i32) >> shift);
-            }
-            return Ok(out as i32);
-        }
-    }
-    Ok(out as i32)
+    Ok(r.encoded_u32()? as i32)
 }
 
 /// A count followed by entries 1..count (entry 0 is implicit).
