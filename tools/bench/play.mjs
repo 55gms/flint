@@ -120,7 +120,7 @@ async function playOne(browser, g) {
   if (player === "flint") {
     q.set("bench", "1");
     if (!realtime) q.set("clock", "page");
-    if (!filters && !modern && refPlayer(script.player ?? g.player) === "ruffle") q.set("plain", "1");
+    if (!filters && refPlayer(script.player ?? g.player) === "ruffle") q.set("plain", "1");
   }
   const size = fs.statSync(path.join(root, "corpus", `${g.id}.swf`)).size;
   const steps = [
