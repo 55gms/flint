@@ -60,6 +60,8 @@ pub trait Host {
     fn as_any(&mut self) -> &mut dyn Any;
     /// Objects the host keeps alive.
     fn roots(&mut self, out: &mut Vec<ObjRef>);
+    /// Extra references needed when collection interrupts an active script.
+    fn active_roots(&mut self, _out: &mut Vec<ObjRef>) {}
     /// A display object was made, its constructor not yet run.
     fn allocated(&mut self, _obj: ObjRef, _id: u64) {}
     /// What the host keeps alive through a live object.
@@ -494,6 +496,9 @@ impl Avm2 {
     pub fn collect(&mut self, host: &mut dyn Host) {
         let mut out: Vec<ObjRef> = self.roots.clone();
         host.roots(&mut out);
+        if !self.frames.is_empty() {
+            host.active_roots(&mut out);
+        }
         for v in &self.stack[..self.sp] {
             v.trace(&mut out);
         }

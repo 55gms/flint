@@ -98,6 +98,17 @@ pub struct As3 {
     pub info: Option<ObjRef>,
 }
 
+impl As3 {
+    fn trace(&self, out: &mut Vec<ObjRef>) {
+        out.extend(self.obj);
+        out.extend(self.bitmap);
+        out.extend(self.graphics);
+        out.extend(self.projection);
+        out.extend(self.info);
+        out.extend(self.scripts.iter().map(|x| x.1));
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub(crate) enum Phase {
     #[default]
@@ -172,6 +183,8 @@ pub struct State {
     pub(crate) next_timer: u32,
     /// Nodes the running collection has come to.
     seen: HashSet<NodeId>,
+    /// An interpreter collection kept nodes alive until the frame can sweep them.
+    sweep_pending: bool,
     /// Nodes taken off the stage since the last collection.
     pub(crate) detached: usize,
     pub(crate) input: input::Input,
@@ -207,6 +220,7 @@ impl State {
             timers: Vec::new(),
             next_timer: 1,
             seen: HashSet::new(),
+            sweep_pending: false,
             detached: 0,
             input: Default::default(),
             bitmaps: Default::default(),
@@ -381,6 +395,19 @@ impl Host for Player {
         s.net.trace(out);
     }
 
+    fn active_roots(&mut self, out: &mut Vec<ObjRef>) {
+        // A long-running script can collect between two steps of the same
+        // display traversal. Detached clips still advance until the player
+        // sweeps the tree. Keep their AS3 objects valid for that entire interval.
+        let Some(s) = self.as3.as_mut() else { return };
+        s.sweep_pending = true;
+        for id in self.tree.ids() {
+            if let Some(a) = self.tree.get(id).and_then(|n| n.script.as3.as_deref()) {
+                a.trace(out);
+            }
+        }
+    }
+
     fn allocated(&mut self, obj: ObjRef, id: u64) {
         if let Some(a) = self.a3m(unpack(id)) {
             a.obj = Some(obj);
@@ -412,12 +439,7 @@ impl Host for Player {
             if let Some(a) = &node.script.as3 {
                 work.extend(a.hit_area);
                 work.extend(a.states.iter().flatten());
-                out.extend(a.obj);
-                out.extend(a.bitmap);
-                out.extend(a.graphics);
-                out.extend(a.projection);
-                out.extend(a.info);
-                out.extend(a.scripts.iter().map(|x| x.1));
+                a.trace(out);
             }
         }
     }
@@ -554,7 +576,7 @@ fn root_info_events(p: &mut Player) {
 /// Frees what neither scripts nor the stage refer to.
 pub(crate) fn collect(p: &mut Player, force: bool) {
     let detached = p.as3.as_ref().map_or(0, |s| s.detached);
-    let heavy = p.as3.as_ref().is_some_and(|s| s.bitmaps.grown());
+    let heavy = p.as3.as_ref().is_some_and(|s| s.sweep_pending || s.bitmaps.grown());
     let Some(mut avm) = p.vm2.take() else {
         return;
     };
@@ -564,6 +586,7 @@ pub(crate) fn collect(p: &mut Player, force: bool) {
     }
     avm.collect(p);
     let mut s = p.as3.take().expect("as3");
+    s.sweep_pending = false;
     s.detached = 0;
     for l in &mut s.broadcast {
         l.retain(|o| avm.heap.try_get(*o).is_some());
