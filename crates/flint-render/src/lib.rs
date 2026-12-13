@@ -2,6 +2,8 @@
 //! scale bucket and kept on the GPU; masks use the stencil; blend modes and
 //! filters draw into offscreen layers.
 
+#[cfg(feature = "avm2")]
+mod bitmap;
 mod blend;
 mod cache;
 mod filters;
@@ -132,6 +134,8 @@ struct ShapeEntry {
 }
 
 struct Tex {
+    #[cfg(feature = "avm2")]
+    fbo: Option<glow::Framebuffer>,
     tex: glow::Texture,
     w: u32,
     h: u32,
@@ -378,7 +382,12 @@ impl GlBackend {
             return;
         };
         let m = self.to_layer(transform).mul(&Matrix::scale(t.w as f32 * 20.0, t.h as f32 * 20.0));
-        let (tw, th) = (self.top().target.w as f32, self.top().target.h as f32);
+        let target = &self.top().target;
+        self.texture_quad(t.tex, m, cx, smoothed, (target.w, target.h));
+    }
+
+    fn texture_quad(&self, tex: glow::Texture, m: Matrix, cx: &ColorTransform, smoothed: bool, size: (u32, u32)) {
+        let (tw, th) = (size.0 as f32, size.1 as f32);
         let gl = &self.gl;
         let p = &self.p.fill;
         unsafe {
@@ -390,7 +399,7 @@ impl GlBackend {
             gl.uniform_1_i32(p.loc("u_plain"), cx.is_identity() as i32);
             self.set_cxform(cx);
             gl.active_texture(glow::TEXTURE0);
-            gl.bind_texture(glow::TEXTURE_2D, Some(t.tex));
+            gl.bind_texture(glow::TEXTURE_2D, Some(tex));
             gl.bind_sampler(0, Some(self.samplers[smoothed as usize]));
             gl.bind_vertex_array(Some(self.quad_vao));
             gl.draw_arrays(glow::TRIANGLES, 0, 6);
@@ -692,7 +701,13 @@ impl RenderBackend for GlBackend {
     fn register_bitmap(&mut self, image: &Rgba8Image) -> BitmapHandle {
         let tex = unsafe { self.gl.create_texture().expect("texture") };
         self.upload_image(tex, image);
-        self.bitmaps.push(Some(Tex { tex, w: image.width, h: image.height }));
+        self.bitmaps.push(Some(Tex {
+            #[cfg(feature = "avm2")]
+            fbo: None,
+            tex,
+            w: image.width,
+            h: image.height,
+        }));
         BitmapHandle(self.bitmaps.len() as u32 - 1)
     }
 
@@ -707,39 +722,29 @@ impl RenderBackend for GlBackend {
 
     fn release_bitmap(&mut self, bitmap: BitmapHandle) {
         if let Some(t) = self.bitmaps.get_mut(bitmap.0 as usize).and_then(Option::take) {
-            unsafe { self.gl.delete_texture(t.tex) };
+            unsafe {
+                #[cfg(feature = "avm2")]
+                if let Some(fbo) = t.fbo {
+                    self.gl.delete_framebuffer(fbo);
+                }
+                self.gl.delete_texture(t.tex);
+            }
         }
     }
 
+    #[cfg(feature = "avm2")]
+    fn edit_bitmap(&mut self, dest: BitmapHandle, clip: [i32; 4], op: flint_core::render::BitmapOp<'_>) -> bool {
+        self.bitmap_op(dest, clip, op).is_some()
+    }
+
+    #[cfg(feature = "avm2")]
+    fn read_bitmap(&mut self, bitmap: BitmapHandle, out: &mut Rgba8Image) -> bool {
+        self.read_texture(bitmap, out).is_some()
+    }
+
     fn draw_to_image(&mut self, list: &CommandList) -> Option<Rgba8Image> {
-        let (w, h) = (list.viewport.width_px, list.viewport.height_px);
-        if w == 0 || h == 0 || w > self.max_texture || h > self.max_texture {
-            return None;
-        }
-        let target = self.pool.get(&self.gl, w, h, self.samples(), true);
-        unsafe {
-            let gl = &self.gl;
-            gl.bind_framebuffer(glow::FRAMEBUFFER, Some(target.draw_fbo()));
-            gl.viewport(0, 0, w as i32, h as i32);
-            gl.color_mask(true, true, true, true);
-            gl.disable(glow::STENCIL_TEST);
-            gl.disable(glow::DEPTH_TEST);
-            gl.disable(glow::CULL_FACE);
-            gl.clear_color(0.0, 0.0, 0.0, 0.0);
-            gl.stencil_mask(0xff);
-            gl.clear_stencil(0);
-            gl.clear(glow::COLOR_BUFFER_BIT | glow::STENCIL_BUFFER_BIT);
-        }
-        self.stack.push(Layer { target, ox: 0, oy: 0, kind: LayerKind::Main, mask: MaskState::default() });
-        self.bind_top();
-        blend::apply(&self.gl, BlendMode::Normal);
-        self.run(list);
-        let target = self.stack.pop().expect("image layer").target;
-        unsafe {
-            self.gl.disable(glow::STENCIL_TEST);
-            self.gl.color_mask(true, true, true, true);
-        }
-        target.resolve(&self.gl);
+        let target = self.render_image(list)?;
+        let (w, h) = (target.w, target.h);
         let row = w as usize * 4;
         let mut up = vec![0u8; row * h as usize];
         unsafe {
@@ -820,5 +825,39 @@ impl RenderBackend for GlBackend {
 
     fn set_quality(&mut self, quality: Quality) {
         self.quality = quality;
+    }
+}
+
+impl GlBackend {
+    fn render_image(&mut self, list: &CommandList) -> Option<Target> {
+        let (w, h) = (list.viewport.width_px, list.viewport.height_px);
+        if w == 0 || h == 0 || w > self.max_texture || h > self.max_texture {
+            return None;
+        }
+        let target = self.pool.get(&self.gl, w, h, self.samples(), true);
+        unsafe {
+            let gl = &self.gl;
+            gl.bind_framebuffer(glow::FRAMEBUFFER, Some(target.draw_fbo()));
+            gl.viewport(0, 0, w as i32, h as i32);
+            gl.color_mask(true, true, true, true);
+            gl.disable(glow::STENCIL_TEST);
+            gl.disable(glow::DEPTH_TEST);
+            gl.disable(glow::CULL_FACE);
+            gl.clear_color(0.0, 0.0, 0.0, 0.0);
+            gl.stencil_mask(0xff);
+            gl.clear_stencil(0);
+            gl.clear(glow::COLOR_BUFFER_BIT | glow::STENCIL_BUFFER_BIT);
+        }
+        self.stack.push(Layer { target, ox: 0, oy: 0, kind: LayerKind::Main, mask: MaskState::default() });
+        self.bind_top();
+        blend::apply(&self.gl, BlendMode::Normal);
+        self.run(list);
+        let target = self.stack.pop().expect("image layer").target;
+        unsafe {
+            self.gl.disable(glow::STENCIL_TEST);
+            self.gl.color_mask(true, true, true, true);
+        }
+        target.resolve(&self.gl);
+        Some(target)
     }
 }

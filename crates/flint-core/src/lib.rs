@@ -173,6 +173,9 @@ pub struct Player {
     smooth_bitmaps: HashSet<CharacterId>,
     /// Registered bitmaps whose new pixels the renderer does not have yet.
     stale_bitmaps: HashSet<CharacterId>,
+    /// The inverse of stale_bitmaps. Script reads must first fetch these from the renderer.
+    #[cfg(feature = "avm2")]
+    gpu_bitmaps: HashSet<CharacterId>,
     /// DoInitAction blocks of the root, by frame.
     init: InitActions,
     backend: Option<Box<dyn RenderBackend>>,
@@ -290,6 +293,8 @@ impl Player {
             script_bitmaps: HashMap::new(),
             smooth_bitmaps: HashSet::new(),
             stale_bitmaps: HashSet::new(),
+            #[cfg(feature = "avm2")]
+            gpu_bitmaps: HashSet::new(),
             init: InitActions::default(),
             backend: None,
             shapes: HashMap::new(),
@@ -335,6 +340,10 @@ impl Player {
 
     /// The backend shapes and bitmaps register with as they are first drawn.
     pub fn attach_backend(&mut self, backend: Box<dyn RenderBackend>) {
+        #[cfg(feature = "avm2")]
+        for id in self.gpu_bitmaps.clone() {
+            self.sync_bitmap(id);
+        }
         self.backend = Some(backend);
         self.shapes.clear();
         self.bitmap_handles.clear();
@@ -870,6 +879,12 @@ impl Player {
     #[cfg(feature = "avm1")]
     fn draw_image(&mut self, w: u32, h: u32, source: DrawSource, m: [f32; 6], cx: ColorTransform) -> Option<Rgba8Image> {
         self.backend.as_ref()?;
+        let list = self.image_list(w, h, source, m, cx);
+        self.backend.as_mut()?.draw_to_image(&list)
+    }
+
+    #[cfg(feature = "avm1")]
+    fn image_list(&mut self, w: u32, h: u32, source: DrawSource, m: [f32; 6], cx: ColorTransform) -> CommandList {
         let view = Matrix { a: m[0] / 20.0, b: m[1] / 20.0, c: m[2] / 20.0, d: m[3] / 20.0, tx: m[4], ty: m[5] };
         let list = CommandList { viewport: Viewport { width_px: w, height_px: h, dpr: 1.0 }, ..CommandList::default() };
         let frame = std::mem::replace(&mut self.list, list);
@@ -888,8 +903,7 @@ impl Player {
                 None => {}
             },
         }
-        let list = std::mem::replace(&mut self.list, frame);
-        self.backend.as_mut()?.draw_to_image(&list)
+        std::mem::replace(&mut self.list, frame)
     }
 
     /// Draws one character on its own (library contact sheets): `m` maps
@@ -941,6 +955,7 @@ impl Player {
 
 /// What `Player::draw_image` draws.
 #[cfg(feature = "avm1")]
+#[derive(Clone, Copy)]
 enum DrawSource {
     Node(NodeId),
     Bitmap(CharacterId),

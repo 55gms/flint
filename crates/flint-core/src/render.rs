@@ -97,7 +97,37 @@ pub trait BitmapLookup {
     fn bitmap(&self, id: u16) -> Option<BitmapInfo>;
 }
 
+/// Edits to an existing premultiplied bitmap. Coordinates are in pixels.
+/// A missing blend mode replaces the affected pixels, including their alpha.
+pub enum BitmapOp<'a> {
+    Fill([u8; 4]),
+    Blit {
+        source: BitmapHandle,
+        transform: Matrix,
+        color: ColorTransform,
+        smooth: bool,
+        blend: Option<BlendMode>,
+    },
+    Draw(&'a CommandList),
+    Filter {
+        source: BitmapHandle,
+        rect: [i32; 4],
+        dest: (i32, i32),
+        padding: (u32, u32),
+        filter: &'a Filter,
+        opaque: bool,
+    },
+}
+
 pub trait RenderBackend {
+    /// On success the texture owns the latest pixels until read_bitmap.
+    fn edit_bitmap(&mut self, _dest: BitmapHandle, _clip: [i32; 4], _op: BitmapOp<'_>) -> bool {
+        false
+    }
+    fn read_bitmap(&mut self, _bitmap: BitmapHandle, _out: &mut Rgba8Image) -> bool {
+        false
+    }
+
     /// Keeps a shape's geometry; tessellation happens per scale bucket the
     /// first time a bucket is drawn. Bitmap fills whose bitmap `library`
     /// does not have are left out.

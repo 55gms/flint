@@ -14,7 +14,8 @@ use crate::avm::{EMPTY_SPRITE, argb_premultiplied, argb_straight};
 use crate::bitmap::{BitmapSource, composite};
 use crate::display::{ClipState, Node, NodeKind};
 use crate::library::{Character, CharacterId};
-use crate::{ColorTransform, DrawSource, Player, Rgba8Image};
+use crate::render::{BitmapHandle, BitmapOp, Matrix};
+use crate::{ColorTransform, DrawSource, Drawer, Player, Rgba8Image};
 
 /// The high half of the numbers scripts' bitmaps have.
 pub const SCRIPT_SWF: CharacterId = 0xFFFF_0000;
@@ -70,6 +71,7 @@ pub fn sweep(p: &mut Player, s: &mut State, avm: &Avm2) {
 fn release(p: &mut Player, id: CharacterId) {
     p.script_bitmaps.remove(&id);
     p.stale_bitmaps.remove(&id);
+    p.gpu_bitmaps.remove(&id);
     p.smooth_bitmaps.remove(&id);
     if p.bitmap_handles.contains_key(&id) {
         p.drop_bitmap_handle(id);
@@ -174,7 +176,50 @@ fn construct(cx: &mut Cx, t: &Value, a: &[Value]) -> Res<Value> {
     U
 }
 
+impl Player {
+    pub(crate) fn sync_bitmap(&mut self, id: CharacterId) {
+        if !self.gpu_bitmaps.remove(&id) {
+            return;
+        }
+        if let (Some(b), Some(h), Some(backend)) = (self.library.bitmap(id), self.bitmap_handles.get(&id), &mut self.backend) {
+            b.edit(|img| {
+                let read = backend.read_bitmap(*h, img);
+                debug_assert!(read, "a writable texture must support readback");
+            });
+        }
+    }
+
+    fn texture(&mut self, id: CharacterId) -> Option<BitmapHandle> {
+        Drawer { p: self, view_scale: 1., view: Matrix::IDENTITY }.bitmap(id)
+    }
+
+    fn gpu_edit(&mut self, id: CharacterId, clip: [i32; 4], op: BitmapOp<'_>) -> bool {
+        if clip[0] >= clip[2] || clip[1] >= clip[3] {
+            return true;
+        }
+        let Some(dest) = self.texture(id) else { return false };
+        if !self.backend.as_mut().is_some_and(|b| b.edit_bitmap(dest, clip, op)) {
+            return false;
+        }
+        self.gpu_bitmaps.insert(id);
+        self.image_epoch = self.image_epoch.wrapping_add(1);
+        true
+    }
+
+    fn gpu_blit(&mut self, id: CharacterId, src: CharacterId, r: [i32; 4], transform: Matrix, color: ColorTransform,
+                smooth: bool, blend: Option<flint_swf::BlendMode>) -> bool {
+        let Some(source) = self.texture(src) else { return false };
+        self.gpu_edit(id, r, BitmapOp::Blit { source, transform, color, smooth, blend })
+    }
+}
+
+fn color_transform(c: [f64; 8]) -> ColorTransform {
+    let c = c.map(|v| v as f32);
+    ColorTransform { mult: [c[0], c[1], c[2], c[3]], add: [c[4], c[5], c[6], c[7]] }
+}
+
 fn image(cx: &mut Cx, id: CharacterId) -> Rc<Rgba8Image> {
+    pl(cx).sync_bitmap(id);
     let none = || Rc::new(Rgba8Image { width: 0, height: 0, premultiplied: Vec::new() });
     pl(cx).library.bitmap(id).and_then(|b| b.image()).unwrap_or_else(none)
 }
@@ -190,6 +235,7 @@ fn transparent(cx: &mut Cx, id: CharacterId) -> bool {
 /// Changes pixels.
 fn edit(cx: &mut Cx, id: CharacterId, f: impl FnOnce(&mut Rgba8Image)) {
     let p = pl(cx);
+    p.sync_bitmap(id);
     if p.library.bitmap(id).is_some_and(|b| b.edit(f)) && p.bitmap_handles.contains_key(&id) {
         p.stale_bitmaps.insert(id);
         p.image_epoch = p.image_epoch.wrapping_add(1);
@@ -271,12 +317,19 @@ fn copy_pixels(cx: &mut Cx, t: &Value, a: &[Value]) -> Res<Value> {
     let merge = cx.boolean(a, 5, false);
     let src_t = transparent(cx, src_id);
     let dst_t = transparent(cx, id);
-    let src = image(cx, src_id);
-    let dst = size(cx, id);
-    let (q, (dx, dy)) = overlap(r, (src.width as i32, src.height as i32), to, dst);
+    let (q, (dx, dy)) = overlap(r, size(cx, src_id), to, size(cx, id));
     if q[2] <= q[0] || q[3] <= q[1] {
         return U;
     }
+    if alpha.is_none() {
+        let blend = (src_t && (merge || !dst_t)).then_some(flint_swf::BlendMode::Normal);
+        let area = [q[0] + dx, q[1] + dy, q[2] + dx, q[3] + dy];
+        let m = Matrix::translate(dx as f32, dy as f32);
+        if pl(cx).gpu_blit(id, src_id, area, m, ColorTransform::IDENTITY, false, blend) {
+            return U;
+        }
+    }
+    let src = image(cx, src_id);
     edit(cx, id, |d| {
         if let Some((al, al_t, ax, ay)) = alpha {
             for y in q[1]..q[3] {
@@ -371,7 +424,7 @@ fn draw(cx: &mut Cx, t: &Value, a: &[Value]) -> Res<Value> {
         (_, Some(b)) => DrawSource::Bitmap(b),
         _ => return U,
     };
-    // Whole-pixel copies need no renderer.
+    // Direct blits skip the offscreen layer used for display subtrees.
     let bmp = match source {
         DrawSource::Bitmap(b) => Some(b),
         DrawSource::Node(n) => match pl(cx).tree.get(n).map(|n| n.kind) {
@@ -380,10 +433,29 @@ fn draw(cx: &mut Cx, t: &Value, a: &[Value]) -> Res<Value> {
         },
     };
     let shift = m.unwrap_or([1.0, 0.0, 0.0, 1.0, 0.0, 0.0]);
-    if let (Some(b), true) = (bmp, shift[..4] == [1.0, 0.0, 0.0, 1.0] && shift[4].fract() == 0.0 && shift[5].fract() == 0.0) {
-        if b == display::NO_BITMAP {
+    let r = match clip_r {
+        Some([x, y, cw, ch]) => clip([x.round() as i32, y.round() as i32, (x + cw).round() as i32, (y + ch).round() as i32], w, h),
+        None => [0, 0, w, h],
+    };
+    if r[0] >= r[2] || r[1] >= r[3] || bmp == Some(display::NO_BITMAP) {
+        return U;
+    }
+    let color = ct.map_or(ColorTransform::IDENTITY, color_transform);
+    if let Some(b) = bmp {
+        let [a0, b0, c, d, tx, ty] = shift.map(|v| v as f32);
+        let m = Matrix { a: a0, b: b0, c, d, tx, ty };
+        let smooth = cx.boolean(a, 5, false);
+        if blend == flint_swf::BlendMode::Normal && pl(cx).gpu_blit(id, b, r, m, color, smooth, Some(blend)) {
             return U;
         }
+    } else if blend == flint_swf::BlendMode::Normal {
+        let p = pl(cx);
+        let list = p.image_list(w as u32, h as u32, source, shift.map(|v| v as f32), color);
+        if p.gpu_edit(id, r, BitmapOp::Draw(&list)) {
+            return U;
+        }
+    }
+    if let (Some(b), true) = (bmp, shift[..4] == [1.0, 0.0, 0.0, 1.0] && shift[4].fract() == 0.0 && shift[5].fract() == 0.0) {
         let s = image(cx, b);
         let r = [0, 0, s.width as i32, s.height as i32];
         let (mut q, (dx, dy)) = overlap(r, (r[2], r[3]), (shift[4] as i32, shift[5] as i32), (w, h));
@@ -417,10 +489,6 @@ fn draw(cx: &mut Cx, t: &Value, a: &[Value]) -> Res<Value> {
         });
         return U;
     }
-    let r = match clip_r {
-        Some([x, y, cw, ch]) => clip([x.round() as i32, y.round() as i32, (x + cw).round() as i32, (y + ch).round() as i32], w, h),
-        None => [0, 0, w, h],
-    };
     // A sprite transformed into a CPU-backed surface only touches its
     // transformed bounds. Sending the whole destination through WebGL and
     // reading it back per sprite stalls the browser on bitmap-heavy games.
@@ -457,11 +525,7 @@ fn draw(cx: &mut Cx, t: &Value, a: &[Value]) -> Res<Value> {
         });
         return U;
     }
-    let ct = ct.map_or(ColorTransform::IDENTITY, |c| {
-        let c = c.map(|v| v as f32);
-        ColorTransform { mult: [c[0], c[1], c[2], c[3]], add: [c[4], c[5], c[6], c[7]] }
-    });
-    let Some(img) = pl(cx).draw_image(w as u32, h as u32, source, shift.map(|v| v as f32), ct) else {
+    let Some(img) = pl(cx).draw_image(w as u32, h as u32, source, shift.map(|v| v as f32), color) else {
         return U;
     };
     edit(cx, id, |d| {
@@ -494,13 +558,23 @@ fn apply_filter(cx: &mut Cx, t: &Value, a: &[Value]) -> Res<Value> {
     }) else {
         return Err(cx.null_param("filter"));
     };
-    let s = image(cx, src);
-    let q = clip(r, s.width as i32, s.height as i32);
+    let (sw, sh) = size(cx, src);
+    let q = clip(r, sw, sh);
     let (w, h) = size(cx, id);
     let opaque = !transparent(cx, id);
     if q[2] <= q[0] || q[3] <= q[1] {
         return U;
     }
+    let p = pl(cx);
+    if let Some(source) = p.texture(src) {
+        let (px, py) = crate::filter_padding(std::slice::from_ref(&f));
+        let padding = (px.ceil() as u32, py.ceil() as u32);
+        let op = BitmapOp::Filter { source, rect: q, dest: to, padding, filter: &f, opaque };
+        if p.gpu_edit(id, [0, 0, w, h], op) {
+            return U;
+        }
+    }
+    let s = image(cx, src);
     if let flint_swf::Filter::ColorMatrix { matrix: m } = &f {
         let (q, (dx, dy)) = overlap(q, (s.width as i32, s.height as i32), to, (w, h));
         edit(cx, id, |d| {
@@ -759,9 +833,12 @@ pub const PACK: Pack = Pack {
             let r = rect_arg(cx, a, 0, "rect")?;
             let c = cx.uint(a, 1, 0)?;
             let c = argb_premultiplied(if transparent(cx, id) { c } else { c | 0xFF00_0000 });
+            let (w, h) = size(cx, id);
+            let r = clip(r, w, h);
+            if pl(cx).gpu_edit(id, r, BitmapOp::Fill(c)) {
+                return U;
+            }
             edit(cx, id, |i| {
-                let (w, h) = (i.width as i32, i.height as i32);
-                let r = clip(r, w, h);
                 for y in r[1]..r[3] {
                     let o = (y as usize * w as usize + r[0] as usize) * 4;
                     let n = (r[2] - r[0]).max(0) as usize * 4;
@@ -828,8 +905,17 @@ pub const PACK: Pack = Pack {
                 return Err(cx.null_param("colorTransform"));
             };
             let opaque = !transparent(cx, id);
+            let (w, h) = size(cx, id);
+            let r = clip(r, w, h);
+            let mut color = color_transform(c);
+            if opaque {
+                color.mult[3] = 1.;
+                color.add[3] = 0.;
+            }
+            if pl(cx).gpu_blit(id, id, r, Matrix::IDENTITY, color, false, None) {
+                return U;
+            }
             edit(cx, id, |i| {
-                let r = clip(r, i.width as i32, i.height as i32);
                 for y in r[1]..r[3] {
                     for x in r[0]..r[2] {
                         let v = transform(argb_straight(&at(i, x, y)), &c);
