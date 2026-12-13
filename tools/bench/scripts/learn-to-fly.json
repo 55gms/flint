@@ -1,0 +1,190 @@
+{
+ "id": "learn-to-fly",
+ "recorded": "programmatic",
+ "size": [
+  800,
+  600
+ ],
+ "events": [
+  {
+   "t": 6150,
+   "type": "move",
+   "x": 395,
+   "y": 288
+  },
+  {
+   "t": 6270,
+   "type": "down"
+  },
+  {
+   "t": 6390,
+   "type": "up"
+  },
+  {
+   "t": 21125,
+   "type": "move",
+   "x": 389,
+   "y": 388
+  },
+  {
+   "t": 21245,
+   "type": "down"
+  },
+  {
+   "t": 21365,
+   "type": "up"
+  },
+  {
+   "t": 142530,
+   "type": "move",
+   "x": 176,
+   "y": 298
+  },
+  {
+   "t": 142650,
+   "type": "down"
+  },
+  {
+   "t": 142770,
+   "type": "up"
+  },
+  {
+   "t": 144220,
+   "type": "move",
+   "x": 84,
+   "y": 261
+  },
+  {
+   "t": 144340,
+   "type": "down"
+  },
+  {
+   "t": 144460,
+   "type": "up"
+  },
+  {
+   "t": 145760,
+   "type": "move",
+   "x": 280,
+   "y": 180
+  },
+  {
+   "t": 145880,
+   "type": "down"
+  },
+  {
+   "t": 146000,
+   "type": "up"
+  },
+  {
+   "t": 223950,
+   "type": "move",
+   "x": 692,
+   "y": 562
+  },
+  {
+   "t": 224070,
+   "type": "down"
+  },
+  {
+   "t": 224190,
+   "type": "up"
+  },
+  {
+   "t": 224840,
+   "type": "move",
+   "x": 58,
+   "y": 292
+  },
+  {
+   "t": 224960,
+   "type": "down"
+  },
+  {
+   "t": 225080,
+   "type": "up"
+  },
+  {
+   "t": 225880,
+   "type": "move",
+   "x": 609,
+   "y": 287
+  },
+  {
+   "t": 226000,
+   "type": "down"
+  },
+  {
+   "t": 226120,
+   "type": "up"
+  },
+  {
+   "t": 227220,
+   "type": "move",
+   "x": 243,
+   "y": 385
+  },
+  {
+   "t": 227340,
+   "type": "down"
+  },
+  {
+   "t": 227460,
+   "type": "up"
+  },
+  {
+   "t": 228440,
+   "type": "move",
+   "x": 646,
+   "y": 63
+  },
+  {
+   "t": 228560,
+   "type": "down"
+  },
+  {
+   "t": 228680,
+   "type": "up"
+  },
+  {
+   "t": 231380,
+   "type": "move",
+   "x": 653,
+   "y": 60
+  },
+  {
+   "t": 231500,
+   "type": "down"
+  },
+  {
+   "t": 231620,
+   "type": "up"
+  },
+  {
+   "t": 252920,
+   "type": "move",
+   "x": 393,
+   "y": 424
+  },
+  {
+   "t": 253040,
+   "type": "down"
+  },
+  {
+   "t": 253160,
+   "type": "up"
+  }
+ ],
+ "checkpoints": [
+  15000,
+  142530,
+  223950,
+  231380,
+  235420,
+  248420,
+  255360,
+  300000
+ ],
+ "tolerance": 2,
+ "notes": "Dismiss the preloader after its countdown. Start a new Story Mode slot, buy the Coil, launch, accept Day 1 results, and check the Day 2 hangar after the save."
+}
