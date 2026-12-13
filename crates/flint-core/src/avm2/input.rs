@@ -54,6 +54,9 @@ fn pick(p: &Player, id: NodeId, x: f32, y: f32) -> Option<NodeId> {
                     }
                 }
             }
+            // Artwork can give its container a hit, but has no target of
+            // its own. Keep looking for an interactive sibling underneath.
+            let mut child_hit = false;
             for k in n.kids().rev() {
                 let Some(child) = p.tree.get(k) else { continue };
                 if child.clip_depth.is_some()
@@ -65,15 +68,16 @@ fn pick(p: &Player, id: NodeId, x: f32, y: f32) -> Option<NodeId> {
                     if !a.kids_off && target != id {
                         return Some(target);
                     }
-                    if enabled && a.hit_area.is_none() {
-                        return Some(id);
+                    child_hit = true;
+                    if a.kids_off {
+                        break;
                     }
                 }
             }
             if let Some(area) = a.hit_area {
                 world_hit(p, area)
             } else {
-                n.script.drawing.as_ref().is_some_and(|d| hit::shape_hit(&d.current(), x, y))
+                child_hit || n.script.drawing.as_ref().is_some_and(|d| hit::shape_hit(&d.current(), x, y))
             }
         }
         NodeKind::Button(_) if enabled => a.states[3].map_or_else(
