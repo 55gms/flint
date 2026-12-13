@@ -12,6 +12,8 @@ pub struct DomainId(pub u32);
 /// The player's own domain, parent of every movie's.
 pub const PLAYER: DomainId = DomainId(0);
 
+pub const MIN_DOMAIN_MEMORY_LENGTH: usize = 1024;
+
 #[derive(Default)]
 pub struct Domain {
     pub parent: Option<DomainId>,
@@ -19,6 +21,9 @@ pub struct Domain {
     pub defs: FxMap<QName, u32>,
     /// The ByteArray `li8` and friends address.
     pub memory: Option<ObjRef>,
+    /// Alchemy opcodes can use scratch memory even while the public
+    /// domainMemory property is null. Allocate it on first use per domain.
+    pub(crate) scratch: Option<Box<[u8; MIN_DOMAIN_MEMORY_LENGTH]>>,
 }
 
 impl Avm2 {

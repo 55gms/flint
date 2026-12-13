@@ -3,7 +3,7 @@
 //!
 //! ```text
 //! class flash.geom::Point < Object : IFace dynamic
-//!  v x:Number y:Number=1        instance variables
+//!  v x:Number y:Number=1        instance variables ($ prefix for private native state)
 //!  g length:Number              getter `Point.length`
 //!  p name:String                getter and setter (`Point.name=`)
 //!  m add:Point clone:Point      methods `Point.add` …
@@ -71,6 +71,7 @@ impl Avm2 {
             allocs.extend(p.allocs.iter().copied());
         }
         let global = self.scripts[0].class;
+        let internal = self.names.new_private(Atom(0));
         let mut cur: Option<(ClassId, ClassId, &'static str, NsId)> = None;
         let mut implements: Vec<(ClassId, Vec<&'static str>)> = Vec::new();
         for line in packs.iter().flat_map(|p| p.decls.lines()) {
@@ -173,6 +174,7 @@ impl Avm2 {
                             None => (item, None),
                         };
                         let (name, ty) = sig.split_once(':').unwrap_or((sig, "*"));
+                        let ns = if kind == "v" && name.starts_with('$') { internal } else { ns };
                         let q = QName { ns, name: self.names.atom(name) };
                         let key = format!("{simple}.{name}");
                         let entry = |f: Option<&NativeFn>| VtEntry {

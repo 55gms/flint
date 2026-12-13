@@ -1582,9 +1582,13 @@ impl Cx<'_> {
     }
 
     /// The domain memory of the running code.
-    fn memory(&mut self, m: MethodId) -> Option<&mut Vec<u8>> {
+    fn memory(&mut self, m: MethodId) -> Option<&mut [u8]> {
         let d = self.avm.methods[m.0 as usize].abc.domain;
-        let o = self.avm.domains[d.0 as usize].memory?;
+        let domain = &mut self.avm.domains[d.0 as usize];
+        let Some(o) = domain.memory else {
+            let scratch = domain.scratch.get_or_insert_with(|| Box::new([0; crate::domain::MIN_DOMAIN_MEMORY_LENGTH]));
+            return Some(scratch.as_mut_slice());
+        };
         match &mut self.avm.heap.get_mut(o).native {
             NativeData::Bytes(b) => Some(&mut b.data),
             _ => None,
@@ -1616,24 +1620,26 @@ fn same_scopes(avm: &Avm2, c: &Code, scope: &Scope) -> bool {
     c.outer.len() == scope.objs.len() && c.outer.iter().zip(&scope.objs).all(|(c, (v, _))| avm.class_of(v) == *c)
 }
 
-fn mem_load(m: &mut Vec<u8>, k: MemKind, at: usize) -> Option<Value> {
+fn mem_load(m: &[u8], k: MemKind, at: usize) -> Option<Value> {
+    let m = m.get(at..)?;
     Some(match k {
-        MemKind::I8 => Value::Int(*m.get(at)? as i32),
-        MemKind::I16 => Value::Int(u16::from_le_bytes(m.get(at..at + 2)?.try_into().ok()?) as i32),
-        MemKind::I32 => Value::Int(i32::from_le_bytes(m.get(at..at + 4)?.try_into().ok()?)),
-        MemKind::F32 => Value::Number(f32::from_le_bytes(m.get(at..at + 4)?.try_into().ok()?) as f64),
-        MemKind::F64 => Value::Number(f64::from_le_bytes(m.get(at..at + 8)?.try_into().ok()?)),
+        MemKind::I8 => Value::Int(*m.first()? as i32),
+        MemKind::I16 => Value::Int(u16::from_le_bytes(m.get(..2)?.try_into().ok()?) as i32),
+        MemKind::I32 => Value::Int(i32::from_le_bytes(m.get(..4)?.try_into().ok()?)),
+        MemKind::F32 => Value::Number(f32::from_le_bytes(m.get(..4)?.try_into().ok()?) as f64),
+        MemKind::F64 => Value::Number(f64::from_le_bytes(m.get(..8)?.try_into().ok()?)),
     })
 }
 
 fn mem_store(m: &mut [u8], k: MemKind, at: usize, v: &Value) -> Option<()> {
+    let m = m.get_mut(at..)?;
     let n = v.prim_number();
     match k {
-        MemKind::I8 => *m.get_mut(at)? = to_i32(n) as u8,
-        MemKind::I16 => m.get_mut(at..at + 2)?.copy_from_slice(&(to_i32(n) as u16).to_le_bytes()),
-        MemKind::I32 => m.get_mut(at..at + 4)?.copy_from_slice(&to_i32(n).to_le_bytes()),
-        MemKind::F32 => m.get_mut(at..at + 4)?.copy_from_slice(&(n as f32).to_le_bytes()),
-        MemKind::F64 => m.get_mut(at..at + 8)?.copy_from_slice(&n.to_le_bytes()),
+        MemKind::I8 => *m.first_mut()? = to_i32(n) as u8,
+        MemKind::I16 => m.get_mut(..2)?.copy_from_slice(&(to_i32(n) as u16).to_le_bytes()),
+        MemKind::I32 => m.get_mut(..4)?.copy_from_slice(&to_i32(n).to_le_bytes()),
+        MemKind::F32 => m.get_mut(..4)?.copy_from_slice(&(n as f32).to_le_bytes()),
+        MemKind::F64 => m.get_mut(..8)?.copy_from_slice(&n.to_le_bytes()),
     }
     Some(())
 }

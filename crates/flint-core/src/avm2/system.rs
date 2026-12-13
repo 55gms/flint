@@ -1,7 +1,7 @@
 //! Timers, application domains and player capabilities.
 use super::{events, report, st};
 use flint_avm2::builtins::{byte_array, utils::caller_domain};
-use flint_avm2::domain::{DomainId, PLAYER};
+use flint_avm2::domain::{DomainId, MIN_DOMAIN_MEMORY_LENGTH, PLAYER};
 use flint_avm2::{Cx, ObjRef, Pack, Res, Value};
 
 const U: Res<Value> = Ok(Value::Undefined);
@@ -122,7 +122,8 @@ fn cancel(cx: &mut Cx, _: &Value, a: &[Value]) -> Res<Value> {
     U
 }
 pub fn domain_id(cx: &Cx, t: &Value) -> DomainId {
-    DomainId(cx.slot_num(t, 0) as u32)
+    let id = cx.slot_num(t, 0) as u32;
+    if (id as usize) < cx.avm.domains.len() { DomainId(id) } else { PLAYER }
 }
 pub fn domain(cx: &mut Cx, d: DomainId) -> Res<Value> {
     let o = cx.allocate(cx.avm.native_class("ApplicationDomain"))?;
@@ -190,13 +191,13 @@ pub const PACK: Pack = Pack {
             let name = cx.string(a, 0, "")?.to_string();
             Ok(cx.definition(domain_id(cx, t), &name)?.is_some().into())
         }),
-        ("ApplicationDomain.MIN_DOMAIN_MEMORY_LENGTH", |_, _, _| Ok(1024u32.into())),
+        ("ApplicationDomain.MIN_DOMAIN_MEMORY_LENGTH", |_, _, _| Ok((MIN_DOMAIN_MEMORY_LENGTH as u32).into())),
         ("ApplicationDomain.domainMemory", |cx, t, _| {
             Ok(cx.avm.domains[domain_id(cx, t).0 as usize].memory.into())
         }),
         ("ApplicationDomain.domainMemory=", |cx, t, a| {
             let o = a.first().and_then(Value::obj);
-            if o.is_some_and(|v| byte_array::data_of(cx, v).is_none_or(|b| b.len() < 1024)) {
+            if o.is_some_and(|v| byte_array::data_of(cx, v).is_none_or(|b| b.len() < MIN_DOMAIN_MEMORY_LENGTH)) {
                 return Err(cx.range_error(1506, "The specified range is invalid."));
             }
             let i = domain_id(cx, t).0 as usize;
