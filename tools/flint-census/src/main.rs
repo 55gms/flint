@@ -162,7 +162,8 @@ fn main() -> ExitCode {
                 "" => None,
                 f => Some(std::fs::read_to_string(f).map_err(|err| format!("{f}: {err}"))?),
             };
-            print!("{}", play::play(&bytes, frames, &arg(&args, "--input", ""), depth, &url, seed.as_deref()));
+            let assets = corpus.join("net").join(&id);
+            print!("{}", play::play(&bytes, frames, &arg(&args, "--input", ""), depth, &url, seed.as_deref(), &assets));
             Ok(true)
         }),
         _ => {

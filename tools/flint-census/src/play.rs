@@ -4,6 +4,7 @@
 //! tree. Input ops, applied before frame f: `m:x,y` (move, stage px),
 //! `d` (down), `u` (up), `c:x,y` (move, down, up), `k:code` (key press), `kd:code`, `ku:code`,
 //! `t:text` (type).
+//! Requests for assets use files cached in corpus/net/<id> by basename.
 //! A debugging aid for the player; it draws nothing.
 
 use flint_audio::{AudioBackend, Decodable, InstanceId, SoundHandle, StartOpts};
@@ -86,7 +87,7 @@ impl flint_core::storage::Storage for LogStorage {
 /// Runs a game for `frames` frames with scripted input. `url` is the
 /// movie URL (SharedObject keys); `seed` is localStorage-style JSON
 /// (`{"key": "base64"}`) the storage starts with.
-pub fn play(bytes: &[u8], frames: u32, input: &str, depth: usize, url: &str, seed: Option<&str>) -> String {
+pub fn play(bytes: &[u8], frames: u32, input: &str, depth: usize, url: &str, seed: Option<&str>, assets: &std::path::Path) -> String {
     let map = Rc::new(RefCell::new(std::collections::BTreeMap::new()));
     if let Some(Ok(serde_json::Value::Object(m))) = seed.map(serde_json::from_str::<serde_json::Value>) {
         for (k, v) in m {
@@ -173,10 +174,14 @@ pub fn play(bytes: &[u8], frames: u32, input: &str, depth: usize, url: &str, see
                     Ok(())
                 }
                 Request::Load { id, url, method, .. } => {
-                    // No network here: every fetch fails, as the corpus's
-                    // ad and score servers do on the web.
-                    p.load_done(id, Err("offline".into()));
-                    writeln!(out, "[{f}] load {method} {url} (failed: offline)")
+                    // A movie only has access to its own cached responses.
+                    let file = url.split(['?', '#']).next().unwrap_or("").rsplit('/').next().unwrap_or("");
+                    let data = std::path::Path::new(file).file_name()
+                        .filter(|_| method == "GET")
+                        .and_then(|name| std::fs::read(assets.join(name)).ok());
+                    let status = if data.is_some() { "cached" } else { "failed: offline" };
+                    p.load_done(id, data.ok_or_else(|| "offline".into()));
+                    writeln!(out, "[{f}] load {method} {url} ({status})")
                 }
                 other => writeln!(out, "[{f}] {other:?}"),
             };
