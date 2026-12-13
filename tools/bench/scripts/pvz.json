@@ -1,0 +1,197 @@
+{
+ "id": "pvz",
+ "recorded": "programmatic",
+ "size": [
+  800,
+  600
+ ],
+ "events": [
+  {
+   "t": 6500,
+   "type": "move",
+   "x": 401,
+   "y": 565
+  },
+  {
+   "t": 6620,
+   "type": "down"
+  },
+  {
+   "t": 6740,
+   "type": "up"
+  },
+  {
+   "t": 9300,
+   "type": "move",
+   "x": 540,
+   "y": 131
+  },
+  {
+   "t": 9420,
+   "type": "down"
+  },
+  {
+   "t": 9540,
+   "type": "up"
+  },
+  {
+   "t": 23490,
+   "type": "move",
+   "x": 146,
+   "y": 58
+  },
+  {
+   "t": 23610,
+   "type": "down"
+  },
+  {
+   "t": 23730,
+   "type": "up"
+  },
+  {
+   "t": 24030,
+   "type": "move",
+   "x": 151,
+   "y": 351
+  },
+  {
+   "t": 24150,
+   "type": "down"
+  },
+  {
+   "t": 24270,
+   "type": "up"
+  },
+  {
+   "t": 30770,
+   "type": "move",
+   "x": 252,
+   "y": 450
+  },
+  {
+   "t": 30890,
+   "type": "down"
+  },
+  {
+   "t": 31010,
+   "type": "up"
+  },
+  {
+   "t": 37310,
+   "type": "move",
+   "x": 237,
+   "y": 521
+  },
+  {
+   "t": 37430,
+   "type": "down"
+  },
+  {
+   "t": 37550,
+   "type": "up"
+  },
+  {
+   "t": 39150,
+   "type": "move",
+   "x": 151,
+   "y": 64
+  },
+  {
+   "t": 39270,
+   "type": "down"
+  },
+  {
+   "t": 39390,
+   "type": "up"
+  },
+  {
+   "t": 39690,
+   "type": "move",
+   "x": 77,
+   "y": 349
+  },
+  {
+   "t": 39810,
+   "type": "down"
+  },
+  {
+   "t": 39930,
+   "type": "up"
+  },
+  {
+   "t": 53930,
+   "type": "move",
+   "x": 255,
+   "y": 337
+  },
+  {
+   "t": 54050,
+   "type": "down"
+  },
+  {
+   "t": 54170,
+   "type": "up"
+  },
+  {
+   "t": 54300,
+   "type": "move",
+   "x": 469,
+   "y": 333
+  },
+  {
+   "t": 54420,
+   "type": "down"
+  },
+  {
+   "t": 54540,
+   "type": "up"
+  },
+  {
+   "t": 54790,
+   "type": "move",
+   "x": 356,
+   "y": 510
+  },
+  {
+   "t": 100740,
+   "type": "move",
+   "x": 693,
+   "y": 381
+  },
+  {
+   "t": 100860,
+   "type": "down"
+  },
+  {
+   "t": 100980,
+   "type": "up"
+  },
+  {
+   "t": 288000,
+   "type": "move",
+   "x": 399,
+   "y": 520
+  },
+  {
+   "t": 288120,
+   "type": "down"
+  },
+  {
+   "t": 288240,
+   "type": "up"
+  }
+ ],
+ "checkpoints": [
+  6500,
+  23490,
+  30770,
+  53930,
+  100740,
+  104480,
+  108280,
+  110680,
+  300000
+ ],
+ "tolerance": 2,
+ "notes": "Play Adventure Level 1, collect sun and plant two Peashooters. Pick up the Sunflower seed packet, inspect the reward and enter Level 2. External art, data and music must be cached by fetch-corpus.mjs."
+}
