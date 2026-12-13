@@ -6,7 +6,7 @@ Flint is a from-scratch Flash player written in Rust and compiled to WebAssembly
 
 `flint-census` runs `flint-swf` over every SWF the 55GMS site hosts and writes the feature checklist later stages build against.
 
-1. Fetch the corpus (Node 22). It reads the game pages of a 55GMS checkout, downloads each SWF into `corpus/` (git-ignored) and writes `corpus/manifest.json` (id, player, URL, sha256, status):
+1. Fetch the corpus (Node 22). It also caches the pinned external resources for Plants vs. Zombies in `corpus/net/pvz/` and verifies their SHA-256 hashes. It reads the game pages of a 55GMS checkout, downloads each SWF into `corpus/` (git-ignored) and writes `corpus/manifest.json` (id, player, URL, sha256, status):
 
    ```sh
    node tools/fetch-corpus.mjs ~/code/55GMS

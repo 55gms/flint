@@ -114,3 +114,42 @@ const counts = {};
 for (const r of results) counts[r.status] = (counts[r.status] ?? 0) + 1;
 console.log(`${results.length} entries`, counts);
 for (const r of results) if (r.status !== "ok") console.log(r.status, r.id, r.url);
+
+// This movie loads its art, text and soundtrack separately. Only download
+// pinned assets named by the corpus movie, never arbitrary SWF requests.
+if (results.some((e) => e.id === "pvz" && e.status === "ok")) {
+  const hashes = JSON.parse(readFileSync(new URL("./bench/pvz-assets.json", import.meta.url), "utf8"));
+  const dir = join(out, "net", "pvz");
+  mkdirSync(dir, { recursive: true });
+  const digest = (data) => createHash("sha256").update(data).digest("hex");
+  for (const [name, expected] of Object.entries(hashes)) {
+    const file = join(dir, name);
+    try {
+      if (digest(readFileSync(file)) === expected) continue;
+    } catch (err) {
+      if (err.code !== "ENOENT") throw err;
+    }
+    const strings = name === "externalStrings.txt";
+    const rev = strings ? "a5decdbbb6f924242e5bfe6c27f029e5da6e59ec" : "675f681e73bd2226a28e5df10cdf58f6e45df221";
+    const folder = strings ? "properties/" : name.endsWith(".mp3") ? "music/" : "";
+    const url = `https://cdn.jsdelivr.net/gh/jackilyna/nakamalab@${rev}/data/modules/pvz/${folder}${name}`;
+    let failure;
+    for (const u of [url, rawUrl(url)]) {
+      try {
+        const res = await fetch(u, { signal: AbortSignal.timeout(60000) });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = Buffer.from(await res.arrayBuffer());
+        if (digest(data) !== expected) throw new Error("SHA-256 mismatch");
+        writeFileSync(file, data);
+        failure = null;
+        break;
+      } catch (err) {
+        failure = err;
+      }
+    }
+    if (failure) {
+      console.error(`pvz/${name} unavailable: ${failure.message}`);
+      process.exitCode = 1;
+    }
+  }
+}
