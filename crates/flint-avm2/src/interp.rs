@@ -168,6 +168,12 @@ impl Cx<'_> {
         for r in first..c.locals as usize {
             self.avm.stack[base + r] = Value::Undefined;
         }
+        if self.avm.profiling {
+            self.profile_boundary();
+            let p = &self.avm.methods[m.0 as usize].prof;
+            let (t, n) = p.get();
+            p.set((t, n.saturating_add(1)));
+        }
         self.avm.frames.push(Frame { code, pc: 0, base, dst, scope, made, method: m });
         Ok(())
     }
@@ -216,7 +222,7 @@ impl Cx<'_> {
                     self.avm.sp = top;
                     break;
                 }
-                self.avm.frames.pop();
+                self.leave();
                 if self.avm.frames.len() == floor {
                     return Err(e);
                 }
@@ -224,17 +230,31 @@ impl Cx<'_> {
         }
     }
 
+    #[inline]
+    fn leave(&mut self) -> Option<Frame> {
+        if self.avm.profiling {
+            self.profile_boundary();
+        }
+        self.avm.frames.pop()
+    }
+
+    /// Charge only the innermost ABC frame since the last push or pop.
+    /// A new outer invocation resets the clock, excluding idle time.
     #[cold]
-    fn tick(&mut self, m: MethodId) -> Res<()> {
+    fn profile_boundary(&mut self) {
+        let now = self.host.wall_ms();
+        if let Some(f) = self.avm.frames.last() {
+            let p = &self.avm.methods[f.method.0 as usize].prof;
+            let (t, n) = p.get();
+            p.set((t + (now - self.avm.prof_last).max(0.0), n));
+        }
+        self.avm.prof_last = now;
+    }
+
+    #[cold]
+    fn tick(&mut self) -> Res<()> {
         self.avm.ticks = 0;
         let now = self.host.wall_ms();
-        if self.avm.profiling {
-            let p = &self.avm.methods[m.0 as usize].prof;
-            let (t, n) = p.get();
-            let d = (now - self.avm.prof_last).clamp(0.0, 1000.0);
-            p.set((t + d, n + 1));
-            self.avm.prof_last = now;
-        }
         if now > self.avm.deadline {
             return Err(Avm2Error::Timeout);
         }
@@ -304,8 +324,8 @@ impl Cx<'_> {
         macro_rules! tick {
             () => {
                 self.avm.ticks += 1;
-                if self.avm.ticks >= 1024 || (self.avm.profiling && self.avm.ticks >= 32) {
-                    tri!(self.tick(method));
+                if self.avm.ticks >= 1024 {
+                    tri!(self.tick());
                 }
             };
         }
@@ -1272,7 +1292,7 @@ impl Cx<'_> {
                         },
                         _ => Value::Undefined,
                     };
-                    let Some(f) = self.avm.frames.pop() else {
+                    let Some(f) = self.leave() else {
                         return Ok(v);
                     };
                     let v = f.made.map(Value::Obj).unwrap_or(v);

@@ -6,6 +6,7 @@ license.workspace = true
 
 [features]
 avm2 = ["flint-core/avm2"]
+profiler = ["avm2"]
 
 [lib]
 crate-type = ["cdylib", "rlib"]

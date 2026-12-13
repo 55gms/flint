@@ -87,7 +87,20 @@ impl flint_core::storage::Storage for LogStorage {
 /// Runs a game for `frames` frames with scripted input. `url` is the
 /// movie URL (SharedObject keys); `seed` is localStorage-style JSON
 /// (`{"key": "base64"}`) the storage starts with.
-pub fn play(bytes: &[u8], frames: u32, input: &str, depth: usize, url: &str, seed: Option<&str>, assets: &std::path::Path) -> String {
+pub fn play(
+    bytes: &[u8],
+    frames: u32,
+    input: &str,
+    depth: usize,
+    url: &str,
+    seed: Option<&str>,
+    assets: &std::path::Path,
+    profile: bool,
+) -> String {
+    fn wall() -> f64 {
+        static START: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
+        START.get_or_init(std::time::Instant::now).elapsed().as_secs_f64() * 1000.
+    }
     let map = Rc::new(RefCell::new(std::collections::BTreeMap::new()));
     if let Some(Ok(serde_json::Value::Object(m))) = seed.map(serde_json::from_str::<serde_json::Value>) {
         for (k, v) in m {
@@ -99,6 +112,7 @@ pub fn play(bytes: &[u8], frames: u32, input: &str, depth: usize, url: &str, see
     let store_log = Rc::new(RefCell::new(Vec::new()));
     let mut p = Player::new(PlayerConfig {
         bench: true,
+        wall_clock: profile.then_some(wall),
         fonts: true,
         url: url.to_string(),
         storage: Box::new(LogStorage { map: map.clone(), log: store_log.clone() }),
@@ -121,6 +135,11 @@ pub fn play(bytes: &[u8], frames: u32, input: &str, depth: usize, url: &str, see
     ops.sort_by_key(|o| o.0);
     p.tick(0.0);
     for f in 1..=frames {
+        if profile {
+            if let Some(vm) = p.avm2() {
+                vm.profiling = true;
+            }
+        }
         for (_, op) in ops.iter().filter(|o| o.0 == f) {
             let (name, args) = op.split_once(':').unwrap_or((op, ""));
             let nums: Vec<f32> = args.split(',').filter_map(|n| n.trim().parse().ok()).collect();
@@ -185,6 +204,13 @@ pub fn play(bytes: &[u8], frames: u32, input: &str, depth: usize, url: &str, see
                 }
                 other => writeln!(out, "[{f}] {other:?}"),
             };
+        }
+    }
+    if profile {
+        if let Some(vm) = p.avm2() {
+            for (method, ms, calls, c) in vm.profile().into_iter().take(20) {
+                let _ = writeln!(out, "profile {ms:.3} {calls} {} {} {} {method}", c.typed, c.cached, c.dynamic);
+            }
         }
     }
     p.flush_shared_objects();

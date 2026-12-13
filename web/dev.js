@@ -27,6 +27,8 @@ function fresh() {
   if (params.get("movieUrl")) opts.movieUrl = params.get("movieUrl");
   if (params.get("bench")) opts.bench = true;
   player = new FlintPlayer(canvas, opts);
+  $("methods").replaceChildren();
+  $("profile").hidden = typeof player.profile !== "function";
   player.set_quality(Number($("quality").value));
   $("play").textContent = "Pause";
 }
@@ -79,3 +81,25 @@ setInterval(() => {
   if (player) $("stats").textContent = JSON.stringify(player.stats(), null, 1);
 }, 250);
 load($("game").value);
+
+
+// Enabled in AVM2 debug builds, or with --features profiler on a release build.
+// Closing the panel also stops the interpreter taking timestamps.
+const profiler = $("profile");
+function refreshProfile() {
+  if (profiler.hidden || !player) return;
+  const rows = player.profile(profiler.open);
+  if (!profiler.open || !rows?.length) return;
+  $("methods").replaceChildren(...rows.map(({ method, ms, calls, typed, cached, dynamic }) => {
+    const tr = document.createElement("tr");
+    if (dynamic * 10 > typed + cached + dynamic) tr.className = "hot";
+    for (const value of [method, ms.toFixed(2), calls, typed, cached, dynamic]) {
+      tr.insertCell().textContent = value;
+    }
+    return tr;
+  }));
+}
+profiler.ontoggle = refreshProfile;
+setInterval(() => {
+  if (profiler.open) refreshProfile();
+}, 1000);

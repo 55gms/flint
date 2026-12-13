@@ -387,6 +387,32 @@ impl FlintPlayer {
         self.inner.borrow_mut().player.set_quality(Quality::from_u8(q));
     }
 
+    /// Enable timing for the next interval, returning the top methods
+    /// from the preceding one. No clock reads when disabled.
+    #[cfg(all(feature = "avm2", any(debug_assertions, feature = "profiler")))]
+    pub fn profile(&self, enable: bool) -> JsValue {
+        let mut i = self.inner.borrow_mut();
+        let Some(vm) = i.player.avm2() else {
+            return JsValue::NULL;
+        };
+        let active = vm.profiling;
+        vm.profiling = enable;
+        let rows = js_sys::Array::new();
+        if active {
+            for (method, ms, calls, counts) in vm.profile().into_iter().take(20) {
+                rows.push(&obj(&[
+                    ("method", method.into()),
+                    ("ms", ms.into()),
+                    ("calls", calls.into()),
+                    ("typed", counts.typed.into()),
+                    ("cached", counts.cached.into()),
+                    ("dynamic", counts.dynamic.into()),
+                ]));
+            }
+        }
+        rows.into()
+    }
+
     /// `{ frame, framesLoaded, nodes, draws, bytesIn, firstFrameMs }`.
     pub fn stats(&self) -> JsValue {
         let i = self.inner.borrow();
