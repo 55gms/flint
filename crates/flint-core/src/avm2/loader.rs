@@ -167,6 +167,11 @@ pub fn finish(cx: &mut Cx, loader: ObjRef, i: usize, result: Result<Vec<u8>, Str
         pl(cx).tree.link(parent, root, 0);
         frame::enter_frame(cx, root);
         frame::construct_frame(cx, root);
+        // The loader completes between ticks. Frame one has been placed,
+        // but its scripts must run before the timeline advances again.
+        if let Some(a) = pl(cx).a3m(root) {
+            a.skip_next = true;
+        }
         if !pl(cx).on_stage(parent) {
             st(cx).orphans.push(parent);
         }
@@ -180,6 +185,15 @@ pub const PACK: Pack = Pack {
     decls: "",
     allocs: &[("ByteArray", bytes)],
     fns: &[
+        ("Loader", |cx, t, _| {
+            // A Loader is a container but does not run Sprite's constructor.
+            // Include its content in the construction pass on every frame.
+            let id = me(cx, t)?;
+            if let Some(a) = pl(cx).a3m(id) {
+                a.initialized = true;
+            }
+            U
+        }),
         ("Loader.contentLoaderInfo", info),
         ("Loader.uncaughtErrorEvents", |cx, t, _| {
             let v = info(cx, t, &[])?;
