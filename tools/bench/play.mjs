@@ -115,10 +115,12 @@ async function playOne(browser, g) {
     });
   });
   const q = new URLSearchParams({ swf: `/corpus/${g.id}.swf`, w, h });
+  const modern = info.get(g.id)?.avm === "avm2" && (script.player ?? g.player) === "flash-page";
+  if (modern) q.set("bundle", "npm");
   if (player === "flint") {
     q.set("bench", "1");
     if (!realtime) q.set("clock", "page");
-    if (!filters && refPlayer(script.player ?? g.player) === "ruffle") q.set("plain", "1");
+    if (!filters && !modern && refPlayer(script.player ?? g.player) === "ruffle") q.set("plain", "1");
   }
   const size = fs.statSync(path.join(root, "corpus", `${g.id}.swf`)).size;
   const steps = [

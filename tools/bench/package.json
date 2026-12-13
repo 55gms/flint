@@ -5,6 +5,7 @@
   "license": "AGPL-3.0-only",
   "description": "Flint's test bench: capture frames from Flint, Ruffle and WAFlash and compare them.",
   "dependencies": {
+    "@ruffle-rs/ruffle": "0.8.0",
     "pixelmatch": "^7.1.0",
     "playwright": "^1.57.0",
     "pngjs": "^7.0.0"

@@ -4,11 +4,25 @@
 <meta charset="utf-8">
 <title>ruffle bench</title>
 <style>html,body{margin:0;background:#000}#player{display:block}</style>
-<script src="https://cdn.jsdelivr.net/gh/55gms/assets@28f2cc395f1ef1e4b81711e0e99ceab58ce29bb1/misc/flash/ruffle.js"></script>
+<script>
+// The shared Flash page uses @ruffle-rs/ruffle. Pin it for repeatable
+// replays. Older pages use the asset bundle, which predates AS3 Loader.
+const bundle = new URLSearchParams(location.search).get("bundle") === "npm"
+  ? "/tools/bench/node_modules/@ruffle-rs/ruffle/ruffle.js"
+  : "https://cdn.jsdelivr.net/gh/55gms/assets@28f2cc395f1ef1e4b81711e0e99ceab58ce29bb1/misc/flash/ruffle.js";
+const loaded = new Promise((resolve, reject) => {
+  const script = document.createElement("script");
+  script.src = bundle;
+  script.onload = resolve;
+  script.onerror = () => reject(new Error("could not load Ruffle"));
+  document.head.append(script);
+});
+</script>
 </head>
 <body>
 <div id="stage"></div>
-<script>
+<script type="module">
+await loaded;
 // Bench harness: the Ruffle build 55GMS pins, at a fixed size. ?swf=&w=&h=
 const q = new URLSearchParams(location.search);
 const w = Number(q.get("w") || 800), h = Number(q.get("h") || 600);

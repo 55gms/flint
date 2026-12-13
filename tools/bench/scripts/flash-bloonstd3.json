@@ -1,0 +1,174 @@
+{
+ "id": "flash-bloonstd3",
+ "recorded": "programmatic",
+ "size": [
+  800,
+  600
+ ],
+ "events": [
+  {
+   "t": 21500,
+   "type": "move",
+   "x": 127,
+   "y": 207
+  },
+  {
+   "t": 21680,
+   "type": "down"
+  },
+  {
+   "t": 21800,
+   "type": "up"
+  },
+  {
+   "t": 22400,
+   "type": "move",
+   "x": 148,
+   "y": 287
+  },
+  {
+   "t": 22580,
+   "type": "down"
+  },
+  {
+   "t": 22700,
+   "type": "up"
+  },
+  {
+   "t": 23300,
+   "type": "move",
+   "x": 632,
+   "y": 111
+  },
+  {
+   "t": 23480,
+   "type": "down"
+  },
+  {
+   "t": 23600,
+   "type": "up"
+  },
+  {
+   "t": 24000,
+   "type": "move",
+   "x": 200,
+   "y": 155
+  },
+  {
+   "t": 24180,
+   "type": "down"
+  },
+  {
+   "t": 24300,
+   "type": "up"
+  },
+  {
+   "t": 24900,
+   "type": "move",
+   "x": 700,
+   "y": 571
+  },
+  {
+   "t": 25080,
+   "type": "down"
+  },
+  {
+   "t": 25200,
+   "type": "up"
+  },
+  {
+   "t": 66000,
+   "type": "move",
+   "x": 700,
+   "y": 571
+  },
+  {
+   "t": 66180,
+   "type": "down"
+  },
+  {
+   "t": 66300,
+   "type": "up"
+  },
+  {
+   "t": 108000,
+   "type": "move",
+   "x": 700,
+   "y": 571
+  },
+  {
+   "t": 108180,
+   "type": "down"
+  },
+  {
+   "t": 108300,
+   "type": "up"
+  },
+  {
+   "t": 150000,
+   "type": "move",
+   "x": 700,
+   "y": 571
+  },
+  {
+   "t": 150180,
+   "type": "down"
+  },
+  {
+   "t": 150300,
+   "type": "up"
+  },
+  {
+   "t": 192000,
+   "type": "move",
+   "x": 700,
+   "y": 571
+  },
+  {
+   "t": 192180,
+   "type": "down"
+  },
+  {
+   "t": 192300,
+   "type": "up"
+  },
+  {
+   "t": 234000,
+   "type": "move",
+   "x": 700,
+   "y": 571
+  },
+  {
+   "t": 234180,
+   "type": "down"
+  },
+  {
+   "t": 234300,
+   "type": "up"
+  },
+  {
+   "t": 276000,
+   "type": "move",
+   "x": 700,
+   "y": 571
+  },
+  {
+   "t": 276180,
+   "type": "down"
+  },
+  {
+   "t": 276300,
+   "type": "up"
+  }
+ ],
+ "checkpoints": [
+  21000,
+  24500,
+  28500,
+  64000,
+  150000,
+  300000
+ ],
+ "tolerance": 2,
+ "notes": "Select track one on Easy, place a Dart Monkey near the first bend and start the first round. Try the next round every 42 seconds."
+}
