@@ -131,6 +131,7 @@ async function playOne(browser, g) {
   if (end >= 60000) steps.splice(steps.findIndex((s) => s.t >= 60000), 0, { t: 60000, sample: "minute" });
   steps.push({ t: end, sample: "end" });
   const memory = {};
+  const cdp = await page.context().newCDPSession(page);
   try {
     await page.goto(`http://127.0.0.1:${PORT}/tools/bench/harness/${player}.html?${q}`);
     await page.waitForFunction(() => window.__bench, null, { timeout: READY_TIMEOUT });
@@ -170,11 +171,17 @@ async function playOne(browser, g) {
         else late = Math.max(late, -wait);
       }
       if (s.sample) {
-        memory[s.sample] = await page.evaluate((t) => ({
-          t,
-          jsHeapBytes: performance.memory?.usedJSHeapSize ?? null,
-          wasmBytes: window.__bench.wasmBytes?.() ?? null,
-        }), s.t);
+        // Sample both the instantaneous heap and retained JS. A collection
+        // at each boundary avoids comparing different points in V8's GC cycle.
+        const before = await cdp.send("Runtime.getHeapUsage");
+        await cdp.send("HeapProfiler.collectGarbage");
+        const after = await cdp.send("Runtime.getHeapUsage");
+        memory[s.sample] = {
+          t: s.t,
+          jsHeapBeforeGcBytes: before.usedSize,
+          jsHeapBytes: after.usedSize,
+          wasmBytes: await page.evaluate(() => window.__bench.wasmBytes?.() ?? null),
+        };
         fs.writeFileSync(path.join(dir, "memory.json"), JSON.stringify(memory, null, 1) + "\n");
         continue;
       }
@@ -202,7 +209,7 @@ async function playOne(browser, g) {
 
 const server = await serve(PORT);
 const browser = await chromium.launch({
-  args: ["--enable-precise-memory-info", ...(angle === "swiftshader" ? ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"] : [`--use-angle=${angle}`]), "--ignore-gpu-blocklist", "--autoplay-policy=no-user-gesture-required"],
+  args: [...(angle === "swiftshader" ? ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"] : [`--use-angle=${angle}`]), "--ignore-gpu-blocklist", "--autoplay-policy=no-user-gesture-required"],
 });
 const queue = [...games];
 await Promise.all(
