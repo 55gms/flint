@@ -472,6 +472,18 @@ impl Player {
             Tag::Unknown { data, .. } => {
                 self.library.add_actions(data);
             }
+            // AS3 can construct a symbol and immediately snapshot it with
+            // BitmapData.draw. Start asynchronous image decoding at definition
+            // time so scripts do not capture an empty image on first use.
+            #[cfg(feature = "avm2")]
+            Tag::DefineBits { id, .. } | Tag::DefineBitsJpeg2 { id, .. } | Tag::DefineBitsJpeg3 { id, .. }
+                if self.as3.is_some() =>
+            {
+                self.library.define(&tag, version);
+                if let Some(b) = self.library.bitmap(*id as CharacterId) {
+                    b.request(self.config.image_decoder.as_mut());
+                }
+            }
             Tag::SetBackgroundColor(c) => self.background = *c,
             Tag::DoInitAction { sprite_id, actions } => {
                 let r = self.library.add_actions(actions);

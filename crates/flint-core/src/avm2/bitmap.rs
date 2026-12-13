@@ -332,6 +332,29 @@ fn transform(c: u32, t: &[f64; 8]) -> u32 {
     f(24, 3) << 24 | f(16, 0) << 16 | f(8, 1) << 8 | f(0, 2)
 }
 
+/// Sample a bitmap at pixel coordinates. Interpolate premultiplied colors
+/// so transparent pixels at the edge of a sprite do not leave a dark fringe.
+fn sample(src: &Rgba8Image, x: f32, y: f32, smooth: bool) -> [u8; 4] {
+    if !smooth {
+        return at(src, x as i32, y as i32);
+    }
+    let x = (x - 0.5).max(0.0);
+    let y = (y - 0.5).max(0.0);
+    let (ix, iy) = (x as i32, y as i32);
+    let x1 = (ix + 1).min(src.width as i32 - 1);
+    let y1 = (iy + 1).min(src.height as i32 - 1);
+    let (fx, fy) = (((x - ix as f32) * 256.) as u32, ((y - iy as f32) * 256.) as u32);
+    let a = at(src, ix, iy);
+    let b = at(src, x1, iy);
+    let c = at(src, ix, y1);
+    let d = at(src, x1, y1);
+    std::array::from_fn(|i| {
+        let top = a[i] as u32 * (256 - fx) + b[i] as u32 * fx;
+        let bottom = c[i] as u32 * (256 - fx) + d[i] as u32 * fx;
+        ((top * (256 - fy) + bottom * fy + 32768) >> 16) as u8
+    })
+}
+
 fn draw(cx: &mut Cx, t: &Value, a: &[Value]) -> Res<Value> {
     let id = me(cx, t)?;
     let Some(src @ Value::Obj(_)) = a.first().cloned() else {
@@ -394,16 +417,52 @@ fn draw(cx: &mut Cx, t: &Value, a: &[Value]) -> Res<Value> {
         });
         return U;
     }
+    let r = match clip_r {
+        Some([x, y, cw, ch]) => clip([x.round() as i32, y.round() as i32, (x + cw).round() as i32, (y + ch).round() as i32], w, h),
+        None => [0, 0, w, h],
+    };
+    // A sprite transformed into a CPU-backed surface only touches its
+    // transformed bounds. Sending the whole destination through WebGL and
+    // reading it back per sprite stalls the browser on bitmap-heavy games.
+    if let Some(b) = bmp {
+        let smooth = cx.boolean(a, 5, false);
+        let src = image(cx, b);
+        let [a, b, c, d, tx, ty] = shift.map(|v| v as f32);
+        let matrix = crate::geom::Matrix { a, b, c, d, tx, ty };
+        let Some(inv) = matrix.invert() else { return U };
+        let (sw, sh) = (src.width as f32, src.height as f32);
+        let bounds = crate::geom::Bounds::new(0., 0., sw, sh).transform(&matrix);
+        let x0 = r[0].max(bounds.x0.floor() as i32);
+        let y0 = r[1].max(bounds.y0.floor() as i32);
+        let x1 = r[2].min(bounds.x1.ceil() as i32);
+        let y1 = r[3].min(bounds.y1.ceil() as i32);
+        if x0 >= x1 || y0 >= y1 { return U }
+        edit(cx, id, |dst| {
+            for y in y0..y1 {
+                for x in x0..x1 {
+                    let (sx, sy) = inv.apply(x as f32 + 0.5, y as f32 + 0.5);
+                    if !(sx >= 0. && sx < sw && sy >= 0. && sy < sh) { continue }
+                    let mut s = sample(&src, sx, sy, smooth);
+                    if let Some(t) = &ct {
+                        s = argb_premultiplied(transform(argb_straight(&s), t));
+                    }
+                    if blend == flint_swf::BlendMode::Normal && s[3] == 0 { continue }
+                    let mut o = at(dst, x, y);
+                    if blend == flint_swf::BlendMode::Normal { o = over(o, s); }
+                    else { composite(blend, &mut o, &s); }
+                    if opaque { o[3] = 255; }
+                    put(dst, x, y, o);
+                }
+            }
+        });
+        return U;
+    }
     let ct = ct.map_or(ColorTransform::IDENTITY, |c| {
         let c = c.map(|v| v as f32);
         ColorTransform { mult: [c[0], c[1], c[2], c[3]], add: [c[4], c[5], c[6], c[7]] }
     });
     let Some(img) = pl(cx).draw_image(w as u32, h as u32, source, shift.map(|v| v as f32), ct) else {
         return U;
-    };
-    let r = match clip_r {
-        Some([x, y, cw, ch]) => clip([x.round() as i32, y.round() as i32, (x + cw).round() as i32, (y + ch).round() as i32], w, h),
-        None => [0, 0, w, h],
     };
     edit(cx, id, |d| {
         for y in r[1]..r[3] {
