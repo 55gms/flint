@@ -73,6 +73,9 @@ pub(crate) struct Audio {
     transforms: HashMap<NodeId, (f64, f64)>,
     /// `new Sound()` with no target: every sound.
     global: (f64, f64),
+    /// Instances with a volume and pan (1 = 100%) of their own: those of
+    /// ActionScript 3's SoundChannels.
+    mixes: HashMap<u32, (f64, f64)>,
     streams: HashMap<NodeId, StreamPlay>,
     pub cmds: Vec<SoundCmd>,
     /// Event sounds to register ahead of use (a few per frame), so the
@@ -91,10 +94,19 @@ impl Default for Audio {
             finished: Vec::new(),
             transforms: HashMap::new(),
             global: (100.0, 0.0),
+            mixes: HashMap::new(),
             streams: HashMap::new(),
             cmds: Vec::new(),
             preload: Vec::new(),
         }
+    }
+}
+
+#[cfg(feature = "avm2")]
+impl Audio {
+    /// An instance's channel is done with it.
+    pub fn forget(&mut self, instance: u32) {
+        self.mixes.remove(&instance);
     }
 }
 
@@ -200,10 +212,46 @@ impl Player {
         (vol.max(0.0) as f32, (pan / 100.0).clamp(-1.0, 1.0) as f32)
     }
 
+    /// The mix of one instance.
+    fn instance_mix(&self, i: &Instance) -> (f32, f32) {
+        let (v, p) = self.mix_for(i.owner);
+        match self.audio.mixes.get(&i.id) {
+            Some((iv, ip)) => ((v as f64 * iv).max(0.0) as f32, (p as f64 + ip).clamp(-1.0, 1.0) as f32),
+            None => (v, p),
+        }
+    }
+
+    /// Starts a sound with a volume and pan of its own.
+    #[cfg(feature = "avm2")]
+    pub(crate) fn play_mixed(&mut self, id: CharacterId, offset_s: f64, loops: u32, mix: (f64, f64)) -> Option<u32> {
+        self.audio.mixes.insert(self.audio.next_id, mix);
+        let i = self.script_start_sound(id, None, offset_s, loops);
+        if i.is_none() {
+            self.audio.mixes.remove(&self.audio.next_id);
+        }
+        i
+    }
+
+    #[cfg(feature = "avm2")]
+    pub(crate) fn set_instance_mix(&mut self, instance: u32, mix: (f64, f64)) {
+        let Some(i) = self.audio.instances.iter().find(|i| i.id == instance) else {
+            return;
+        };
+        self.audio.mixes.insert(instance, mix);
+        let (v, p) = self.instance_mix(i);
+        if let (Some(b), Some(id)) = (i.backend, self.audio.backend.as_mut()) {
+            id.set_volume_pan(b, v, p);
+        }
+    }
+
     fn start_instance(&mut self, key: Key, owner: Option<NodeId>, mut opts: StartOpts, len_ms: f64) -> u32 {
         let id = self.audio.next_id;
         self.audio.next_id = self.audio.next_id.wrapping_add(1).max(1);
-        let (v, p) = self.mix_for(owner);
+        let (mut v, mut p) = self.mix_for(owner);
+        if let Some((iv, ip)) = self.audio.mixes.get(&id) {
+            v = (v as f64 * iv).max(0.0) as f32;
+            p = (p as f64 + ip).clamp(-1.0, 1.0) as f32;
+        }
         opts.volume = v;
         opts.pan = p;
         let end = opts.out_ms.unwrap_or(len_ms).min(len_ms);
@@ -328,7 +376,7 @@ impl Player {
             _ => self.audio.global = (v, p),
         }
         let mixes: Vec<(InstanceId, (f32, f32))> =
-            self.audio.instances.iter().filter_map(|i| Some((i.backend?, self.mix_for(i.owner)))).collect();
+            self.audio.instances.iter().filter_map(|i| Some((i.backend?, self.instance_mix(i)))).collect();
         if let Some(b) = self.audio.backend.as_mut() {
             for (id, (v, p)) in mixes {
                 b.set_volume_pan(id, v, p);

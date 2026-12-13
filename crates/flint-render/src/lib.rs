@@ -622,7 +622,7 @@ impl GlBackend {
 
 impl GlBackend {
     /// Fills a texture with an image's pixels.
-    fn upload(&self, tex: glow::Texture, image: &Rgba8Image) {
+    fn upload_image(&self, tex: glow::Texture, image: &Rgba8Image) {
         let (w, h) = (image.width.clamp(1, self.max_texture), image.height.clamp(1, self.max_texture));
         let gl = &self.gl;
         let cut: Vec<u8>;
@@ -691,7 +691,7 @@ impl RenderBackend for GlBackend {
 
     fn register_bitmap(&mut self, image: &Rgba8Image) -> BitmapHandle {
         let tex = unsafe { self.gl.create_texture().expect("texture") };
-        self.upload(tex, image);
+        self.upload_image(tex, image);
         self.bitmaps.push(Some(Tex { tex, w: image.width, h: image.height }));
         BitmapHandle(self.bitmaps.len() as u32 - 1)
     }
@@ -701,7 +701,7 @@ impl RenderBackend for GlBackend {
             return false;
         };
         let tex = t.tex;
-        self.upload(tex, image);
+        self.upload_image(tex, image);
         true
     }
 

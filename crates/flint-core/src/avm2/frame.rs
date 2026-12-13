@@ -666,10 +666,10 @@ fn bind(cx: &mut Cx, id: NodeId, v: &Value) {
     let pn = flint_avm2::props::Pn::public(flint_avm2::props::PKey::Atom(a));
     let class = cx.avm.class_of(&Value::Obj(o));
     // A built-in property of that name is no variable for children.
-    if !matches!(cx.avm.find_trait(class, &pn), None | Some(flint_avm2::object::Prop::Slot(_))) {
+    if !matches!(cx.find_trait(class, &pn), None | Some(flint_avm2::object::Prop::Slot(_))) {
         return;
     }
-    if cx.avm.find_trait(class, &pn).is_none() && cx.avm.class(class).sealed {
+    if cx.find_trait(class, &pn).is_none() && cx.avm.class(class).sealed {
         return;
     }
     if let Err(e) = cx.set_pn(&Value::Obj(o), &pn, v.clone(), true) {
@@ -741,7 +741,8 @@ fn construct_button(cx: &mut Cx, id: NodeId) {
         }
         let mark = cx.avm.roots.len();
         if made.len() != 1 {
-            cx.avm.roots.extend(pl(cx).obj(one));
+            let obj = pl(cx).obj(one);
+            cx.avm.roots.extend(obj);
         }
         for k in made {
             let has = pl(cx).obj(k).is_some();

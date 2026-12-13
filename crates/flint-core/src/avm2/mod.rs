@@ -13,10 +13,14 @@ mod geom;
 mod graphics;
 mod input;
 mod media;
+mod loader;
 mod net;
+mod saves;
 mod noise;
 mod system;
 mod text;
+pub(crate) use input::{mouse_down, mouse_up, mouse_move, cursor, field_events, key};
+pub(crate) use saves::flush;
 
 use std::any::Any;
 use std::collections::{HashMap, HashSet};
@@ -26,7 +30,7 @@ use flint_avm2::domain::{DomainId, PLAYER};
 use flint_avm2::{Avm2, Avm2Error, ClassId, Cx, Host, NativeData, ObjRef, Pack, Res, Value};
 use flint_avm1::Avm1Host;
 
-use crate::avm::{EMPTY_SPRITE, pack, unpack};
+use crate::avm::{EMPTY_SPRITE, unpack};
 use crate::display::{ClipState, Node, NodeId, NodeKind};
 use crate::library::{Character, CharacterId, SpriteDef};
 use crate::{Player, Request};
@@ -43,7 +47,9 @@ pub fn packs() -> Vec<Pack> {
         geom::PACK,
         text::PACK,
         media::PACK,
+        loader::PACK,
         net::PACK,
+        saves::PACK,
         system::PACK,
     ]
 }
@@ -365,12 +371,7 @@ impl Host for Player {
         };
         s.seen.clear();
         out.extend(s.stage_obj);
-        for w in &s.swfs {
-            out.extend(w.info);
-            if w.root.is_some() {
-                out.extend(w.loader);
-            }
-        }
+        out.extend(s.swfs[0].info);
         for t in &s.timers {
             t.trace(out);
         }

@@ -85,6 +85,7 @@ class flash.display::Loader < DisplayObjectContainer
  m load:void loadBytes:void unload:void unloadAndStop:void close:void addChild:DisplayObject
  m addChildAt:DisplayObject removeChild:DisplayObject removeChildAt:DisplayObject setChildIndex:void
 class flash.display::LoaderInfo < EventDispatcher
+ v $loader:Loader
  g actionScriptVersion:uint applicationDomain:ApplicationDomain bytesLoaded:uint bytesTotal:uint
  g content:DisplayObject contentType:String frameRate:Number height:int isURLInaccessible:Boolean
  g parentAllowsChild:Boolean swfVersion:uint url:String width:int bytes:ByteArray loader:Loader loaderURL:String
@@ -373,6 +374,7 @@ class flash.net::NetConnection < EventDispatcher
  sv defaultObjectEncoding:uint
 class flash.net::Responder
 class flash.net::SharedObject < EventDispatcher
+ v $data:Object $encoding:uint=3
  g size:uint data:Object
  p objectEncoding:uint
  m flush:String close:void clear:void setProperty:void
@@ -401,6 +403,7 @@ class flash.net::URLRequestMethod final
 class flash.net::URLVariables dynamic
  m decode:void toString:String
 class flash.system::ApplicationDomain final
+ v $domain:uint
  g parentDomain:ApplicationDomain
  p domainMemory:ByteArray
  m getDefinition:Object hasDefinition:Boolean getQualifiedDefinitionNames:Vector<String>
@@ -667,6 +670,7 @@ class flash.ui::Multitouch final
 class flash.ui::MultitouchInputMode final
  c GESTURE:String=gesture NONE:String=none TOUCH_POINT:String=touchPoint
 class flash.utils::Timer < EventDispatcher
+ v $delay:Number $repeat:int $count:int
  g currentCount:int running:Boolean
  p delay:Number repeatCount:int
  m reset:void stop:void start:void

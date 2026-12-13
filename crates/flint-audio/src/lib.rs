@@ -142,3 +142,44 @@ pub trait AudioBackend {
     /// Mutes or unmutes everything (the shell's mute button).
     fn set_muted(&mut self, _muted: bool) {}
 }
+
+/// What the frames of an MP3 file say.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Mp3Info {
+    /// Where the first frame is (after an ID3v2 tag).
+    pub start: usize,
+    pub rate: u32,
+    pub stereo: bool,
+    /// Samples per channel.
+    pub samples: u32,
+}
+
+/// Walks an MP3 file's frames. `None` when there are none.
+pub fn mp3_info(b: &[u8]) -> Option<Mp3Info> {
+    let mut at = 0;
+    if b.len() > 10 && b.starts_with(b"ID3") {
+        let n = b[6..10].iter().fold(0usize, |n, v| n << 7 | (*v & 0x7f) as usize);
+        at = 10 + n;
+    }
+    let mut info: Option<Mp3Info> = None;
+    while at + 4 <= b.len() {
+        let h = u32::from_be_bytes([b[at], b[at + 1], b[at + 2], b[at + 3]]);
+        let (version, layer) = (h >> 19 & 3, h >> 17 & 3);
+        let (bitrate, rate, pad) = (h >> 12 & 15, h >> 10 & 3, h >> 9 & 1);
+        if h >> 21 != 0x7ff || version == 1 || layer != 1 || bitrate == 0 || bitrate == 15 || rate == 3 {
+            at += 1;
+            continue;
+        }
+        const V1: [u32; 15] = [0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320];
+        const V2: [u32; 15] = [0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160];
+        let first = version == 3;
+        let kbps = if first { V1 } else { V2 }[bitrate as usize];
+        let hz = [44100, 48000, 32000][rate as usize] >> if first { 0 } else if version == 2 { 1 } else { 2 };
+        let samples = if first { 1152 } else { 576 };
+        let len = samples / 8 * kbps * 1000 / hz + pad;
+        let i = info.get_or_insert(Mp3Info { start: at, rate: hz, stereo: h >> 6 & 3 != 3, samples: 0 });
+        i.samples += samples;
+        at += len as usize;
+    }
+    info
+}

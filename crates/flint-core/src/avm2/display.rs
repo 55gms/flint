@@ -49,13 +49,6 @@ fn get1(cx: &mut Cx, t: &Value, p: ClipProp) -> Res<Value> {
     })
 }
 
-fn set1(cx: &mut Cx, t: &Value, a: &[Value], p: ClipProp) -> Res<Value> {
-    let id = me(cx, t)?;
-    let v = cx.num(a, 0, 0.0)?;
-    let v = if v.is_nan() { 0.0 } else { v };
-    Avm1Host::set_clip_prop(pl(cx), pack(id), p, flint_avm1::Value::Number(v));
-    U
-}
 
 fn scale(cx: &mut Cx, t: &Value, a: &[Value], x: bool) -> Res<Value> {
     let id = me(cx, t)?;
@@ -486,12 +479,12 @@ pub const PACK: Pack = Pack {
         ("DisplayObject", |_, _, _| U),
         ("DisplayObject.x", |cx, t, _| {
             let id = me(cx, t)?;
-            Ok(Value::Number(pl(cx).tree.get(id).map_or(0.0, |n| n.matrix.tx as f64 / 20.0)))
+            Ok(Value::Number(pl(cx).tree.get(id).map_or(0.0, |n| (n.matrix.tx + corner(n).0) as f64 / 20.0)))
         }),
         ("DisplayObject.x=", |cx, t, a| set_pos(cx, t, a, true)),
         ("DisplayObject.y", |cx, t, _| {
             let id = me(cx, t)?;
-            Ok(Value::Number(pl(cx).tree.get(id).map_or(0.0, |n| n.matrix.ty as f64 / 20.0)))
+            Ok(Value::Number(pl(cx).tree.get(id).map_or(0.0, |n| (n.matrix.ty + corner(n).1) as f64 / 20.0)))
         }),
         ("DisplayObject.y=", |cx, t, a| set_pos(cx, t, a, false)),
         ("DisplayObject.scaleX", |cx, t, _| {
@@ -1181,8 +1174,8 @@ pub const PACK: Pack = Pack {
         ("Stage.displayState", |_, _, _| Ok("normal".into())),
         ("Stage.displayState=", |_, _, _| U),
         ("Stage.color", |cx, _, _| {
-            let c = pl(cx).background.unwrap_or([255, 255, 255]);
-            Ok(Value::Uint((c[0] as u32) << 16 | (c[1] as u32) << 8 | c[2] as u32))
+            let c = pl(cx).background;
+            Ok(Value::Uint((c.r as u32) << 16 | (c.g as u32) << 8 | c.b as u32))
         }),
         ("Stage.color=", |_, _, _| U),
         ("Stage.focus", |cx, _, _| {
@@ -1206,6 +1199,11 @@ pub const PACK: Pack = Pack {
     allocs: &[("DisplayObject", alloc)],
 };
 
+/// A text field's place is its box's corner, not its origin.
+fn corner(n: &Node) -> (f32, f32) {
+    n.text.as_ref().map_or((0.0, 0.0), |t| (t.bounds.x0, t.bounds.y0))
+}
+
 fn set_pos(cx: &mut Cx, t: &Value, a: &[Value], x: bool) -> Res<Value> {
     let id = me(cx, t)?;
     let v = (cx.num(a, 0, 0.0)? * 20.0) as i32 as f32;
@@ -1214,6 +1212,8 @@ fn set_pos(cx: &mut Cx, t: &Value, a: &[Value], x: bool) -> Res<Value> {
         return U;
     };
     n.script.transformed = true;
+    let c = corner(n);
+    let v = v - if x { c.0 } else { c.1 };
     let m = if x { &mut n.matrix.tx } else { &mut n.matrix.ty };
     if *m != v {
         *m = v;
