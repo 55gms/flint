@@ -75,6 +75,7 @@ pub struct StreamDecoder {
     buf: Vec<u8>,
     cursor: usize,
     drained: usize,
+    retain_body: bool,
     header: Option<Header>,
     bytes_in: usize,
     finished: bool,
@@ -101,6 +102,7 @@ impl StreamDecoder {
             buf: Vec::new(),
             cursor: 0,
             drained: 0,
+            retain_body: false,
             header: None,
             bytes_in: 0,
             finished: false,
@@ -294,13 +296,33 @@ impl StreamDecoder {
         }
     }
 
+    /// Keep the decoded body for AS3 LoaderInfo.bytes. Call on the first
+    /// FileAttributes tag, before the decoder can discard any body data.
+    pub fn retain_body(&mut self) {
+        self.retain_body = true;
+    }
+
+    /// Snapshot the bytes available so far as an uncompressed SWF.
+    pub fn uncompressed_bytes(&self) -> Option<Vec<u8>> {
+        let h = self.header.as_ref()?;
+        if self.drained != 0 {
+            return None;
+        }
+        let mut bytes = Vec::with_capacity(8 + self.buf.len());
+        bytes.extend_from_slice(b"FWS");
+        bytes.push(h.version);
+        bytes.extend_from_slice(&h.uncompressed_len.to_le_bytes());
+        bytes.extend_from_slice(&self.buf);
+        Some(bytes)
+    }
+
     /// The next complete tag, or `None` until more bytes come (or after the
     /// End tag). Needs the header to have parsed first.
     pub fn next_tag(&mut self) -> Option<TagRecord> {
         if self.done || self.header.is_none() {
             return None;
         }
-        if self.cursor >= DRAIN_AT {
+        if !self.retain_body && self.cursor >= DRAIN_AT {
             self.buf.drain(..self.cursor);
             self.drained += self.cursor;
             self.cursor = 0;

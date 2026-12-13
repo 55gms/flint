@@ -186,12 +186,28 @@ pub fn new_info(cx: &mut Cx, id: usize) {
     let info = cx.make("LoaderInfo", &[]).ok().and_then(|v| v.obj());
     st(cx).swfs[id].info = info;
 }
-fn index(cx: &mut Cx, t: &Value) -> usize {
-    st(cx).swfs.iter().position(|w| w.info == t.obj()).unwrap_or(0)
+// An unloaded Loader keeps its LoaderInfo, but it must not report the
+// main movie's size, content, domain or bytes.
+fn index(cx: &mut Cx, t: &Value) -> Option<usize> {
+    let info = t.obj()?;
+    st(cx).swfs.iter().position(|w| w.info == Some(info))
 }
-fn movie<'a>(cx: &'a mut Cx, t: &Value) -> &'a Swf {
-    let i = index(cx, t);
-    &st(cx).swfs[i]
+fn movie<'a>(cx: &'a mut Cx, t: &Value) -> Option<&'a Swf> {
+    let i = index(cx, t)?;
+    st(cx).swfs.get(i)
+}
+fn bytes(cx: &mut Cx, t: &Value) -> Option<Vec<u8>> {
+    let i = index(cx, t)?;
+    if i == 0 {
+        return pl(cx).decoder.uncompressed_bytes();
+    }
+    // Children keep the smaller original download. Inflate only when
+    // requested and never expose a mutable alias of the movie data.
+    let data = st(cx).swfs[i].bytes.as_deref()?;
+    let mut decoder = flint_swf::StreamDecoder::new();
+    decoder.push(data).ok()?;
+    decoder.finish().ok()?;
+    decoder.uncompressed_bytes()
 }
 pub const PACK: Pack = Pack {
     decls: "",
@@ -207,7 +223,7 @@ pub const PACK: Pack = Pack {
             Ok(errors)
         }),
         ("LoaderInfo.bytesLoaded", |cx, t, _| {
-            let i = index(cx, t);
+            let Some(i) = index(cx, t) else { return Ok(0u32.into()) };
             let total = st(cx).swfs[i].bytes_total;
             let p = pl(cx);
             Ok(if i == 0 && !p.complete {
@@ -217,33 +233,47 @@ pub const PACK: Pack = Pack {
             }
             .into())
         }),
-        ("LoaderInfo.bytesTotal", |cx, t, _| Ok(movie(cx, t).bytes_total.into())),
-        ("LoaderInfo.width", |cx, t, _| Ok((movie(cx, t).size.0 as i32).into())),
-        ("LoaderInfo.height", |cx, t, _| Ok((movie(cx, t).size.1 as i32).into())),
-        ("LoaderInfo.frameRate", |cx, t, _| Ok(movie(cx, t).fps.into())),
-        ("LoaderInfo.swfVersion", |cx, t, _| Ok((movie(cx, t).version as u32).into())),
+        ("LoaderInfo.bytesTotal", |cx, t, _| {
+            Ok(movie(cx, t).map_or(0, |m| m.bytes_total).into())
+        }),
+        ("LoaderInfo.width", |cx, t, _| {
+            Ok((movie(cx, t).map_or(0., |m| m.size.0) as i32).into())
+        }),
+        ("LoaderInfo.height", |cx, t, _| {
+            Ok((movie(cx, t).map_or(0., |m| m.size.1) as i32).into())
+        }),
+        ("LoaderInfo.frameRate", |cx, t, _| {
+            Ok(movie(cx, t).map_or(0., |m| m.fps).into())
+        }),
+        ("LoaderInfo.swfVersion", |cx, t, _| {
+            Ok((movie(cx, t).map_or(0, |m| m.version) as u32).into())
+        }),
         ("LoaderInfo.actionScriptVersion", |_, _, _| Ok(3u32.into())),
-        ("LoaderInfo.url", |cx, t, _| Ok(movie(cx, t).url.clone().into())),
+        ("LoaderInfo.url", |cx, t, _| {
+            Ok(movie(cx, t).map_or_else(String::new, |m| m.url.clone()).into())
+        }),
         ("LoaderInfo.loaderURL", |cx, _, _| Ok(st(cx).swfs[0].url.clone().into())),
         ("LoaderInfo.contentType", |_, _, _| Ok("application/x-shockwave-flash".into())),
         ("LoaderInfo.sameDomain", |_, _, _| Ok(true.into())),
         ("LoaderInfo.childAllowsParent", |_, _, _| Ok(true.into())),
         ("LoaderInfo.parentAllowsChild", |_, _, _| Ok(true.into())),
         ("LoaderInfo.content", |cx, t, _| {
-            Ok(movie(cx, t).root.and_then(|id| pl(cx).obj(id)).into())
+            Ok(movie(cx, t).and_then(|m| m.root).and_then(|id| pl(cx).obj(id)).into())
         }),
-        ("LoaderInfo.loader", |cx, t, _| Ok(movie(cx, t).loader.into())),
+        ("LoaderInfo.loader", |cx, t, _| Ok(cx.slot(t, 1))),
         ("LoaderInfo.applicationDomain", |cx, t, _| {
-            let d = movie(cx, t).domain;
+            let Some(d) = movie(cx, t).map(|m| m.domain) else {
+                return Ok(Value::Null);
+            };
             system::domain(cx, d)
         }),
         ("LoaderInfo.bytes", |cx, t, _| {
-            let bytes = movie(cx, t).bytes.as_deref().unwrap_or_default().to_vec();
+            let bytes = bytes(cx, t).unwrap_or_default();
             Ok(byte_array::make(cx, bytes))
         }),
         ("LoaderInfo.parameters", |cx, t, _| {
             let o = cx.avm.new_object();
-            for (k, v) in movie(cx, t).params.clone() {
+            for (k, v) in movie(cx, t).map(|m| m.params.clone()).unwrap_or_default() {
                 cx.avm.set_dynamic(o, &k, v.into());
             }
             Ok(o.into())

@@ -456,6 +456,7 @@ impl Player {
             Tag::End => self.complete = true,
             #[cfg(feature = "avm2")]
             Tag::FileAttributes { is_as3: true, .. } if version >= 9 && !self.started => {
+                self.decoder.retain_body();
                 self.as3 = Some(Box::new(avm2::State::new()));
             }
             #[cfg(feature = "avm2")]
