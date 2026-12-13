@@ -75,6 +75,7 @@ fn write(cx: &mut Cx, t: &Value, _: &[Value]) -> Res<Value> {
     Ok("flushed".into())
 }
 pub(crate) fn flush(p: &mut Player) {
+    super::legacy::each(p, Player::flush_shared_objects);
     p.with_vm(|cx| {
         let objs = st(cx).net.shared.values().copied().collect::<Vec<_>>();
         for o in objs {

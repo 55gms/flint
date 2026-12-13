@@ -239,6 +239,8 @@ pub struct Player {
     vm2: Option<Box<flint_avm2::Avm2>>,
     #[cfg(feature = "avm2")]
     as3: Option<Box<avm2::State>>,
+    #[cfg(feature = "avm2")]
+    legacy_bytes: Option<usize>,
 }
 
 /// What a registered shape was made from.
@@ -335,6 +337,8 @@ impl Player {
             vm2: None,
             #[cfg(feature = "avm2")]
             as3: None,
+            #[cfg(feature = "avm2")]
+            legacy_bytes: None,
         }
     }
 
@@ -385,6 +389,10 @@ impl Player {
     }
 
     pub fn bytes_in(&self) -> usize {
+        #[cfg(feature = "avm2")]
+        if let Some(bytes) = self.legacy_bytes {
+            return bytes;
+        }
         self.decoder.bytes_in()
     }
 
@@ -825,10 +833,24 @@ impl Player {
         self.config.movie_url = url.to_string();
     }
 
+    /// The movie which issued a relative request, if it is a loaded AVM1 child.
+    #[cfg(feature = "avm2")]
+    pub fn request_movie_url(&self, id: u32) -> Option<&str> {
+        self.as3.as_ref()?.swfs.iter()
+            .find(|w| w.legacy.as_ref().is_some_and(|m| m.loads.pending.contains_key(&id)))
+            .map(|w| w.url.as_str())
+    }
+
     /// The page finished a `Request::Load`: the body, or why it failed.
     pub fn load_done(&mut self, id: u32, result: Result<Vec<u8>, String>) {
         #[cfg(feature = "avm2")]
         if let Some(s) = self.as3.as_mut() {
+            for movie in s.swfs.iter_mut().filter_map(|w| w.legacy.as_mut()) {
+                if movie.loads.pending.contains_key(&id) {
+                    movie.loads.done.push((id, result));
+                    return;
+                }
+            }
             s.net.done.push((id, result));
             return;
         }

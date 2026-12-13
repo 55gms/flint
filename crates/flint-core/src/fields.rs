@@ -79,6 +79,16 @@ impl Player {
                     return None;
                 }
                 let v = n.text.as_ref()?.variable.clone()?;
+                #[cfg(feature = "avm2")]
+                if self.legacy_bytes.is_some() {
+                    let mut root = id;
+                    while let Some(parent) = self.tree.get(root)?.parent {
+                        root = parent;
+                    }
+                    if root != self.tree.root() {
+                        return None;
+                    }
+                }
                 Some((id, n.parent?, v))
             })
             .collect();

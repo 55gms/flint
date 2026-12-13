@@ -43,6 +43,9 @@ fn pick(p: &Player, id: NodeId, x: f32, y: f32) -> Option<NodeId> {
         return None;
     }
     let enabled = !a.mouse_off && !n.script.disabled && a.obj.is_some();
+    if a.legacy {
+        return hit::local_hit(&p.tree, &p.library, id, x, y, false).then_some(id).filter(|_| enabled);
+    }
     let hit = match n.kind {
         NodeKind::Clip(_) if !a.shape => {
             let mut blocked = Vec::new();
@@ -163,6 +166,7 @@ pub(crate) fn refresh(p: &mut Player) {
     }
 }
 pub(crate) fn mouse_move(p: &mut Player) {
+    super::legacy::each(p, |p| p.mouse_move(p.mouse.0, p.mouse.1));
     p.update_drag();
     p.field_mouse_move();
     p.with_vm(|cx| {
@@ -171,6 +175,7 @@ pub(crate) fn mouse_move(p: &mut Player) {
     });
 }
 pub(crate) fn mouse_down(p: &mut Player) {
+    super::legacy::each(p, Player::mouse_down);
     p.with_vm(|cx| {
         let id = hover(cx);
         pl(cx).pressed = Some(id);
@@ -184,6 +189,7 @@ pub(crate) fn mouse_down(p: &mut Player) {
     });
 }
 pub(crate) fn mouse_up(p: &mut Player) {
+    super::legacy::each(p, Player::mouse_up);
     p.field_mouse_up();
     p.with_vm(|cx| {
         let id = hover(cx);
@@ -232,6 +238,7 @@ pub fn set_focus(cx: &mut Cx, to: Option<NodeId>) {
 }
 
 pub(crate) fn key(p: &mut Player, code: u8, ch: u32, down: bool) {
+    super::legacy::each(p, |p| if down { p.key_down(code, ch) } else { p.key_up(code, ch) });
     p.with_vm(|cx| {
         let s = st(cx);
         let focus = s.focus.unwrap_or(s.stage);

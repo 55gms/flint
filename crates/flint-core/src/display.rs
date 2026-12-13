@@ -244,6 +244,11 @@ impl DisplayTree {
         }
     }
 
+    #[cfg(feature = "avm2")]
+    pub(crate) fn replace_root(&mut self, root: NodeId) -> NodeId {
+        std::mem::replace(&mut self.root, root)
+    }
+
     pub fn root(&self) -> NodeId {
         self.root
     }

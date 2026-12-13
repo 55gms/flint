@@ -184,6 +184,16 @@ pub fn enter_frame(cx: &mut Cx, id: NodeId) {
         return;
     }
     let skip = n.script.as3.as_ref().is_some_and(|a| a.skip_next);
+    if n.script.as3.as_ref().is_some_and(|a| a.legacy) {
+        if skip {
+            if let Some(a) = p.a3m(id) {
+                a.skip_next = false;
+            }
+        } else {
+            super::legacy::frame(p, id);
+        }
+        return;
+    }
     let list: Vec<NodeId> = match kind {
         NodeKind::Button(_) => n.script.as3.as_ref().map_or(Vec::new(), |a| a.states.iter().flatten().copied().collect()),
         _ => n.kids().rev().collect(),
@@ -473,6 +483,9 @@ fn frame_scripts(cx: &mut Cx, id: NodeId) {
     let Some(n) = pl(cx).tree.get(id) else {
         return;
     };
+    if n.script.as3.as_ref().is_some_and(|a| a.legacy) {
+        return;
+    }
     match n.kind {
         NodeKind::Clip(_) => local_scripts(cx, id),
         NodeKind::Button(_) => {}
@@ -524,6 +537,12 @@ pub fn construct_frame(cx: &mut Cx, id: NodeId) {
         return;
     };
     let has = n.script.as3.as_ref().is_some_and(|a| a.obj.is_some());
+    if n.script.as3.as_ref().is_some_and(|a| a.legacy) {
+        if !has {
+            construct(cx, id);
+        }
+        return;
+    }
     match n.kind {
         NodeKind::Clip(c) => {
             let a = n.script.as3.as_deref().cloned().unwrap_or_default();
@@ -568,6 +587,9 @@ pub fn construct_frame(cx: &mut Cx, id: NodeId) {
 /// The class of a node a timeline placed.
 pub fn class_for(cx: &mut Cx, id: NodeId) -> flint_avm2::ClassId {
     let p = pl(cx);
+    if p.a3(id).is_some_and(|a| a.legacy) {
+        return cx.avm.native_class("AVM1Movie");
+    }
     let kind = p.tree.get(id).map(|n| n.kind).unwrap_or(NodeKind::Shape(0));
     if let Some(c) = p.as3.as_ref().and_then(|s| s.classes.get(&kind.character())).copied() {
         let want = match kind {

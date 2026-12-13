@@ -14,6 +14,7 @@ mod graphics;
 mod input;
 mod media;
 mod loader;
+mod legacy;
 mod net;
 mod saves;
 mod noise;
@@ -58,6 +59,7 @@ pub fn packs() -> Vec<Pack> {
 #[derive(Debug, Clone, Default)]
 pub struct As3 {
     pub obj: Option<ObjRef>,
+    pub legacy: bool,
     /// Made or put where it is by a script.
     pub by_script: bool,
     /// The next frame's update leaves it on the frame it is on.
@@ -132,6 +134,7 @@ pub(crate) struct Swf {
     pub bytes_total: u32,
     pub bytes_loaded: u32,
     pub stream: Option<Box<loader::MovieStream>>,
+    pub legacy: Option<Box<legacy::Movie>>,
     pub size: (f64, f64),
     pub fps: f64,
     /// DoABC and SymbolClass tags by frame; `ran` of them have run.
@@ -154,6 +157,7 @@ impl Swf {
             bytes_total: 0,
             bytes_loaded: 0,
             stream: None,
+            legacy: None,
             size: (550.0, 400.0),
             fps: 24.0,
             tags: Vec::new(),
@@ -601,6 +605,18 @@ pub(crate) fn collect(p: &mut Player, force: bool) {
         // which is unseen.
         p.tree.free_one(id);
     }
+    for w in s.swfs.iter_mut().skip(1) {
+        if w.loader.is_some_and(|o| avm.heap.try_get(o).is_none()) {
+            w.loader = None;
+            w.info = None;
+            w.bytes = None;
+            w.stream = None;
+        }
+        if w.root.is_some_and(|r| !s.seen.contains(&r)) {
+            w.legacy = None;
+            w.root = None;
+        }
+    }
     s.seen.clear();
     let tree = &p.tree;
     s.orphans.retain(|o| tree.get(*o).is_some_and(|n| n.parent.is_none()));
@@ -611,6 +627,7 @@ pub(crate) fn collect(p: &mut Player, force: bool) {
 
 pub(crate) fn run_timers(p: &mut Player) {
     net::finish(p);
+    legacy::each(p, legacy::timers);
     p.with_vm(|cx| {
         system::run_timers(cx);
         media::run_complete(cx);

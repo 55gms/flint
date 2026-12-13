@@ -31,6 +31,10 @@ pub fn unpack(d: DisplayId) -> NodeId {
     NodeId { index: (d >> 32) as u32, generation: d as u32 }
 }
 
+fn sound_id((movie, id): (SwfId, u16)) -> CharacterId {
+    (movie << 16) | id as CharacterId
+}
+
 fn block(r: ActionRef) -> BlockRef {
     BlockRef { swf: 0, start: r.start, len: r.len }
 }
@@ -355,7 +359,7 @@ impl Player {
     /// Files a BitmapData's pixels as a bitmap character under a free id,
     /// counting down from below the device fonts'.
     fn add_script_bitmap(&mut self, image: crate::Rgba8Image, transparent: bool) -> Option<u32> {
-        let id = (1..0xffe0u32).rev().find(|id| self.library.get(*id).is_none())?;
+        let id = (1..0xffe0u32).rev().map(|id| self.library.base | id).find(|id| self.library.get(*id).is_none())?;
         self.library.insert(id, Character::Bitmap(std::rc::Rc::new(crate::bitmap::BitmapSource::ready(id, image))));
         self.script_bitmaps.insert(id, transparent);
         Some(id as u32)
@@ -1491,7 +1495,7 @@ impl Avm1Host for Player {
         let _ = d;
         let id = if self.version() <= 6 { self.library.exported_ci(name) } else { self.library.exported(name) }?;
         match self.library.get(id) {
-            Some(Character::Sound(_)) => Some((0, id as u16)),
+            Some(Character::Sound(_)) => Some((id >> 16, id as u16)),
             _ => None,
         }
     }
@@ -1499,11 +1503,11 @@ impl Avm1Host for Player {
     fn sound_start(&mut self, s: SoundStart) -> Option<u32> {
         let owner = s.owner.map(unpack);
         let loops = if s.loops == 0 { 1 } else { s.loops };
-        self.script_start_sound(s.sound.1 as CharacterId, owner, s.offset_s, loops)
+        self.script_start_sound(sound_id(s.sound), owner, s.offset_s, loops)
     }
 
     fn sound_stop(&mut self, instance: Option<u32>, sound: Option<(SwfId, u16)>, owner: Option<DisplayId>) {
-        self.script_stop_sound(instance, sound.map(|s| s.1 as CharacterId), owner.map(unpack));
+        self.script_stop_sound(instance, sound.map(sound_id), owner.map(unpack));
     }
 
     fn stop_all_sounds(&mut self) {
@@ -1515,7 +1519,7 @@ impl Avm1Host for Player {
     }
 
     fn sound_duration(&self, sound: (SwfId, u16)) -> f64 {
-        self.sound_duration_ms(sound.1 as CharacterId)
+        self.sound_duration_ms(sound_id(sound))
     }
 
     fn set_sound_transform(&mut self, owner: Option<DisplayId>, volume: f64, pan: f64) {

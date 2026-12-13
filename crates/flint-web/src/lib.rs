@@ -179,6 +179,10 @@ pub(crate) fn handle_requests(inner: &Rc<RefCell<Inner>>, canvas: &web_sys::Html
             Request::Load { id, url, method, body } => {
                 // Relative to the movie's URL; any origin (no policy files).
                 let base = inner.borrow().player.url().to_string();
+                #[cfg(feature = "avm2")]
+                let base = inner.borrow().player.request_movie_url(id)
+                    .and_then(|movie| web_sys::Url::new_with_base(movie, &base).ok())
+                    .map(|u| u.href()).unwrap_or(base);
                 let abs = web_sys::Url::new_with_base(&url, &base).map(|u| u.href()).unwrap_or(url);
                 let abs = fetch::for_page(abs);
                 let weak = Rc::downgrade(inner);

@@ -10,7 +10,7 @@ const U: Res<Value> = Ok(Value::Undefined);
 
 #[derive(Default)]
 pub struct Net {
-    next: u32,
+    pub(super) next: u32,
     pending: HashMap<u32, Kind>,
     /// Coalesce network chunks between ticks, in arrival order.
     chunks: Vec<(u32, Vec<u8>, Option<u32>)>,
@@ -293,7 +293,9 @@ pub const PACK: Pack = Pack {
         ("LoaderInfo.swfVersion", |cx, t, _| {
             Ok((movie(cx, t).map_or(0, |m| m.version) as u32).into())
         }),
-        ("LoaderInfo.actionScriptVersion", |_, _, _| Ok(3u32.into())),
+        ("LoaderInfo.actionScriptVersion", |cx, t, _| {
+            Ok(if movie(cx, t).is_some_and(|m| m.legacy.is_some()) { 2u32 } else { 3u32 }.into())
+        }),
         ("LoaderInfo.url", |cx, t, _| {
             Ok(movie(cx, t).map_or_else(String::new, |m| m.url.clone()).into())
         }),

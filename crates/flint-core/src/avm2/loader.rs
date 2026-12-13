@@ -38,6 +38,9 @@ fn unload(cx: &mut Cx, t: &Value, _: &[Value]) -> Res<Value> {
     let o = cx.this_obj(t)?;
     net::cancel(cx, o);
     let child = pl(cx).tree.children(id).next();
+    if let Some(c) = child.filter(|c| pl(cx).a3(*c).is_some_and(|a| a.legacy)) {
+        super::legacy::flush(pl(cx), c);
+    }
     if let Some(c) = child {
         frame::remove_child(cx, c);
     }
@@ -48,6 +51,7 @@ fn unload(cx: &mut Cx, t: &Value, _: &[Value]) -> Res<Value> {
             w.bytes = None;
             w.stream = None;
             w.root = None;
+            w.legacy = None;
         }
     }
     U
@@ -97,6 +101,8 @@ pub(crate) struct MovieStream {
     raw: Vec<u8>,
     tables: Option<Rc<[u8]>>,
     opened: bool,
+    as3: bool,
+    init: crate::frame::InitActions,
 }
 
 fn decode(cx: &mut Cx, i: usize, stream: &mut MovieStream, data: Vec<u8>, last: bool) -> Result<bool, String> {
@@ -113,6 +119,7 @@ fn decode(cx: &mut Cx, i: usize, stream: &mut MovieStream, data: Vec<u8>, last: 
         stream.decoder.finish().map_err(|e| e.to_string())?;
     }
     let Some(h) = stream.decoder.header() else { return Ok(false) };
+    let header = h.clone();
     let version = h.version;
     let base = (i as u32) << 16;
     let size = Bounds::from_swf(&h.stage);
@@ -142,7 +149,19 @@ fn decode(cx: &mut Cx, i: usize, stream: &mut MovieStream, data: Vec<u8>, last: 
                 p.library.insert(id, Character::Sprite(Rc::new(s)));
                 continue;
             }
-            Tag::DoAbc { .. } | Tag::SymbolClass(_) => super::script_tag(p, i, root.timeline.building_frame(), &tag),
+            Tag::FileAttributes { is_as3, .. } => stream.as3 |= version >= 9 && *is_as3,
+            Tag::DoAbc { .. } | Tag::SymbolClass(_) => {
+                stream.as3 |= matches!(&tag, Tag::DoAbc { .. });
+                super::script_tag(p, i, root.timeline.building_frame(), &tag);
+            }
+            Tag::DoInitAction { sprite_id, actions } => {
+                let block = p.library.add_actions(actions);
+                let init = &mut stream.init;
+                init.list
+                    .push((root.timeline.building_frame(), base | *sprite_id as u32, block));
+                init.done.push(false);
+                continue;
+            }
             Tag::DefineSound { id, .. } => p.audio.preload.push(base | *id as u32),
             _ => {}
         }
@@ -152,6 +171,13 @@ fn decode(cx: &mut Cx, i: usize, stream: &mut MovieStream, data: Vec<u8>, last: 
     std::mem::swap(&mut p.library.jpeg_tables, &mut stream.tables);
     let ready = root.timeline.frames_loaded() > 0 || last;
     p.library.insert(base, Character::Sprite(sprite));
+    if ready && !stream.as3 {
+        let w = &mut st(cx).swfs[i];
+        let movie = w.legacy.get_or_insert_with(|| Box::new(super::legacy::Movie::new(header)));
+        movie.init.list.append(&mut stream.init.list);
+        movie.init.done.append(&mut stream.init.done);
+        movie.complete = last;
+    }
     Ok(ready)
 }
 
@@ -209,6 +235,17 @@ pub fn receive(cx: &mut Cx, loader: ObjRef, i: usize, result: Result<Vec<u8>, St
                 return;
             };
             st(cx).swfs[i].root = Some(root);
+            if st(cx).swfs[i].legacy.is_some() {
+                // AVM1 displays children by depth. Only the wrapper belongs
+                // to AS3, so its children never run the AS3 frame cycle.
+                if let Some(n) = pl(cx).tree.get_mut(root) {
+                    n.list = None;
+                }
+                if let Some(a) = pl(cx).a3m(root) {
+                    a.legacy = true;
+                    a.kids_off = true;
+                }
+            }
             pl(cx).tree.link(parent, root, 0);
             frame::enter_frame(cx, root);
             if !active(cx, i, loader) {

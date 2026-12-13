@@ -373,7 +373,7 @@ pub struct Library {
     /// The SWF whose tags are being read, as the high half of a character.
     pub base: CharacterId,
     chars: HashMap<CharacterId, Character>,
-    exports: HashMap<String, CharacterId>,
+    exports: HashMap<CharacterId, HashMap<String, CharacterId>>,
     export_names: HashMap<CharacterId, String>,
     /// SymbolClass names (AS3), for plan 4.
     pub classes: HashMap<CharacterId, String>,
@@ -381,10 +381,10 @@ pub struct Library {
     pub scaling_grids: HashMap<CharacterId, Bounds>,
     pub jpeg_tables: Option<Rc<[u8]>>,
     /// Every AVM1 action block and unknown tag (obfuscators hide code in
-    /// them), end to end, and where each starts: file position to (start in
+    /// them), end to end, and where each starts: movie and file position to (start in
     /// `action_data`, length).
     action_data: Vec<u8>,
-    action_spans: BTreeMap<u32, (u32, u32)>,
+    action_spans: BTreeMap<(CharacterId, u32), (u32, u32)>,
     /// The tag being read: address of its bytes, length, file position.
     reading: (usize, usize, u32),
     /// Definition tags that failed to parse: (tag name, offset, error).
@@ -423,12 +423,12 @@ impl Library {
     }
 
     pub fn exported(&self, name: &str) -> Option<CharacterId> {
-        self.exports.get(name).copied()
+        self.exports.get(&self.base)?.get(name).copied()
     }
 
     /// Export lookup ignoring case (SWF 6 and older).
     pub fn exported_ci(&self, name: &str) -> Option<CharacterId> {
-        self.exports.iter().find(|(k, _)| k.eq_ignore_ascii_case(name)).map(|(_, v)| *v)
+        self.exports.get(&self.base)?.iter().find(|(k, _)| k.eq_ignore_ascii_case(name)).map(|(_, v)| *v)
     }
 
     /// The name a character was exported under.
@@ -475,7 +475,7 @@ impl Library {
         let off = (bytes.as_ptr() as usize).wrapping_sub(base);
         // Tags borrow their bytes from the record being read.
         let start = if off <= size { at + off as u32 } else { u32::MAX / 2 + self.action_data.len() as u32 };
-        self.action_spans.insert(start, (self.action_data.len() as u32, len));
+        self.action_spans.insert((self.base, start), (self.action_data.len() as u32, len));
         self.action_data.extend_from_slice(bytes);
         ActionRef { start, len }
     }
@@ -487,7 +487,7 @@ impl Library {
 
     /// Bytes from a file position to the end of the block they are in.
     pub fn movie_bytes(&self, at: u32) -> Option<&[u8]> {
-        let (start, (data, len)) = self.action_spans.range(..=at).next_back()?;
+        let ((_, start), (data, len)) = self.action_spans.range((self.base, 0)..=(self.base, at)).next_back()?;
         let skip = at - start;
         // An empty block is at its own start, all the same.
         if skip > 0 && skip >= *len {
@@ -717,7 +717,7 @@ impl Library {
                 for (id, name) in list {
                     let n = name.decode(version).into_owned();
                     self.export_names.entry(at(*id)).or_insert_with(|| n.clone());
-                    self.exports.insert(n, at(*id));
+                    self.exports.entry(base).or_default().insert(n, at(*id));
                 }
             }
             Tag::SymbolClass(list) => {
