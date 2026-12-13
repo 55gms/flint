@@ -181,6 +181,10 @@ pub const PACK: Pack = Pack {
     allocs: &[("ByteArray", bytes)],
     fns: &[
         ("Loader.contentLoaderInfo", info),
+        ("Loader.uncaughtErrorEvents", |cx, t, _| {
+            let v = info(cx, t, &[])?;
+            cx.get_public(&v, "uncaughtErrorEvents")
+        }),
         ("Loader.content", |cx, t, _| {
             let id = me(cx, t)?;
             let p = pl(cx);

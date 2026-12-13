@@ -92,6 +92,8 @@ pub struct As3 {
     /// A Shape (a clip node without children).
     pub shape: bool,
     pub graphics: Option<ObjRef>,
+    /// Stored on the display object because each transform read creates a wrapper.
+    pub projection: Option<ObjRef>,
     /// A Loader's contentLoaderInfo.
     pub info: Option<ObjRef>,
 }
@@ -413,6 +415,7 @@ impl Host for Player {
                 out.extend(a.obj);
                 out.extend(a.bitmap);
                 out.extend(a.graphics);
+                out.extend(a.projection);
                 out.extend(a.info);
                 out.extend(a.scripts.iter().map(|x| x.1));
             }

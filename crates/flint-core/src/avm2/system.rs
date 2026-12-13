@@ -242,16 +242,18 @@ pub const PACK: Pack = Pack {
         ("Mouse.supportsCursor", |_, _, _| Ok(true.into())),
         ("ContextMenu", |cx, t, _| {
             let items = cx.avm.new_array(vec![]);
-            cx.set_slot(t, 1, items);
+            cx.set_public(t, "customItems", items)?;
             let built = cx.make("ContextMenuBuiltInItems", &[])?;
-            cx.set_slot(t, 2, built);
+            cx.set_public(t, "builtInItems", built)?;
+            let clipboard = cx.make("ContextMenuClipboardItems", &[])?;
+            cx.set_public(t, "clipboardItems", clipboard)?;
             U
         }),
         ("ContextMenuItem", |cx, t, a| {
-            for (i, j) in [(0, 1), (1, 2), (3, 3)] {
-                if let Some(v) = a.get(i) {
-                    cx.set_slot(t, j, v.clone());
-                }
+            let caption = cx.string(a, 0, "")?;
+            cx.set_public(t, "caption", caption.into())?;
+            for (i, name, default) in [(1, "separatorBefore", false), (2, "enabled", true), (3, "visible", true)] {
+                cx.set_public(t, name, cx.boolean(a, i, default).into())?;
             }
             U
         }),

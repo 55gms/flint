@@ -661,6 +661,36 @@ pub const PACK: Pack = Pack {
             Ok(format!("({})", l.join(", ")).into())
         }),
         // Transform.
+        ("PerspectiveProjection", |cx, t, _| {
+            let (w, h) = Avm1Host::stage_size(pl(cx));
+            let center = point(cx, w / 2., h / 2.)?;
+            cx.set_slot(t, 0, 55.0.into());
+            cx.set_slot(t, 1, (w / 2. / 27.5_f64.to_radians().tan()).into());
+            cx.set_slot(t, 2, center);
+            U
+        }),
+        ("Transform.perspectiveProjection", |cx, t, _| {
+            let id = target(cx, t)?;
+            let p = pl(cx);
+            if let Some(o) = p.a3(id).and_then(|a| a.projection) {
+                return Ok(o.into());
+            }
+            if p.root_of(id) != Some(id) {
+                return Ok(Value::Null);
+            }
+            let v = cx.make("PerspectiveProjection", &[])?;
+            if let Some(a) = pl(cx).a3m(id) {
+                a.projection = v.obj();
+            }
+            Ok(v)
+        }),
+        ("Transform.perspectiveProjection=", |cx, t, args| {
+            let id = target(cx, t)?;
+            if let Some(a) = pl(cx).a3m(id) {
+                a.projection = args.first().and_then(Value::obj);
+            }
+            U
+        }),
         ("Transform.matrix", |cx, t, _| {
             let id = target(cx, t)?;
             let m = Avm1Host::matrix(pl(cx), pack(id), false);

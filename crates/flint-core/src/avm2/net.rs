@@ -197,6 +197,15 @@ pub const PACK: Pack = Pack {
     decls: "",
     allocs: &[],
     fns: &[
+        ("LoaderInfo.uncaughtErrorEvents", |cx, t, _| {
+            let errors = cx.slot(t, 2);
+            if !errors.is_nullish() {
+                return Ok(errors);
+            }
+            let errors = cx.make("UncaughtErrorEvents", &[])?;
+            cx.set_slot(t, 2, errors.clone());
+            Ok(errors)
+        }),
         ("LoaderInfo.bytesLoaded", |cx, t, _| {
             let i = index(cx, t);
             let total = st(cx).swfs[i].bytes_total;
