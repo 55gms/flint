@@ -12,6 +12,8 @@ const U: Res<Value> = Ok(Value::Undefined);
 pub struct Net {
     next: u32,
     pending: HashMap<u32, Kind>,
+    /// Coalesce network chunks between ticks, in arrival order.
+    chunks: Vec<(u32, Vec<u8>, Option<u32>)>,
     pub done: Vec<(u32, Result<Vec<u8>, String>)>,
     pub shared: HashMap<String, ObjRef>,
 }
@@ -29,6 +31,28 @@ impl Net {
             }
         }
         out.extend(self.shared.values().copied());
+    }
+}
+
+impl Player {
+    /// Only AS3 Loader requests consume partial SWF responses.
+    pub fn loading_movie(&self, id: u32) -> bool {
+        matches!(self.as3.as_ref().and_then(|s| s.net.pending.get(&id)), Some(Kind::Movie(..)))
+    }
+
+    /// Queue bytes without invoking scripts from a browser fetch callback.
+    /// A false return asks the caller to stop reading a cancelled request.
+    pub fn push_movie_bytes(&mut self, id: u32, chunk: &[u8], total: Option<u32>) -> bool {
+        if !self.loading_movie(id) {
+            return false;
+        }
+        let net = &mut self.as3.as_mut().expect("AS3 movie").net;
+        if let Some((_, buf, _)) = net.chunks.iter_mut().find(|(key, _, _)| *key == id) {
+            buf.extend_from_slice(chunk);
+        } else {
+            net.chunks.push((id, chunk.to_vec(), total));
+        }
+        true
     }
 }
 
@@ -137,13 +161,32 @@ pub fn io_error(cx: &mut Cx, t: &Value, msg: String) {
     );
 }
 pub fn finish(p: &mut Player) {
-    if !p.as3.as_ref().is_some_and(|s| !s.net.done.is_empty()) {
+    if !p
+        .as3
+        .as_ref()
+        .is_some_and(|s| !s.net.done.is_empty() || !s.net.chunks.is_empty())
+    {
         return;
     }
     p.with_vm(|cx| {
-        for (id, result) in std::mem::take(&mut st(cx).net.done) {
+        let mut done = std::mem::take(&mut st(cx).net.done);
+        for (id, mut bytes, total) in std::mem::take(&mut st(cx).net.chunks) {
+            // If the response ended this tick, dispatch a single final progress event.
+            if let Some((_, result)) = done.iter_mut().find(|(key, _)| *key == id) {
+                if let Ok(last) = result {
+                    bytes.append(last);
+                    *last = bytes;
+                }
+                continue;
+            }
+            let Some(&Kind::Movie(loader, i)) = st(cx).net.pending.get(&id) else {
+                continue;
+            };
+            super::loader::receive(cx, loader, i, Ok(bytes), total, false);
+        }
+        for (id, result) in done {
             match st(cx).net.pending.remove(&id) {
-                Some(Kind::Movie(loader, i)) => super::loader::finish(cx, loader, i, result),
+                Some(Kind::Movie(loader, i)) => super::loader::receive(cx, loader, i, result, None, true),
                 Some(Kind::Sound(o)) => media::loaded(cx, &Value::Obj(o), result),
                 Some(Kind::Data(o)) => {
                     let t = Value::Obj(o);
@@ -203,7 +246,11 @@ fn bytes(cx: &mut Cx, t: &Value) -> Option<Vec<u8>> {
     }
     // Children keep the smaller original download. Inflate only when
     // requested and never expose a mutable alias of the movie data.
-    let data = st(cx).swfs[i].bytes.as_deref()?;
+    let w = &st(cx).swfs[i];
+    if let Some(stream) = &w.stream {
+        return stream.decoder.uncompressed_bytes();
+    }
+    let data = w.bytes.as_deref()?;
     let mut decoder = flint_swf::StreamDecoder::new();
     decoder.push(data).ok()?;
     decoder.finish().ok()?;
@@ -224,14 +271,12 @@ pub const PACK: Pack = Pack {
         }),
         ("LoaderInfo.bytesLoaded", |cx, t, _| {
             let Some(i) = index(cx, t) else { return Ok(0u32.into()) };
+            if i != 0 {
+                return Ok(st(cx).swfs[i].bytes_loaded.into());
+            }
             let total = st(cx).swfs[i].bytes_total;
             let p = pl(cx);
-            Ok(if i == 0 && !p.complete {
-                total.min(p.bytes_in() as u32)
-            } else {
-                total
-            }
-            .into())
+            Ok(if !p.complete { total.min(p.bytes_in() as u32) } else { total }.into())
         }),
         ("LoaderInfo.bytesTotal", |cx, t, _| {
             Ok(movie(cx, t).map_or(0, |m| m.bytes_total).into())

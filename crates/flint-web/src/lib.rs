@@ -183,7 +183,24 @@ pub(crate) fn handle_requests(inner: &Rc<RefCell<Inner>>, canvas: &web_sys::Html
                 let abs = fetch::for_page(abs);
                 let weak = Rc::downgrade(inner);
                 wasm_bindgen_futures::spawn_local(async move {
-                    let r = fetch::fetch_all(&abs, &method, body.as_deref()).await;
+                    let request = fetch::fetch_all(&abs, &method, body.as_deref());
+                    #[cfg(feature = "avm2")]
+                    let r = if weak.upgrade().is_some_and(|i| i.borrow().player.loading_movie(id)) {
+                        fetch::movie(&abs, &method, body.as_deref(), |bytes, total| {
+                            let i = weak.upgrade().ok_or("destroyed")?;
+                            let mut i = i.borrow_mut();
+                            if i.destroyed || !i.player.push_movie_bytes(id, bytes, total) {
+                                return Err("movie load cancelled".into());
+                            }
+                            Ok(())
+                        })
+                        .await
+                        .map(|_| Vec::new())
+                    } else {
+                        request.await
+                    };
+                    #[cfg(not(feature = "avm2"))]
+                    let r = request.await;
                     if let Err(e) = &r {
                         web_sys::console::warn_1(&format!("flint: load {abs}: {e}").into());
                     }

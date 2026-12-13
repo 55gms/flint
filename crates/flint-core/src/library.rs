@@ -235,7 +235,7 @@ pub struct MorphDef {
 }
 
 /// One sprite: its timeline, frame labels and per-frame actions.
-#[derive(Debug, Default)]
+#[derive(Debug, Default, Clone)]
 pub struct SpriteDef {
     pub id: CharacterId,
     pub frame_count: u16,
@@ -450,6 +450,19 @@ impl Library {
 
     pub fn insert(&mut self, id: CharacterId, c: Character) {
         self.chars.insert(id, c);
+    }
+
+    /// Temporarily take a streaming root timeline while its new tags
+    /// register other definitions in this same library.
+    #[cfg(feature = "avm2")]
+    pub(crate) fn take_sprite(&mut self, id: CharacterId) -> Option<Rc<SpriteDef>> {
+        if !matches!(self.get(id), Some(Character::Sprite(_))) {
+            return None;
+        }
+        match self.chars.remove(&id) {
+            Some(Character::Sprite(s)) => Some(s),
+            _ => None,
+        }
     }
 
     pub fn remove(&mut self, id: CharacterId) {

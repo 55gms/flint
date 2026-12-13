@@ -119,6 +119,14 @@ impl Player {
         let total = self.frame_count_of(c);
         if c.sprite == 0 {
             (total, if self.complete { total } else { self.root.timeline.frames_loaded() })
+        } else if c.sprite & 0xFFFF == 0 {
+            let movie = self.as3.as_ref().and_then(|s| s.swfs.get((c.sprite >> 16) as usize));
+            let loaded = if movie.is_some_and(|m| m.stream.is_some() || m.bytes.is_none()) {
+                self.sprite_with(c.sprite, |s| s.timeline.frames_loaded()).unwrap_or(0)
+            } else {
+                total
+            };
+            (total, loaded)
         } else {
             (total, total)
         }

@@ -130,6 +130,8 @@ pub(crate) struct Swf {
     pub version: u8,
     pub url: String,
     pub bytes_total: u32,
+    pub bytes_loaded: u32,
+    pub stream: Option<Box<loader::MovieStream>>,
     pub size: (f64, f64),
     pub fps: f64,
     /// DoABC and SymbolClass tags by frame; `ran` of them have run.
@@ -150,6 +152,8 @@ impl Swf {
             version,
             url: String::new(),
             bytes_total: 0,
+            bytes_loaded: 0,
+            stream: None,
             size: (550.0, 400.0),
             fps: 24.0,
             tags: Vec::new(),

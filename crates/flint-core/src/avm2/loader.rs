@@ -46,6 +46,8 @@ fn unload(cx: &mut Cx, t: &Value, _: &[Value]) -> Res<Value> {
             w.loader = None;
             w.info = None;
             w.bytes = None;
+            w.stream = None;
+            w.root = None;
         }
     }
     U
@@ -65,6 +67,7 @@ fn load(cx: &mut Cx, t: &Value, a: &[Value], from_bytes: bool) -> Res<Value> {
     .unwrap_or_else(|| cx.avm.new_domain(Some(caller_domain(cx))));
     let mut w = Swf::new(domain, st(cx).swfs[0].version);
     w.info = info(cx, t, &[])?.obj();
+    w.stream = Some(Box::default());
     w.loader = Some(o);
     let i = st(cx).swfs.len();
     if i >= 0xfffe {
@@ -87,35 +90,55 @@ fn load(cx: &mut Cx, t: &Value, a: &[Value], from_bytes: bool) -> Res<Value> {
     U
 }
 
-fn decode(cx: &mut Cx, i: usize, data: Vec<u8>) -> Option<u32> {
-    let mut decoder = StreamDecoder::new();
-    decoder.push(&data).ok()?;
-    decoder.finish().ok()?;
-    let h = decoder.header()?.clone();
+/// Each movie owns its decoder and JPEG tables even if its ABC shares a domain.
+#[derive(Default)]
+pub(crate) struct MovieStream {
+    pub decoder: StreamDecoder,
+    raw: Vec<u8>,
+    tables: Option<Rc<[u8]>>,
+    opened: bool,
+}
+
+fn decode(cx: &mut Cx, i: usize, stream: &mut MovieStream, data: Vec<u8>, last: bool) -> Result<bool, String> {
+    if stream.raw.is_empty() {
+        stream.decoder.retain_body();
+    }
+    stream.decoder.push(&data).map_err(|e| e.to_string())?;
+    if stream.raw.is_empty() {
+        stream.raw = data;
+    } else {
+        stream.raw.extend_from_slice(&data);
+    }
+    if last {
+        stream.decoder.finish().map_err(|e| e.to_string())?;
+    }
+    let Some(h) = stream.decoder.header() else { return Ok(false) };
+    let version = h.version;
     let base = (i as u32) << 16;
     let size = Bounds::from_swf(&h.stage);
     let w = &mut st(cx).swfs[i];
     w.size = (size.width() as f64 / 20., size.height() as f64 / 20.);
     w.fps = h.frame_rate as f64;
-    w.version = h.version;
-    w.bytes_total = data.len() as u32;
-    w.bytes = Some(data.into());
-    let mut root = SpriteDef {
-        id: base,
-        frame_count: h.frame_count,
-        ..Default::default()
-    };
+    w.version = version;
     let p = pl(cx);
+    let mut sprite = p.library.take_sprite(base).unwrap_or_else(|| {
+        Rc::new(SpriteDef {
+            id: base,
+            frame_count: h.frame_count,
+            ..Default::default()
+        })
+    });
+    let root = Rc::make_mut(&mut sprite);
     let old_base = std::mem::replace(&mut p.library.base, base);
-    let tables = p.library.jpeg_tables.take();
-    while let Some(rec) = decoder.next_tag() {
+    std::mem::swap(&mut p.library.jpeg_tables, &mut stream.tables);
+    while let Some(rec) = stream.decoder.next_tag() {
         p.library.begin_tag(&rec);
-        let Ok((tag, _)) = parse_tag(&rec, h.version) else { continue };
+        let Ok((tag, _)) = parse_tag(&rec, version) else { continue };
         match &tag {
             Tag::End => break,
             Tag::DefineSprite { id, frame_count, tags } => {
                 let id = base | *id as u32;
-                let s = crate::build_sprite(&mut p.library, id, *frame_count, tags, rec.data_offset() + 4, h.version);
+                let s = crate::build_sprite(&mut p.library, id, *frame_count, tags, rec.data_offset() + 4, version);
                 p.library.insert(id, Character::Sprite(Rc::new(s)));
                 continue;
             }
@@ -123,60 +146,90 @@ fn decode(cx: &mut Cx, i: usize, data: Vec<u8>) -> Option<u32> {
             Tag::DefineSound { id, .. } => p.audio.preload.push(base | *id as u32),
             _ => {}
         }
-        crate::frame_tag(&mut p.library, &mut root, &tag, h.version);
+        crate::frame_tag(&mut p.library, root, &tag, version);
     }
     p.library.base = old_base;
-    p.library.jpeg_tables = tables;
-    p.library.insert(base, Character::Sprite(Rc::new(root)));
-    Some(base)
+    std::mem::swap(&mut p.library.jpeg_tables, &mut stream.tables);
+    let ready = root.timeline.frames_loaded() > 0 || last;
+    p.library.insert(base, Character::Sprite(sprite));
+    Ok(ready)
 }
 
-pub fn finish(cx: &mut Cx, loader: ObjRef, i: usize, result: Result<Vec<u8>, String>) {
+fn active(cx: &mut Cx, i: usize, loader: ObjRef) -> bool {
+    let w = &st(cx).swfs[i];
+    w.loader == Some(loader) && w.stream.is_some()
+}
+
+/// Publish only complete frames. An event handler may close, unload, or
+/// replace this request, including from inside the child's constructor.
+pub fn receive(cx: &mut Cx, loader: ObjRef, i: usize, result: Result<Vec<u8>, String>, total: Option<u32>, last: bool) {
     let Some(info) = st(cx).swfs[i].info else { return };
     let t = Value::Obj(loader);
     let Some(parent) = node_of(cx, &t) else { return };
     let v = Value::Obj(info);
     rooted(cx, &[&t, &v], |cx| {
-        let data = match result {
-            Ok(b) => b,
+        let Some(mut stream) = st(cx).swfs[i].stream.take() else {
+            return;
+        };
+        let ready = match result.and_then(|data| decode(cx, i, &mut stream, data, last)) {
+            Ok(ready) => ready,
             Err(e) => {
+                net::cancel(cx, loader);
                 net::io_error(cx, &v, e);
                 return;
             }
         };
-        let n = data.len() as f64;
-        let Some(base) = decode(cx, i, data) else {
-            net::io_error(cx, &v, "Invalid SWF".into());
-            return;
-        };
-        super::events::fire(cx, &v, "Event", "open", &[]);
+        let first = !stream.opened;
+        stream.opened = true;
+        let loaded = stream.raw.len() as u32;
+        let total = if last { loaded } else { total.unwrap_or(0) };
+        let w = &mut st(cx).swfs[i];
+        w.bytes_loaded = loaded;
+        w.bytes_total = total;
+        w.stream = Some(stream);
+        if first {
+            super::events::fire(cx, &v, "Event", "open", &[]);
+            if !active(cx, i, loader) {
+                return;
+            }
+        }
         super::events::fire(
             cx,
             &v,
             "ProgressEvent",
             "progress",
-            &[false.into(), false.into(), n.into(), n.into()],
+            &[false.into(), false.into(), (loaded as f64).into(), (total as f64).into()],
         );
-        if st(cx).swfs[i].loader != Some(loader) {
+        if !active(cx, i, loader) {
             return;
         }
-        let Some(root) = pl(cx).make_node(base, &PlaceState::default(), 0) else {
-            return;
-        };
-        st(cx).swfs[i].root = Some(root);
-        pl(cx).tree.link(parent, root, 0);
-        frame::enter_frame(cx, root);
-        frame::construct_frame(cx, root);
-        // The loader completes between ticks. Frame one has been placed,
-        // but its scripts must run before the timeline advances again.
-        if let Some(a) = pl(cx).a3m(root) {
-            a.skip_next = true;
+        if ready && st(cx).swfs[i].root.is_none() {
+            let base = (i as u32) << 16;
+            let Some(root) = pl(cx).make_node(base, &PlaceState::default(), 0) else {
+                return;
+            };
+            st(cx).swfs[i].root = Some(root);
+            pl(cx).tree.link(parent, root, 0);
+            frame::enter_frame(cx, root);
+            if !active(cx, i, loader) {
+                return;
+            }
+            frame::construct_frame(cx, root);
+            if !active(cx, i, loader) {
+                return;
+            }
+            // Frame one has been placed. Its scripts must run before advancing.
+            if let Some(a) = pl(cx).a3m(root) {
+                a.skip_next = true;
+            }
+            if !pl(cx).on_stage(parent) && !st(cx).orphans.contains(&parent) {
+                st(cx).orphans.push(parent);
+            }
+            super::events::fire(cx, &v, "Event", "init", &[]);
         }
-        if !pl(cx).on_stage(parent) {
-            st(cx).orphans.push(parent);
-        }
-        super::events::fire(cx, &v, "Event", "init", &[]);
-        if st(cx).swfs[i].loader == Some(loader) {
+        if last && active(cx, i, loader) {
+            let w = &mut st(cx).swfs[i];
+            w.bytes = w.stream.take().map(|s| s.raw.into());
             super::events::fire(cx, &v, "Event", "complete", &[]);
         }
     });
@@ -211,6 +264,11 @@ pub const PACK: Pack = Pack {
         ("Loader.close", |cx, t, _| {
             let o = cx.this_obj(t)?;
             net::cancel(cx, o);
+            for w in &mut st(cx).swfs {
+                if w.loader == Some(o) {
+                    w.stream = None;
+                }
+            }
             U
         }),
     ],
