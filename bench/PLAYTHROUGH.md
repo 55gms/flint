@@ -1,0 +1,66 @@
+# Flint Hand Playthrough Checklist
+
+Each hosted game must be played through Flint on the release build for at least 10 minutes or to its end, including a save and reload.
+
+- [ ] bloxrz: Bloxrz, played by ___, date ___, notes
+- [ ] deal-or-no-deal: Deal or No Deal, played by ___, date ___, notes
+- [ ] flash-1on1soccer: 1 on 1 Soccer, played by ___, date ___, notes
+- [ ] flash-alien-hominid: Alien Hominid, played by ___, date ___, notes
+- [ ] flash-bloons-tower-defense-2: Bloons TD 2, played by ___, date ___, notes
+- [ ] flash-bloonstd1: Bloons TD, played by ___, date ___, notes
+- [ ] flash-bloonstd3: Bloons TD 3, played by ___, date ___, notes
+- [ ] flash-cubefield: Cubefield, played by ___, date ___, notes
+- [ ] flash-duck-life: Duck Life, played by ___, date ___, notes
+- [ ] flash-duck-life-2: Duck Life 2, played by ___, date ___, notes
+- [ ] flash-duck-life-3: Duck Life 3, played by ___, date ___, notes
+- [ ] flash-duck-life-4: Duck Life 4, played by ___, date ___, notes
+- [ ] flash-fancy-pants-adventure2: FancyPants Adventure 2, played by ___, date ___, notes
+- [ ] flash-fancypantsadventure: FancyPants Adventure, played by ___, date ___, notes
+- [ ] flash-gmayhem2: Gun Mayhem 2, played by ___, date ___, notes
+- [ ] flash-gun-mayhem-3: Gun Mayhem 3, played by ___, date ___, notes
+- [ ] flash-happywheels: Happy Wheels, played by ___, date ___, notes
+- [ ] flash-hobo: Hobo, played by ___, date ___, notes
+- [ ] flash-hobo-2: Hobo 2, played by ___, date ___, notes
+- [ ] flash-hobo-3: Hobo 3, played by ___, date ___, notes
+- [ ] flash-hobo-4: Hobo 4, played by ___, date ___, notes
+- [ ] flash-hobo-5: Hobo 5, played by ___, date ___, notes
+- [ ] flash-hobo-6: Hobo 6, played by ___, date ___, notes
+- [ ] flash-hobo-7: Hobo 7, played by ___, date ___, notes
+- [ ] flash-learn-to-fly-2: Learn to Fly 2, played by ___, date ___, notes
+- [ ] flash-tetris: Tetris, played by ___, date ___, notes
+- [ ] flash-thebindingofisaac: The Binding Of Issac, played by ___, date ___, notes
+- [ ] flash-whack_your_computer_12_ways: flash-whack_your_computer_12_ways, played by ___, date ___, notes
+- [ ] flash-whack-your-boss-24: Whack Your Boss, played by ___, date ___, notes
+- [ ] flash-whack-your-ex: Whack Your Ex, played by ___, date ___, notes
+- [ ] flash-worlds-hardest-game-2: Worlds Hardest Game 2, played by ___, date ___, notes
+- [ ] gunblood: Gunblood, played by ___, date ___, notes
+- [ ] henry-stickmin-breaking-the-bank: Henry Stickmin - Breaking The Bank, played by ___, date ___, notes
+- [ ] henry-stickmin-escaping-the-prison: Henry Stickmin - Escaping The Prison, played by ___, date ___, notes
+- [ ] henry-stickmin-stealing-the-diamond: Henry Stickmin - Stealing The Diamond, played by ___, date ___, notes
+- [ ] impossible-quiz: Impossible Quiz, played by ___, date ___, notes
+- [ ] impossible-quiz2: Impossible Quiz 2, played by ___, date ___, notes
+- [ ] learn-to-fly: Learn to Fly 3, played by ___, date ___, notes
+- [ ] learntofly: Learn to Fly, played by ___, date ___, notes
+- [ ] murder: Murder, played by ___, date ___, notes
+- [ ] papas-papas-cheeseria: Papas Cheeseria, played by ___, date ___, notes
+- [ ] papas-papas-cupcakeria: Papas Cupcakeria, played by ___, date ___, notes
+- [ ] papas-papas-donuteria: Papas Donuteria, played by ___, date ___, notes
+- [ ] papas-papas-freezeria: Papas Freezeria, played by ___, date ___, notes
+- [ ] papas-papas-hot-doggeria: Papas Hot Doggeria, played by ___, date ___, notes
+- [ ] papas-papas-pancakeria: Papas Pancakeria, played by ___, date ___, notes
+- [ ] papas-papas-pastaria: Papas Pasteria, played by ___, date ___, notes
+- [ ] papas-papas-pizzaria: Papas Pizzaria, played by ___, date ___, notes
+- [ ] papas-papas-scooperia: Papas Scooperia, played by ___, date ___, notes
+- [ ] papas-papas-sushiria: Papas Sushiria, played by ___, date ___, notes
+- [ ] papas-papas-taco-mia: Papas Taco Mia, played by ___, date ___, notes
+- [ ] papas-papas-wingeria: Papas Wingeria, played by ___, date ___, notes
+- [ ] pvz: Plants vs. Zombies, played by ___, date ___, notes
+- [ ] riddleschool: Riddle School, played by ___, date ___, notes
+- [ ] riddleschool2: Riddle School 2, played by ___, date ___, notes
+- [ ] riddleschool3: Riddle School 3, played by ___, date ___, notes
+- [ ] riddleschool4: Riddle School 4, played by ___, date ___, notes
+- [ ] riddleschool5: Riddle School 5, played by ___, date ___, notes
+- [ ] riddletransfer: Riddle School Transfer, played by ___, date ___, notes
+- [ ] riddletransfer2: Riddle Transfer 2, played by ___, date ___, notes
+- [ ] tosstheturtle: Toss the Turtle, played by ___, date ___, notes
+- [ ] unfair-mario: Unfair Mario, played by ___, date ___, notes
