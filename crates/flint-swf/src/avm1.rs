@@ -58,6 +58,12 @@ macro_rules! actions {
                 $($pat => $str,)*
             }
         }
+
+        /// Every action name decoded by this crate (excluding `"Unknown"`).
+        pub const ALL_ACTION_NAMES: &[&str] = &[
+            $(stringify!($name),)*
+            $($str,)*
+        ];
     };
 }
 

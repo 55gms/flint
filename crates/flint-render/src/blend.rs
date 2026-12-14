@@ -6,6 +6,24 @@
 use flint_swf::BlendMode;
 use glow::HasContext;
 
+/// Blend modes implemented by `shader_mode` and `apply`.
+pub const SUPPORTED_BLEND_MODES: &[&str] = &[
+    "Normal",
+    "Layer",
+    "Multiply",
+    "Screen",
+    "Lighten",
+    "Darken",
+    "Difference",
+    "Add",
+    "Subtract",
+    "Invert",
+    "Alpha",
+    "Erase",
+    "Overlay",
+    "HardLight",
+];
+
 /// The composite shader's mode for a shader-blended mode, or `None` when GL
 /// blending does it.
 pub fn shader_mode(m: BlendMode) -> Option<i32> {

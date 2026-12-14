@@ -1745,6 +1745,10 @@ impl Compiler<'_> {
     }
 }
 
+/// Every AVM2 opcode mnemonic lowered by `Lower::step` (exhaustive match over
+/// `flint_swf::Op`).
+pub const SUPPORTED_OPS: &[&str] = flint_swf::ALL_OP_NAMES;
+
 /// How many stack entries a multiname's run-time parts take.
 pub(crate) fn runtime_parts(m: &Mn) -> usize {
     (m.name == MnName::Runtime) as usize + (m.ns == MnNs::Runtime) as usize

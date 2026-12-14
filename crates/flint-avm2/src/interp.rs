@@ -12,7 +12,7 @@ use crate::names::{Mn, MnName, MnNs};
 use crate::object::{ClassId, Func, Key, MethodId, NativeData, Prop, Scope, Ty};
 use crate::props::{PKey, Pn};
 use crate::value::{Value, to_i32, to_u32};
-use crate::{Avm2, Avm2Error, Cx, MAX_DEPTH, Res, STACK};
+use crate::{Avm2, Avm2Error, Cx, Res, STACK};
 
 pub(crate) struct Frame {
     code: *const Code,
@@ -110,7 +110,7 @@ impl Cx<'_> {
         let code = self.code(m, &scope)?;
         // SAFETY: the method keeps its code for good.
         let c = unsafe { &*code };
-        if base + c.regs as usize + 64 > STACK || self.avm.frames.len() as u32 >= MAX_DEPTH {
+        if base + c.regs as usize + 64 > STACK || self.avm.frames.len() as u32 >= self.avm.max_depth {
             return Err(self.error("StackOverflowError", 1023, "Stack overflow occurred."));
         }
         let np = c.params.len();

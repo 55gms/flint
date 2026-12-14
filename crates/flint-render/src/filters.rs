@@ -78,6 +78,18 @@ fn uv_offset(angle: f32, distance: f32, w: u32, h: u32) -> (f32, f32) {
     (angle.cos() * distance / w as f32, -(angle.sin() * distance) / h as f32)
 }
 
+/// Filters implemented by `apply` below.
+pub const SUPPORTED_FILTERS: &[&str] = &[
+    "Blur",
+    "ColorMatrix",
+    "Convolution",
+    "DropShadow",
+    "Glow",
+    "GradientGlow",
+    "Bevel",
+    "GradientBevel",
+];
+
 /// Applies one filter to `src` (resolved); returns the result, giving
 /// `src` back to the pool if it is not the result.
 pub(crate) fn apply(b: &mut GlBackend, src: Target, f: &Filter) -> Target {

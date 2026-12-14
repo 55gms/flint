@@ -27,6 +27,44 @@ pub enum Codec {
     Unknown,
 }
 
+impl Codec {
+    /// Census label for this codec.
+    pub const fn census_name(self) -> &'static str {
+        match self {
+            Codec::PcmNative => "uncompressed native",
+            Codec::Adpcm => "ADPCM",
+            Codec::Mp3 => "MP3",
+            Codec::PcmLe => "uncompressed LE",
+            Codec::Nellymoser16k => "Nellymoser 16 kHz",
+            Codec::Nellymoser8k => "Nellymoser 8 kHz",
+            Codec::Nellymoser => "Nellymoser",
+            Codec::Speex => "Speex",
+            Codec::Unknown => "unknown",
+        }
+    }
+}
+
+/// SWF sample rate labels (rates 0..=3 in `SoundFormat::from_swf`).
+pub const SUPPORTED_RATES: &[&str] = &["5.5 kHz", "11 kHz", "22 kHz", "44 kHz"];
+
+/// Supported event and stream sound codecs (`decode::DECODED_CODECS` plus MP3).
+pub fn supported_codecs() -> Vec<Codec> {
+    let mut out = decode::DECODED_CODECS.to_vec();
+    out.push(Codec::Mp3);
+    out
+}
+
+/// Census format labels (`"<codec> <rate>"`) supported by the audio engine.
+pub fn supported_formats() -> Vec<String> {
+    let mut out = Vec::new();
+    for codec in supported_codecs() {
+        for rate in SUPPORTED_RATES {
+            out.push(format!("{} {rate}", codec.census_name()));
+        }
+    }
+    out
+}
+
 /// A DefineSound or SoundStreamHead format.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SoundFormat {

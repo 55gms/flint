@@ -476,6 +476,14 @@ fn boot(p: &mut Player) {
     let mut avm = Box::new(Avm2::new(&packs()));
     let version = p.version();
     avm.swf_version = version;
+    if let Some((rec, secs)) = p.script_limits {
+        if rec > 0 {
+            avm.max_depth = rec as u32;
+        }
+        if secs > 0 {
+            avm.time_limit_ms = secs as f64 * 1000.0;
+        }
+    }
     let domain = avm.new_domain(Some(PLAYER));
     avm.current_domain = domain;
     let stage = p.tree.root();

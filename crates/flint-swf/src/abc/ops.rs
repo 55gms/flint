@@ -75,6 +75,18 @@ macro_rules! ops {
                 Op::Debug { .. } => "debug",
             }
         }
+
+        /// Every AVM2 opcode mnemonic decoded by this crate.
+        pub const ALL_OP_NAMES: &[&str] = &[
+            $($s0,)*
+            $($s1,)*
+            $($s2,)*
+            $($s3,)*
+            $($s4,)*
+            $($s5,)*
+            "lookupswitch",
+            "debug",
+        ];
     };
 }
 

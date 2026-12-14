@@ -197,6 +197,10 @@ impl DynMap {
         self.entries.iter().filter(|e| e.live && !e.hidden).map(|e| (e.key, e.obj, &e.value))
     }
 
+    pub fn iter_all(&self) -> impl Iterator<Item = (Key, Option<ObjRef>, &Value)> + '_ {
+        self.entries.iter().filter(|e| e.live).map(|e| (e.key, e.obj, &e.value))
+    }
+
     fn trace(&self, out: &mut Vec<ObjRef>) {
         for e in &self.entries {
             if let Value::Obj(o) = &e.value {

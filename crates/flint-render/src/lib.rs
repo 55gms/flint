@@ -26,6 +26,10 @@ use cache::{LayerCache, Pool, Ramps, Target};
 use mask::MaskState;
 use tess::{Mesh, Paint, ShapeSource, Tessellator, Vertex};
 
+pub use blend::SUPPORTED_BLEND_MODES;
+pub use filters::SUPPORTED_FILTERS;
+pub use tess::SUPPORTED_FILLS;
+
 struct Prog {
     program: glow::Program,
     u: HashMap<&'static str, glow::UniformLocation>,

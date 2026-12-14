@@ -135,6 +135,7 @@ pub struct Avm2 {
     /// `wall_ms` after which scripts time out.
     pub deadline: f64,
     pub time_limit_ms: f64,
+    pub max_depth: u32,
     ticks: u32,
     /// Temporary roots natives push.
     pub roots: Vec<ObjRef>,
@@ -202,6 +203,7 @@ impl Avm2 {
             frames: Vec::new(),
             deadline: f64::INFINITY,
             time_limit_ms: 15_000.0,
+            max_depth: MAX_DEPTH,
             ticks: 0,
             roots: Vec::new(),
             profiling: false,
@@ -829,5 +831,54 @@ impl Avm2 {
     ) -> ObjRef {
         let c = self.known.function;
         self.alloc(c, NativeData::Func(Box::new(object::FuncData { func, scope, this, def, name })))
+    }
+
+    /// Every class, interface and package-level function registered in the
+    /// player domain, with all instance, static and prototype member names.
+    pub fn registered_definitions(&self) -> std::collections::BTreeMap<String, std::collections::BTreeSet<String>> {
+        use std::collections::{BTreeMap, BTreeSet};
+        let mut out: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+        for q in self.domains[domain::PLAYER.0 as usize].defs.keys() {
+            out.entry(self.names.qname_str(*q)).or_default();
+        }
+        // `void` is a built-in type keyword handled directly by link/verify.
+        out.entry("void".into()).or_default();
+        let add_dyn = |o: ObjRef, set: &mut BTreeSet<String>| {
+            if let Some(ext) = &self.heap.get(o).ext {
+                for (k, _, _) in ext.props.iter_all() {
+                    if let object::KeyKind::Atom(a) = k.kind() {
+                        set.insert(self.names.str(a).to_string());
+                    }
+                }
+            }
+        };
+        for (i, c) in self.classes.iter().enumerate() {
+            if i == 0 || c.meta_of.is_some() {
+                continue;
+            }
+            let name = self.names.qname_str(c.name);
+            let set = out.entry(name).or_default();
+            for &a in c.props.keys() {
+                set.insert(self.names.str(a).to_string());
+            }
+            let meta = &self.classes[c.meta.0 as usize];
+            for &a in meta.props.keys() {
+                set.insert(self.names.str(a).to_string());
+            }
+            // Prototype chain (including Object.prototype) and Class static props.
+            for &sup in &c.supers {
+                if let Some(p) = self.classes[sup.0 as usize].prototype {
+                    add_dyn(p, set);
+                }
+            }
+            if let Some(obj) = c.object {
+                add_dyn(obj, set);
+                let obj_class = self.heap.get(obj).class;
+                for &a in self.classes[obj_class.0 as usize].props.keys() {
+                    set.insert(self.names.str(a).to_string());
+                }
+            }
+        }
+        out
     }
 }

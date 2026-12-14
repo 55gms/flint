@@ -7,6 +7,8 @@ license.workspace = true
 [dependencies]
 flint-swf = { path = "../../crates/flint-swf" }
 flint-core = { path = "../../crates/flint-core", features = ["avm2"] }
+flint-render = { path = "../../crates/flint-render", features = ["avm2"] }
+flint-avm1 = { path = "../../crates/flint-avm1" }
 flint-avm2 = { path = "../../crates/flint-avm2" }
 flint-audio = { path = "../../crates/flint-audio" }
 serde = { version = "1", features = ["derive"] }

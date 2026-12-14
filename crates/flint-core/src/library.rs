@@ -514,6 +514,58 @@ impl Library {
         }
     }
 
+/// Library definition tags ingested by `Library::define`.
+pub const SUPPORTED_LIBRARY_TAGS: &[&str] = &[
+    "DefineShape",
+    "DefineShape2",
+    "DefineShape3",
+    "DefineShape4",
+    "DefineMorphShape",
+    "DefineMorphShape2",
+    "JPEGTables",
+    "DefineBits",
+    "DefineBitsJPEG2",
+    "DefineBitsJPEG3",
+    "DefineBitsJPEG4",
+    "DefineBitsLossless",
+    "DefineBitsLossless2",
+    "DefineFont",
+    "DefineFont2",
+    "DefineFont3",
+    "DefineFont4",
+    "DefineFontInfo",
+    "DefineFontInfo2",
+    "DefineText",
+    "DefineText2",
+    "DefineEditText",
+    "DefineButton",
+    "DefineButton2",
+    "DefineButtonCxform",
+    "DefineButtonSound",
+    "DefineSound",
+    "DefineBinaryData",
+    "ExportAssets",
+    "SymbolClass",
+    "DefineScalingGrid",
+];
+
+/// Bitmap kinds decoded by `Library::define` and `BitmapSource`.
+pub const SUPPORTED_BITMAP_KINDS: &[&str] = &[
+    "DefineBits (JPEG + JPEGTables)",
+    "DefineBitsJPEG2 JPEG",
+    "DefineBitsJPEG2 PNG",
+    "DefineBitsJPEG2 GIF",
+    "DefineBitsJPEG3 JPEG + alpha",
+    "DefineBitsJPEG3 PNG + alpha",
+    "DefineBitsJPEG3 GIF + alpha",
+    "DefineBitsJPEG4 JPEG + alpha",
+    "DefineBitsLossless 8-bit palette",
+    "DefineBitsLossless 15-bit RGB",
+    "DefineBitsLossless 32-bit",
+    "DefineBitsLossless2 8-bit palette",
+    "DefineBitsLossless2 32-bit",
+];
+
     /// Takes in one definition or library tag. Returns false for tags that
     /// are not the library's (frame, display list and sound-stream tags).
     /// DefineSprite is handled by the caller, which builds its timeline.

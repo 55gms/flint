@@ -265,6 +265,10 @@ class flash.events::UncaughtErrorEvent < ErrorEvent
  v error:*
  m clone:Event toString:String
  c UNCAUGHT_ERROR:String=uncaughtError
+class flash.events::LocationChangeEvent < Event
+ v location:String=""
+ m clone:Event toString:String
+ c LOCATION_CHANGE:String=locationChange LOCATION_CHANGING:String=locationChanging
 class flash.external::ExternalInterface final
  sg available:Boolean objectID:String
  sm addCallback:void call:*

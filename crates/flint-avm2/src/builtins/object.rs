@@ -13,7 +13,7 @@ pub const PACK: Pack = Pack {
     decls: "
 class Object dynamic
 class Class dynamic
- g prototype:Object
+ g prototype:Object length:int
 class Function dynamic
  g length:int
  m call:* apply:*
@@ -27,6 +27,7 @@ fn isXMLName:Boolean
         ("Object()", object_call),
         ("Object!", object_call),
         ("Class.prototype", class_prototype),
+        ("Class.length", |_, _, _| Ok(Value::Int(1))),
         ("Function.length", function_length),
         ("Function.call", function_call),
         ("Function.apply", function_apply),

@@ -561,6 +561,12 @@ impl Builder<'_> {
     }
 }
 
+/// Every AVM1 action name compiled by `compile_with` and `simple` (including
+/// `"Unknown"`, which compiles to `Instr::Nop` as Flash Player does).
+pub fn supported_actions() -> Vec<&'static str> {
+    flint_swf::ALL_ACTION_NAMES.to_vec()
+}
+
 /// Compiles `data` (the bytes of `base`). `outside` gives the movie's bytes
 /// from a file position to the end of the tag it is in.
 pub fn compile(

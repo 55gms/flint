@@ -825,6 +825,52 @@ impl Avm1 {
     pub fn ci(&self) -> bool {
         self.version <= 6
     }
+
+    /// Every built-in global, prototype, namespace and native clip property
+    /// name reachable from a freshly created AVM1 VM.
+    pub fn builtin_names() -> Vec<String> {
+        let avm = Avm1::new();
+        let mut seen = std::collections::HashSet::new();
+        let mut names = std::collections::BTreeSet::new();
+        let mut work = avm.roots(|_| false);
+        while let Some(r) = work.pop() {
+            if !seen.insert(r) {
+                continue;
+            }
+            let Some(o) = avm.heap.try_get(r) else {
+                continue;
+            };
+            if let Some(p) = o.proto {
+                work.push(p);
+            }
+            for (atom, slot) in o.props.entries(&avm.shapes) {
+                names.insert(avm.atoms.str(atom).to_string());
+                if let Some(prop) = o.props.slot(slot) {
+                    if let Value::Object(child) = prop.value {
+                        work.push(child);
+                    }
+                    if let Some(acc) = &prop.accessor {
+                        if let Value::Object(g) = acc.0 {
+                            work.push(g);
+                        }
+                        if let Value::Object(s) = acc.1 {
+                            work.push(s);
+                        }
+                    }
+                }
+            }
+        }
+        for p in ClipProp::ALL {
+            names.insert(p.name().to_string());
+        }
+        for special in [
+            "this", "super", "_root", "_parent", "_level0", "_global", "arguments", "callee", "caller", "length",
+            "prototype", "__proto__", "constructor", "__constructor__",
+        ] {
+            names.insert(special.to_string());
+        }
+        names.into_iter().collect()
+    }
 }
 
 impl Default for Avm1 {

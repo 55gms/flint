@@ -3,6 +3,16 @@
 
 use crate::{Codec, Pcm, SoundFormat};
 
+/// Codecs decoded directly in Rust (matches the arms of `decode`).
+pub const DECODED_CODECS: &[Codec] = &[
+    Codec::PcmNative,
+    Codec::PcmLe,
+    Codec::Adpcm,
+    Codec::Nellymoser,
+    Codec::Nellymoser8k,
+    Codec::Nellymoser16k,
+];
+
 /// Decodes one complete PCM, ADPCM or Nellymoser buffer. `None` for MP3
 /// and the codecs Flint cannot play (Speex).
 pub fn decode(format: &SoundFormat, data: &[u8]) -> Option<Pcm> {

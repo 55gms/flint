@@ -12,6 +12,7 @@ pub mod bounds;
 pub mod display;
 pub mod drawing;
 pub mod events;
+pub mod features;
 mod frame;
 pub mod geom;
 pub mod hit;
@@ -31,6 +32,7 @@ use std::rc::Rc;
 use flint_swf::{Header, Rgb, StreamDecoder, SwfError, Tag, TagRecord, parse_tag, tag_name, tag_records};
 
 pub use bitmap::{ImageDecoder, NullImageDecoder, Rgba8Image};
+pub use features::{Features, features};
 use display::{ClipState, DisplayTree, Node, NodeId, NodeKind};
 use events::{Drag, ScriptEvent};
 use frame::{Ctx, InitActions};
@@ -157,7 +159,10 @@ pub struct Player {
     header: Option<Header>,
     library: Library,
     root: SpriteDef,
-    /// The End tag of the root has been read.
+    /// `ScriptLimits` (max recursion depth, timeout seconds) from the SWF.
+    #[cfg_attr(not(feature = "avm1"), allow(dead_code))]
+    script_limits: Option<(u16, u16)>,
+    /// The Root's `End` tag has been read.
     complete: bool,
     tree: DisplayTree,
     background: Rgb,
@@ -285,6 +290,7 @@ impl Player {
             header: None,
             library: Library::default(),
             root: SpriteDef { timeline: Timeline::new(), ..SpriteDef::default() },
+            script_limits: None,
             complete: false,
             tree: DisplayTree::new(root),
             background: Rgb { r: 255, g: 255, b: 255 },
@@ -459,6 +465,49 @@ impl Player {
         }
     }
 
+    /// Playback and control tags handled by `root_tag` and `frame_tag`.
+    pub const SUPPORTED_PLAYER_TAGS: &[&str] = &[
+        "End",
+        "FileAttributes",
+        "DoABC",
+        "DoABC2",
+        "SymbolClass",
+        "SetBackgroundColor",
+        "ScriptLimits",
+        "DoInitAction",
+        "DefineSprite",
+        "PlaceObject",
+        "PlaceObject2",
+        "PlaceObject3",
+        "RemoveObject",
+        "RemoveObject2",
+        "ShowFrame",
+        "DefineSceneAndFrameLabelData",
+        "FrameLabel",
+        "DoAction",
+        "StartSound",
+        "StartSound2",
+        "SoundStreamHead",
+        "SoundStreamHead2",
+        "SoundStreamBlock",
+        "Unknown(253)",
+        "Unknown(255)",
+    ];
+
+    /// Authoring, debugging and rendering-hint tags parsed cleanly and ignored
+    /// by the player (no playback effect).
+    pub const IGNORED_METADATA_TAGS: &[&str] = &[
+        "Protect",
+        "ProductInfo",
+        "Metadata",
+        "DebugID",
+        "EnableDebugger",
+        "EnableDebugger2",
+        "DefineFontAlignZones",
+        "DefineFontName",
+        "CSMTextSettings",
+    ];
+
     fn root_tag(&mut self, rec: TagRecord) {
         let version = self.version();
         self.library.begin_tag(&rec);
@@ -503,6 +552,27 @@ impl Player {
                 }
             }
             Tag::SetBackgroundColor(c) => self.background = *c,
+            Tag::ScriptLimits { max_recursion, timeout_secs } => {
+                self.script_limits = Some((*max_recursion, *timeout_secs));
+                #[cfg(feature = "avm1")]
+                if let Some(avm) = &mut self.avm {
+                    if *max_recursion > 0 {
+                        avm.max_recursion = *max_recursion as usize;
+                    }
+                    if *timeout_secs > 0 {
+                        avm.timeout_ms = *timeout_secs as f64 * 1000.0;
+                    }
+                }
+                #[cfg(feature = "avm2")]
+                if let Some(vm) = &mut self.vm2 {
+                    if *max_recursion > 0 {
+                        vm.max_depth = *max_recursion as u32;
+                    }
+                    if *timeout_secs > 0 {
+                        vm.time_limit_ms = *timeout_secs as f64 * 1000.0;
+                    }
+                }
+            }
             Tag::DoInitAction { sprite_id, actions } => {
                 let r = self.library.add_actions(actions);
                 let f = self.root.timeline.building_frame();

@@ -132,10 +132,12 @@ impl Avm2 {
                     self.classes.push(m);
                     self.native.insert(simple, id);
                     implements.push((id, ifaces));
-                    // An interface's members live in its own namespace.
+                    // An interface's members live in its own namespace; Proxy's in flash_proxy.
                     let ns = if kind == "interface" {
                         let uri = full.replace("::", ":");
                         self.names.public_ns(&uri)
+                    } else if flags.contains(&"proxy") {
+                        self.names.proxy
                     } else {
                         PUBLIC
                     };

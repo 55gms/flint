@@ -11,6 +11,7 @@
 mod abc;
 mod check;
 mod collect;
+mod coverage;
 mod dump;
 mod play;
 mod report;
@@ -126,6 +127,10 @@ fn main() -> ExitCode {
     let corpus = PathBuf::from(arg(&args, "--corpus", "corpus"));
     let result = match args.first().map(String::as_str) {
         Some("run") => run(&corpus, Path::new(&arg(&args, "--out", "census"))).map(|_| true),
+        Some("coverage") => coverage::run(
+            Path::new(&arg(&args, "--census", "census/census.json")),
+            Path::new(&arg(&args, "--out", "census/COVERAGE.md")),
+        ),
         Some("check") => {
             // Panics are expected to be caught and reported, not printed.
             std::panic::set_hook(Box::new(|info| eprintln!("panic: {info}")));
@@ -169,7 +174,7 @@ fn main() -> ExitCode {
             Ok(true)
         }),
         _ => {
-            eprintln!("usage: flint-census <run|check|sheet|frame1|actions|abc|verify|play> [--corpus DIR] [--out DIR] [--game ID]");
+            eprintln!("usage: flint-census <run|coverage|check|sheet|frame1|actions|abc|verify|play> [--corpus DIR] [--out DIR] [--game ID]");
             return ExitCode::from(2);
         }
     };

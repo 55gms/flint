@@ -68,6 +68,25 @@ pub struct ShapeSource {
     pub line_paints: Vec<Option<Paint>>,
 }
 
+/// Base fill styles tessellated by `paint_for` below (lines and morphs use the
+/// same fills).
+pub const SUPPORTED_FILLS: &[&str] = &[
+    "solid",
+    "linear gradient (pad)",
+    "linear gradient (reflect)",
+    "linear gradient (repeat)",
+    "radial gradient (pad)",
+    "radial gradient (reflect)",
+    "radial gradient (repeat)",
+    "focal gradient (pad)",
+    "focal gradient (reflect)",
+    "focal gradient (repeat)",
+    "bitmap (clipped, hard edges)",
+    "bitmap (clipped, smoothed)",
+    "bitmap (repeating, hard edges)",
+    "bitmap (repeating, smoothed)",
+];
+
 fn paint_for(fill: &FillStyle, bitmaps: &dyn BitmapLookup) -> Option<(Paint, [u8; 4])> {
     let white = [255, 255, 255, 255];
     Some(match fill {

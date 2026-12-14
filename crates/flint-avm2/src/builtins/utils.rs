@@ -15,6 +15,8 @@ pub const PACK: Pack = Pack {
 class flash.utils::Dictionary dynamic
  m toJSON:*
 class flash.utils::Proxy proxy dynamic
+ m getProperty:* setProperty:void callProperty:* hasProperty:Boolean deleteProperty:Boolean
+ m getDescendants:* nextNameIndex:int nextName:String nextValue:* isAttribute:Boolean
 fn flash.utils::getTimer:int flash.utils::getQualifiedClassName:String flash.utils::getQualifiedSuperclassName:String
 fn flash.utils::getDefinitionByName:Object flash.utils::describeType:XML flash.utils::escapeMultiByte:String
 fn flash.utils::unescapeMultiByte:String
