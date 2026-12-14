@@ -133,8 +133,16 @@ impl Player {
     }
 
     fn set_frame(&mut self, id: NodeId, frame: u16) {
-        if let Some(NodeKind::Clip(c)) = self.tree.get_mut(id).map(|n| &mut n.kind) {
+        let Some(n) = self.tree.get_mut(id) else {
+            return;
+        };
+        if let NodeKind::Clip(c) = &mut n.kind {
+            let moved = c.frame != frame;
             c.frame = frame;
+            // Coming back to a frame runs its script again.
+            if let Some(a) = n.script.as3.as_deref_mut().filter(|_| moved) {
+                a.last_frame = 0;
+            }
         }
     }
 
