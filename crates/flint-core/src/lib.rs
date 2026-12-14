@@ -1173,7 +1173,12 @@ impl Drawer<'_> {
             if !n.filters.is_empty() || n.cache_as_bitmap {
                 let filters = scale_filters(&n.filters, self.view_scale);
                 let (px, py) = filter_padding(&filters);
-                let bounds = bounds::subtree_bounds(&self.p.tree, &self.p.library, id, &m).grow(px + 2.0, py + 2.0);
+                // Filtered children draw past their own bounds too.
+                let scale = self.view_scale;
+                let pad = |n: &display::Node| {
+                    if n.filters.is_empty() { (0.0, 0.0) } else { filter_padding(&scale_filters(&n.filters, scale)) }
+                };
+                let bounds = bounds::drawn_bounds(&self.p.tree, &self.p.library, id, &m, &pad).grow(px + 2.0, py + 2.0);
                 let sig = (m, cx, self.p.image_epoch);
                 let stale = n.dirty || n.cached != Some(sig);
                 if stale {

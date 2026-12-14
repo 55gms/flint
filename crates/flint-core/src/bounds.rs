@@ -1,6 +1,6 @@
 //! Bounds of characters and display subtrees.
 
-use crate::display::{DisplayTree, NodeId, NodeKind};
+use crate::display::{DisplayTree, Node, NodeId, NodeKind};
 use crate::geom::{Bounds, Matrix};
 use crate::library::{Character, CharacterId, Library};
 
@@ -31,6 +31,12 @@ pub fn character_bounds(library: &Library, id: CharacterId, ratio: u16, edges: b
 /// The bounds of `id` and everything under it, with `m` applied to the
 /// node's own coordinates (its matrix is not included).
 pub fn subtree_bounds(tree: &DisplayTree, library: &Library, id: NodeId, m: &Matrix) -> Bounds {
+    drawn_bounds(tree, library, id, m, &|_| (0.0, 0.0))
+}
+
+/// `subtree_bounds` with each node under `id` grown by `pad`: how far its
+/// filters draw past it, in `m`'s target units.
+pub fn drawn_bounds(tree: &DisplayTree, library: &Library, id: NodeId, m: &Matrix, pad: &dyn Fn(&Node) -> (f32, f32)) -> Bounds {
     let Some(n) = tree.get(id) else {
         return Bounds::EMPTY;
     };
@@ -48,7 +54,9 @@ pub fn subtree_bounds(tree: &DisplayTree, library: &Library, id: NodeId, m: &Mat
                     if (!cn.visible || cn.clip_depth.is_some()) && n.list.is_none() {
                         continue;
                     }
-                    b = b.union(&subtree_bounds(tree, library, c, &m.mul(&cn.inner_matrix())));
+                    let cb = drawn_bounds(tree, library, c, &m.mul(&cn.inner_matrix()), pad);
+                    let (px, py) = pad(cn);
+                    b = b.union(&cb.grow(px, py));
                 }
             }
             b
