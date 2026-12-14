@@ -559,7 +559,7 @@ impl Ctx<'_> {
         };
         for id in deps {
             if let Some(b) = self.lib.bitmap(id) {
-                if !b.request(self.decoder) && !self.pending.contains(&id) {
+                if !b.prefetch(self.decoder) && !self.pending.contains(&id) {
                     self.pending.push(id);
                 }
             }

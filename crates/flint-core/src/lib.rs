@@ -28,7 +28,6 @@ pub mod text;
 mod fields;
 pub mod timeline;
 
-use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 use flint_swf::{Header, Rgb, StreamDecoder, SwfError, Tag, TagRecord, parse_tag, tag_name, tag_records};
@@ -38,6 +37,7 @@ pub use features::{Features, features};
 use display::{ClipState, DisplayTree, Node, NodeId, NodeKind};
 use events::{Drag, ScriptEvent};
 use frame::{Ctx, InitActions};
+use fast::{IntMap, IntSet};
 use geom::{Bounds, ColorTransform, Matrix};
 use library::{Character, CharacterId, Library, ShapeDef, SpriteDef, sibling};
 use render::{BitmapHandle, BitmapInfo, BitmapLookup, Command, CommandList, RenderBackend, ShapeHandle, Viewport};
@@ -200,19 +200,19 @@ pub struct Player {
     /// BitmapData objects by character id: each is a bitmap character the
     /// script made, kept with whether it has alpha.
     #[cfg_attr(not(feature = "avm1"), allow(dead_code))]
-    script_bitmaps: HashMap<CharacterId, bool>,
+    script_bitmaps: IntMap<CharacterId, bool>,
     /// Bitmaps attached with smoothing on.
-    smooth_bitmaps: HashSet<CharacterId>,
+    smooth_bitmaps: IntSet<CharacterId>,
     /// Registered bitmaps whose new pixels the renderer does not have yet.
-    stale_bitmaps: HashSet<CharacterId>,
+    stale_bitmaps: IntSet<CharacterId>,
     /// The inverse of stale_bitmaps. Script reads must first fetch these from the renderer.
     #[cfg(feature = "avm2")]
-    gpu_bitmaps: HashSet<CharacterId>,
+    gpu_bitmaps: IntSet<CharacterId>,
     /// DoInitAction blocks of the root, by frame.
     init: InitActions,
     backend: Option<Box<dyn RenderBackend>>,
-    shapes: HashMap<ShapeKey, ShapeReg>,
-    bitmap_handles: HashMap<CharacterId, BitmapHandle>,
+    shapes: IntMap<ShapeKey, ShapeReg>,
+    bitmap_handles: IntMap<CharacterId, BitmapHandle>,
     list: CommandList,
     /// Bumped whenever an image arrives, so cached layers redraw.
     image_epoch: u32,
@@ -246,7 +246,7 @@ pub struct Player {
     /// What the page must do (navigation, fscommand, errors, traces).
     pub requests: Vec<Request>,
     /// Drawing API shapes registered with the backend: node, version.
-    drawn: HashMap<NodeId, (u32, ShapeHandle)>,
+    drawn: IntMap<NodeId, (u32, ShapeHandle)>,
     /// Loaded device fonts by face (`text::DEVICE_FILES`).
     device_fonts: [Option<Rc<library::FontDef>>; 5],
     /// Bumped when a device font arrives, so fields lay out again.
@@ -296,7 +296,7 @@ struct Lookup<'a> {
     lib: &'a Library,
     /// The shape whose fills are looked up (they name bitmaps of its SWF).
     of: CharacterId,
-    handles: &'a HashMap<CharacterId, BitmapHandle>,
+    handles: &'a IntMap<CharacterId, BitmapHandle>,
 }
 
 impl BitmapLookup for Lookup<'_> {
@@ -325,15 +325,15 @@ impl Player {
             wait_ms: 0.0,
             started: false,
             pending_images: Vec::new(),
-            script_bitmaps: HashMap::new(),
-            smooth_bitmaps: HashSet::new(),
-            stale_bitmaps: HashSet::new(),
+            script_bitmaps: IntMap::default(),
+            smooth_bitmaps: IntSet::default(),
+            stale_bitmaps: IntSet::default(),
             #[cfg(feature = "avm2")]
-            gpu_bitmaps: HashSet::new(),
+            gpu_bitmaps: IntSet::default(),
             init: InitActions::default(),
             backend: None,
-            shapes: HashMap::new(),
-            bitmap_handles: HashMap::new(),
+            shapes: IntMap::default(),
+            bitmap_handles: IntMap::default(),
             list: CommandList::default(),
             image_epoch: 0,
             exec: Vec::new(),
@@ -353,7 +353,7 @@ impl Player {
             last_key: (0, 0),
             drag: None,
             requests: Vec::new(),
-            drawn: HashMap::new(),
+            drawn: IntMap::default(),
             device_fonts: Default::default(),
             font_gen: 0,
             fonts_requested: 0,

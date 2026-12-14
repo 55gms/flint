@@ -20,6 +20,23 @@ impl Hasher for IntHasher {
         }
     }
 
+    fn write_u8(&mut self, v: u8) {
+        self.write_u64(v as u64);
+    }
+
+    fn write_u16(&mut self, v: u16) {
+        self.write_u64(v as u64);
+    }
+
+    fn write_usize(&mut self, v: usize) {
+        self.write_u64(v as u64);
+    }
+
+    // An enum's variant.
+    fn write_isize(&mut self, v: isize) {
+        self.write_u64(v as u64);
+    }
+
     fn write_u32(&mut self, v: u32) {
         self.write_u64(v as u64);
     }

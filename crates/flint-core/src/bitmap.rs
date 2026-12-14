@@ -116,7 +116,9 @@ impl BitmapSource {
         self.state.borrow().clone()
     }
 
+    /// The pixels, if they are in or can be had on the spot (lossless).
     pub fn image(&self) -> Option<Rc<Rgba8Image>> {
+        self.unpack();
         match &*self.state.borrow() {
             BitmapState::Ready(i) => Some(i.clone()),
             _ => None,
@@ -134,38 +136,44 @@ impl BitmapSource {
         }
     }
 
+    /// Decodes a lossless picture that nothing has yet.
+    fn unpack(&self) {
+        if !matches!(&*self.state.borrow(), BitmapState::Undecoded) {
+            return;
+        }
+        let mut data = self.data.borrow_mut();
+        let next = match &*data {
+            Some(Data::Jpeg { .. }) => return,
+            Some(Data::Lossless { version, format, palette, zlib }) => {
+                decode_lossless(*version, *format, self.width.get(), self.height.get(), *palette, zlib)
+            }
+            None => None,
+        };
+        *data = None;
+        *self.state.borrow_mut() = next.map_or(BitmapState::Failed, |img| BitmapState::Ready(Rc::new(img)));
+    }
+
     /// Starts decoding if nothing has yet: lossless now, JPEG through the
     /// decoder. Returns true once pixels (or a final failure) are in.
     pub fn request(&self, decoder: &mut dyn ImageDecoder) -> bool {
-        let st = self.state.borrow().clone();
-        match st {
-            BitmapState::Ready(_) | BitmapState::Uploaded | BitmapState::Failed => true,
-            BitmapState::Pending => false,
-            BitmapState::Undecoded => {
-                let Some(data) = self.data.borrow_mut().take() else {
-                    *self.state.borrow_mut() = BitmapState::Failed;
-                    return true;
-                };
-                match data {
-                    Data::Lossless { version, format, palette, zlib } => {
-                        let w = self.width.get();
-                        let h = self.height.get();
-                        let next = match decode_lossless(version, format, w, h, palette, &zlib) {
-                            Some(img) => BitmapState::Ready(Rc::new(img)),
-                            None => BitmapState::Failed,
-                        };
-                        *self.state.borrow_mut() = next;
-                        true
-                    }
-                    Data::Jpeg { data, alpha_zlib } => {
-                        let alpha = alpha_zlib.and_then(|z| inflate(&z));
-                        decoder.decode_jpeg(self.id, data, alpha);
-                        *self.state.borrow_mut() = BitmapState::Pending;
-                        false
-                    }
-                }
-            }
+        self.unpack();
+        match &*self.state.borrow() {
+            BitmapState::Ready(_) | BitmapState::Uploaded | BitmapState::Failed => return true,
+            BitmapState::Pending => return false,
+            BitmapState::Undecoded => {}
         }
+        if let Some(Data::Jpeg { data, alpha_zlib }) = self.data.borrow_mut().take() {
+            let alpha = alpha_zlib.and_then(|z| inflate(&z));
+            decoder.decode_jpeg(self.id, data, alpha);
+            *self.state.borrow_mut() = BitmapState::Pending;
+        }
+        false
+    }
+
+    /// `request` for a picture that may never show: one that needs no
+    /// waiting for is left until it is drawn.
+    pub fn prefetch(&self, decoder: &mut dyn ImageDecoder) -> bool {
+        matches!(&*self.data.borrow(), Some(Data::Lossless { .. })) || self.request(decoder)
     }
 
     /// The renderer has the pixels: lets this copy go.

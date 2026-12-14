@@ -12,7 +12,6 @@ mod later;
 mod mask;
 pub mod tess;
 
-use std::collections::HashMap;
 
 use flint_core::bitmap::Rgba8Image;
 use flint_core::geom::{Bounds, ColorTransform, Matrix};
@@ -26,6 +25,7 @@ use glow::HasContext;
 
 use cache::{LayerCache, Pool, Ramps, Target};
 use mask::MaskState;
+use flint_core::fast::IntMap;
 use tess::{Mesh, Paint, ShapeSource, Tessellator, Vertex};
 
 pub use blend::SUPPORTED_BLEND_MODES;
@@ -34,12 +34,13 @@ pub use tess::SUPPORTED_FILLS;
 
 struct Prog {
     program: glow::Program,
-    u: HashMap<&'static str, glow::UniformLocation>,
+    /// A handful each: a scan beats hashing the name at every draw.
+    u: Vec<(&'static str, glow::UniformLocation)>,
 }
 
 impl Prog {
     fn loc(&self, name: &str) -> Option<&glow::UniformLocation> {
-        self.u.get(name)
+        self.u.iter().find(|(n, _)| *n == name).map(|(_, l)| l)
     }
 }
 
@@ -59,10 +60,10 @@ fn compile(gl: &glow::Context, vs: &str, fs: &str, uniforms: &[&'static str], sa
         if !gl.get_program_link_status(program) {
             panic!("link: {}", gl.get_program_info_log(program));
         }
-        let mut u = HashMap::new();
+        let mut u = Vec::new();
         for name in uniforms {
             if let Some(l) = gl.get_uniform_location(program, name) {
-                u.insert(*name, l);
+                u.push((*name, l));
             }
         }
         gl.use_program(Some(program));
@@ -140,7 +141,7 @@ struct GpuMesh {
 
 struct ShapeEntry {
     src: ShapeSource,
-    meshes: HashMap<u8, GpuMesh>,
+    meshes: IntMap<u8, GpuMesh>,
 }
 
 struct Tex {
@@ -699,7 +700,7 @@ impl RenderBackend for GlBackend {
                 self.ramps.for_gradient(&self.gl, gradient);
             }
         }
-        let entry = ShapeEntry { src, meshes: HashMap::new() };
+        let entry = ShapeEntry { src, meshes: IntMap::default() };
         if let Some(i) = self.free_shapes.pop() {
             self.shapes[i as usize] = Some(entry);
             ShapeHandle(i)
