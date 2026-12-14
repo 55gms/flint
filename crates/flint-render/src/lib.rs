@@ -7,6 +7,8 @@ mod bitmap;
 mod blend;
 mod cache;
 mod filters;
+#[cfg(feature = "avm2")]
+mod later;
 mod mask;
 pub mod tess;
 
@@ -186,6 +188,8 @@ pub struct GlBackend {
     stack: Vec<Layer>,
     /// > 0 while skipping a layer's commands (empty, or drawn from cache).
     skip: u32,
+    #[cfg(feature = "avm2")]
+    later: later::Later,
 }
 
 fn mat3(m: &Matrix) -> [f32; 9] {
@@ -244,6 +248,8 @@ impl GlBackend {
                 max_texture,
                 stack: Vec::new(),
                 skip: 0,
+                #[cfg(feature = "avm2")]
+                later: later::Later::default(),
             }
         }
     }
@@ -638,6 +644,18 @@ impl GlBackend {
 }
 
 impl GlBackend {
+    fn delete_bitmap(&mut self, bitmap: BitmapHandle) {
+        if let Some(t) = self.bitmaps.get_mut(bitmap.0 as usize).and_then(Option::take) {
+            unsafe {
+                #[cfg(feature = "avm2")]
+                if let Some(fbo) = t.fbo {
+                    self.gl.delete_framebuffer(fbo);
+                }
+                self.gl.delete_texture(t.tex);
+            }
+        }
+    }
+
     /// Fills a texture with an image's pixels.
     fn upload_image(&self, tex: glow::Texture, image: &Rgba8Image) {
         let (w, h) = (image.width.clamp(1, self.max_texture), image.height.clamp(1, self.max_texture));
@@ -692,6 +710,8 @@ impl RenderBackend for GlBackend {
     }
 
     fn release_shape(&mut self, shape: ShapeHandle) {
+        #[cfg(feature = "avm2")]
+        self.settle(later::Need::shape(shape));
         if let Some(slot) = self.shapes.get_mut(shape.0 as usize) {
             if let Some(e) = slot.take() {
                 for m in e.meshes.into_values() {
@@ -720,6 +740,8 @@ impl RenderBackend for GlBackend {
     }
 
     fn update_bitmap(&mut self, bitmap: BitmapHandle, image: &Rgba8Image) -> bool {
+        #[cfg(feature = "avm2")]
+        self.settle(later::Need::write(bitmap));
         let Some(Some(t)) = self.bitmaps.get(bitmap.0 as usize) else {
             return false;
         };
@@ -729,33 +751,53 @@ impl RenderBackend for GlBackend {
     }
 
     fn release_bitmap(&mut self, bitmap: BitmapHandle) {
-        if let Some(t) = self.bitmaps.get_mut(bitmap.0 as usize).and_then(Option::take) {
-            unsafe {
-                #[cfg(feature = "avm2")]
-                if let Some(fbo) = t.fbo {
-                    self.gl.delete_framebuffer(fbo);
-                }
-                self.gl.delete_texture(t.tex);
-            }
+        #[cfg(feature = "avm2")]
+        if !self.forget(bitmap) {
+            return;
         }
+        self.delete_bitmap(bitmap);
     }
 
     #[cfg(feature = "avm2")]
     fn threshold_bitmap(&mut self, dest: BitmapHandle, op: flint_core::render::Threshold) -> Option<u32> {
+        let mut need = later::Need::write(dest);
+        need.reads.insert(op.source.0);
+        self.settle(need);
         self.threshold(dest, op)
     }
 
     #[cfg(feature = "avm2")]
     fn edit_bitmap(&mut self, dest: BitmapHandle, clip: [i32; 4], op: flint_core::render::BitmapOp<'_>) -> bool {
+        use flint_core::render::BitmapOp;
+        if self.put_off(dest, clip, &op) {
+            return true;
+        }
+        let mut need = later::Need::write(dest);
+        match &op {
+            BitmapOp::Draw(list) => self.settle_list(list),
+            BitmapOp::Blit { source, .. } | BitmapOp::Filter { source, .. } => {
+                need.reads.insert(source.0);
+            }
+            BitmapOp::Fill(_) => {}
+        }
+        self.settle(need);
         self.bitmap_op(dest, clip, op).is_some()
     }
 
     #[cfg(feature = "avm2")]
     fn read_bitmap(&mut self, bitmap: BitmapHandle, out: &mut Rgba8Image) -> bool {
+        self.settle(later::Need::read(bitmap));
         self.read_texture(bitmap, out).is_some()
     }
 
+    #[cfg(feature = "avm2")]
+    fn idle(&mut self, more: &mut dyn FnMut() -> bool) {
+        self.paint_waiting(more);
+    }
+
     fn draw_to_image(&mut self, list: &CommandList) -> Option<Rgba8Image> {
+        #[cfg(feature = "avm2")]
+        self.settle_list(list);
         let target = self.render_image(list)?;
         let (w, h) = (target.w, target.h);
         let row = w as usize * 4;
@@ -773,6 +815,8 @@ impl RenderBackend for GlBackend {
     }
 
     fn submit(&mut self, list: &CommandList) {
+        #[cfg(feature = "avm2")]
+        self.settle_list(list);
         self.pool.frame += 1;
         let (w, h) = (self.width.max(1), self.height.max(1));
         let main = self.pool.get(&self.gl, w, h, self.samples(), true);

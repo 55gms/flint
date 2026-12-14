@@ -110,7 +110,7 @@ impl PlaceDelta {
         }
     }
 
-    /// Folds a later delta of the same frame into this one.
+    /// Folds a later delta into this one.
     fn merge(&mut self, o: PlaceDelta) {
         macro_rules! take {
             ($($f:ident),*) => { $( if o.$f.is_some() { self.$f = o.$f; } )* };
@@ -136,7 +136,8 @@ pub struct Span {
     pub character: CharacterId,
     pub place: PlaceState,
     /// Later changes, in frame order (never at `start`, which is folded into
-    /// `place`).
+    /// `place`). Each holds everything changed since `start`, so a frame
+    /// needs only the last one before it.
     pub keyframes: Vec<(u16, PlaceDelta)>,
     pub clip_actions: Rc<[ClipActionRef]>,
     /// PlaceObject3's class name (AS3), for plan 4.
@@ -161,10 +162,8 @@ impl Span {
     pub fn resolve(&self, frame: u16) -> Placement {
         let mut state = self.place.clone();
         let mut character = self.character;
-        for (f, d) in &self.keyframes {
-            if *f > frame {
-                break;
-            }
+        let i = self.keyframes.partition_point(|(f, _)| *f <= frame);
+        if let Some((_, d)) = i.checked_sub(1).and_then(|i| self.keyframes.get(i)) {
             d.apply(&mut state);
             if let Some(c) = d.character {
                 character = c;
@@ -271,7 +270,9 @@ impl Timeline {
             let _ = f;
             d.merge(delta);
         } else {
-            span.keyframes.push((frame, delta));
+            let mut all = span.keyframes.last().map(|(_, d)| d.clone()).unwrap_or_default();
+            all.merge(delta);
+            span.keyframes.push((frame, all));
         }
         self.note(frame, depth);
     }

@@ -11,6 +11,7 @@ use flint_swf::{
 };
 
 use crate::bitmap::BitmapSource;
+use crate::fast::IntMap;
 use crate::geom::{Bounds, ColorTransform, Matrix};
 use crate::morph::MorphCache;
 use crate::paths::{PackedPaths, PackedRecords, PathPacker};
@@ -370,7 +371,7 @@ pub enum Character {
 pub struct Library {
     /// The SWF whose tags are being read, as the high half of a character.
     pub base: CharacterId,
-    chars: HashMap<CharacterId, Character>,
+    chars: IntMap<CharacterId, Character>,
     exports: HashMap<CharacterId, HashMap<String, CharacterId>>,
     export_names: HashMap<CharacterId, String>,
     /// SymbolClass names (AS3), for plan 4.

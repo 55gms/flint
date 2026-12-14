@@ -12,6 +12,7 @@ pub mod bounds;
 pub mod display;
 pub mod drawing;
 pub mod events;
+pub mod fast;
 pub mod features;
 mod frame;
 pub mod geom;
@@ -148,6 +149,8 @@ pub struct Stats {
     pub draw_commands: usize,
 }
 
+/// Time after a frame given to rendering that was put off.
+const SPARE_MS: f64 = 4.0;
 /// How long the first frame waits for device fonts.
 const FONT_WAIT_MS: f64 = 2000.0;
 
@@ -391,6 +394,9 @@ impl Player {
     pub fn submit(&mut self) {
         if let Some(b) = self.backend.as_mut() {
             b.submit(&self.list);
+            let clock = self.config.wall_clock;
+            let start = clock.map(|c| c());
+            b.idle(&mut || clock.zip(start).is_none_or(|(c, t)| c() - t < SPARE_MS));
         }
     }
 

@@ -189,7 +189,7 @@ impl BitmapSource {
 }
 
 fn inflate(z: &[u8]) -> Option<Vec<u8>> {
-    let mut out = Vec::new();
+    let mut out = Vec::with_capacity(z.len() * 4);
     let mut d = flate2::read::ZlibDecoder::new(z);
     match d.read_to_end(&mut out) {
         Ok(_) => Some(out),
@@ -246,7 +246,12 @@ pub fn decode_lossless(version: u8, format: u8, w: u32, h: u32, palette: u16, zl
             }
         }
         5 => {
-            for i in 0..n {
+            // Pixels missing from a short stream count as zeros.
+            for (o, p) in out.chunks_exact_mut(4).zip(data.chunks_exact(4)) {
+                o.copy_from_slice(&[p[1], p[2], p[3], if alpha { p[0] } else { 255 }]);
+            }
+            let whole = data.len() / 4;
+            for i in whole..n {
                 let o = i * 4;
                 let a = if alpha { get(o) } else { 255 };
                 out[o..o + 4].copy_from_slice(&[get(o + 1), get(o + 2), get(o + 3), a]);

@@ -6,8 +6,7 @@
 //! runs are stroked with its caps, joins and miter limit, at least one
 //! device pixel wide. Each layer's fills come before its strokes.
 
-use std::collections::HashMap;
-
+use flint_core::fast::IntMap;
 use flint_core::geom::Matrix;
 use flint_core::library::{PathEdge, ShapeDef, ShapePath};
 use flint_core::render::{BitmapHandle, BitmapLookup};
@@ -158,9 +157,82 @@ fn reversed(p: &ShapePath) -> Seg {
     Seg { start: p.edges.last().map(|e| e.end()).unwrap_or(p.start), edges }
 }
 
+/// Largest scale outlines are simplified for. Above it whole twips are too
+/// coarse for the points in between.
+const SIMPLIFY_MAX_SCALE: f32 = 2.0;
+
+/// The outlines without detail too small to see at `scale`: within a path,
+/// points closer than a fifth of a device pixel to the line past them go.
+/// A path borders the fills on both of its sides, so they still meet
+/// exactly.
+fn simplify(paths: &[ShapePath], scale: f32) -> Vec<ShapePath> {
+    let px = 20.0 / scale;
+    let (flat, limit) = (0.08 * px, (0.2 * px) * (0.2 * px));
+    let mut pts: Vec<(i32, i32)> = Vec::new();
+    let mut keep: Vec<bool> = Vec::new();
+    let mut stack: Vec<(usize, usize)> = Vec::new();
+    let mut out = Vec::with_capacity(paths.len());
+    for p in paths {
+        if p.edges.len() < 2 && matches!(p.edges.first(), None | Some(PathEdge::Line { .. })) {
+            out.push(p.clone());
+            continue;
+        }
+        pts.clear();
+        pts.push(p.start);
+        let mut at = p.start;
+        for e in &p.edges {
+            if let PathEdge::Curve { cx, cy, x, y } = *e {
+                // A quadratic cut into n parts is off by |a - 2c + b| / 4n².
+                let (ax, ay) = (at.0 as f32, at.1 as f32);
+                let (dx, dy) = (ax - 2.0 * cx as f32 + x as f32, ay - 2.0 * cy as f32 + y as f32);
+                let n = ((dx * dx + dy * dy).sqrt() / (4.0 * flat)).sqrt().ceil().clamp(1.0, 64.0) as i32;
+                for i in 1..n {
+                    let t = i as f32 / n as f32;
+                    let (bx, by) = (2.0 * (cx as f32 - ax), 2.0 * (cy as f32 - ay));
+                    pts.push(((ax + t * (bx + t * dx)).round() as i32, (ay + t * (by + t * dy)).round() as i32));
+                }
+            }
+            at = e.end();
+            pts.push(at);
+        }
+        // Douglas-Peucker.
+        let last = pts.len() - 1;
+        keep.clear();
+        keep.resize(pts.len(), false);
+        keep[last] = true;
+        stack.push((0, last));
+        while let Some((a, b)) = stack.pop() {
+            if b - a < 2 {
+                continue;
+            }
+            let (ax, ay) = (pts[a].0 as f32, pts[a].1 as f32);
+            let (dx, dy) = (pts[b].0 as f32 - ax, pts[b].1 as f32 - ay);
+            let len = dx * dx + dy * dy;
+            let (mut far, mut at) = (limit, 0);
+            for (i, q) in pts.iter().enumerate().take(b).skip(a + 1) {
+                let (qx, qy) = (q.0 as f32 - ax, q.1 as f32 - ay);
+                let t = if len > 0.0 { ((qx * dx + qy * dy) / len).clamp(0.0, 1.0) } else { 0.0 };
+                let (ex, ey) = (qx - t * dx, qy - t * dy);
+                let d = ex * ex + ey * ey;
+                if d > far {
+                    (far, at) = (d, i);
+                }
+            }
+            if at > 0 {
+                keep[at] = true;
+                stack.push((a, at));
+                stack.push((at, b));
+            }
+        }
+        let edges = (1..=last).filter(|i| keep[*i]).map(|i| PathEdge::Line { x: pts[i].0, y: pts[i].1 }).collect();
+        out.push(ShapePath { edges, ..*p });
+    }
+    out
+}
+
 /// Chains segments end to start into contours.
 fn chain(segs: Vec<Seg>) -> Vec<Seg> {
-    let mut by_start: HashMap<(i32, i32), Vec<usize>> = HashMap::new();
+    let mut by_start: IntMap<(i32, i32), Vec<usize>> = IntMap::default();
     for (i, s) in segs.iter().enumerate() {
         by_start.entry(s.start).or_default().push(i);
     }
@@ -243,6 +315,8 @@ impl Tessellator {
         let rule = if def.flags & SHAPE_FLAG_FILL_WINDING_RULE != 0 { FillRule::NonZero } else { FillRule::EvenOdd };
         let mut mesh = Mesh::default();
         let paths = def.paths.unpack();
+        let simple = (scale <= SIMPLIFY_MAX_SCALE).then(|| simplify(&paths, scale));
+        let outlines = simple.as_deref().unwrap_or(&paths);
         for layer in def.layers.iter() {
             for fi in layer.fills.clone() {
                 let Some(paint) = src.fills.get(fi as usize).cloned().flatten() else {
@@ -250,7 +324,7 @@ impl Tessellator {
                 };
                 let idx = fi + 1;
                 let mut segs = Vec::new();
-                for p in paths.iter() {
+                for p in outlines.iter() {
                     if p.fill1 == idx {
                         segs.push(Seg { start: p.start, edges: p.edges.clone() });
                     }
@@ -364,15 +438,19 @@ impl Tessellator {
         stroke: bool,
         f: impl FnOnce(&mut Self, &mut VertexBuffers<Vertex, u32>) -> bool,
     ) {
-        let mut buf: VertexBuffers<Vertex, u32> = VertexBuffers::new();
-        if !f(self, &mut buf) || buf.indices.len() < 3 {
+        let (verts, start) = (mesh.vertices.len(), mesh.indices.len() as u32);
+        // Straight onto the end of the mesh; the builder counts from there.
+        let mut buf =
+            VertexBuffers { vertices: std::mem::take(&mut mesh.vertices), indices: std::mem::take(&mut mesh.indices) };
+        let ok = f(self, &mut buf);
+        mesh.vertices = buf.vertices;
+        mesh.indices = buf.indices;
+        let count = mesh.indices.len() as u32 - start;
+        if !ok || count < 3 {
+            mesh.vertices.truncate(verts);
+            mesh.indices.truncate(start as usize);
             return;
         }
-        let base = mesh.vertices.len() as u32;
-        let start = mesh.indices.len() as u32;
-        mesh.vertices.extend_from_slice(&buf.vertices);
-        mesh.indices.extend(buf.indices.iter().map(|i| i + base));
-        let count = buf.indices.len() as u32;
         if let Some(last) = mesh.draws.last_mut() {
             if last.paint == Paint::Solid && paint == Paint::Solid && last.stroke == stroke && last.start + last.count == start {
                 last.count += count;

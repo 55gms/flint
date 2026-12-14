@@ -174,6 +174,8 @@ pub trait RenderBackend {
     fn draw_to_image(&mut self, _list: &CommandList) -> Option<Rgba8Image> {
         None
     }
+    /// Goes on with work that was put off while `more` says there is time.
+    fn idle(&mut self, _more: &mut dyn FnMut() -> bool) {}
     fn set_quality(&mut self, _quality: Quality) {}
 }
 
