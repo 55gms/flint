@@ -302,6 +302,19 @@ impl StreamDecoder {
         self.retain_body = true;
     }
 
+    /// The decoded body is not needed after all: stop keeping it.
+    pub fn release_body(&mut self) {
+        self.retain_body = false;
+        self.drain_read();
+        self.buf.shrink_to_fit();
+    }
+
+    fn drain_read(&mut self) {
+        self.buf.drain(..self.cursor);
+        self.drained += self.cursor;
+        self.cursor = 0;
+    }
+
     /// Snapshot the bytes available so far as an uncompressed SWF.
     pub fn uncompressed_bytes(&self) -> Option<Vec<u8>> {
         let h = self.header.as_ref()?;
@@ -323,9 +336,7 @@ impl StreamDecoder {
             return None;
         }
         if !self.retain_body && self.cursor >= DRAIN_AT {
-            self.buf.drain(..self.cursor);
-            self.drained += self.cursor;
-            self.cursor = 0;
+            self.drain_read();
         }
         let avail = &self.buf[self.cursor..];
         let (code, hdr, len) = parse_tag_header(avail)?;

@@ -242,7 +242,12 @@ fn movie<'a>(cx: &'a mut Cx, t: &Value) -> Option<&'a Swf> {
 fn bytes(cx: &mut Cx, t: &Value) -> Option<Vec<u8>> {
     let i = index(cx, t)?;
     if i == 0 {
-        return pl(cx).decoder.uncompressed_bytes();
+        let bytes = pl(cx).decoder.uncompressed_bytes();
+        if bytes.is_none() {
+            // Player::root_tag let the body go: its first script never names it.
+            cx.trace("LoaderInfo.bytes: the main movie's bytes were not kept");
+        }
+        return bytes;
     }
     // Children keep the smaller original download. Inflate only when
     // requested and never expose a mutable alias of the movie data.

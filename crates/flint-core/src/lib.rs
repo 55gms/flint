@@ -153,6 +153,20 @@ const FONT_WAIT_MS: f64 = 2000.0;
 /// The unit square's side, twips.
 const UNIT: i32 = 1000;
 
+/// AS3 movies up to this long keep their uncompressed file for
+/// LoaderInfo.bytes whatever their scripts look like: small wrappers load
+/// the real game from encrypted data, whose scripts cannot be seen.
+#[cfg(feature = "avm2")]
+const KEEP_BODY_MAX: u32 = 4 << 20;
+
+/// An ABC's constants include the string "bytes" (its length, then itself),
+/// without which its code cannot name LoaderInfo.bytes. Larger movies decide
+/// by their first script, before the artwork that makes them large arrives.
+#[cfg(feature = "avm2")]
+fn names_bytes(abc: &[u8]) -> bool {
+    abc.windows(6).any(|w| w == b"\x05bytes")
+}
+
 /// How long a frame may wait for its images before it is drawn without them.
 pub const IMAGE_WAIT_MS: f64 = 500.0;
 /// Most frames one `tick` call runs.
@@ -530,8 +544,13 @@ impl Player {
                 self.as3 = Some(Box::new(avm2::State::new()));
             }
             #[cfg(feature = "avm2")]
-            Tag::DoAbc { .. } => {
+            Tag::DoAbc { data, .. } => {
                 let f = self.root.timeline.building_frame();
+                let first = self.as3.as_ref().is_some_and(|s| s.swfs[0].tags.is_empty());
+                let len = self.header.as_ref().map_or(0, |h| h.uncompressed_len);
+                if first && len > KEEP_BODY_MAX && !names_bytes(data) {
+                    self.decoder.release_body();
+                }
                 avm2::script_tag(self, 0, f, &tag);
             }
             #[cfg(feature = "avm2")]
