@@ -4,12 +4,12 @@
 //
 //   node tools/bench/perf.mjs --game <id,id|all> --player flint|ref|flint,ref \
 //     --profile normal|chromebook|normal,chromebook [--runs 3] [--out bench/perf]
-//     [--idle 10] [--resume] [--angle metal|swiftshader|gl]
+//     [--idle 10] [--shots dir] [--resume] [--angle metal|swiftshader|gl]
 //
 // The reference is the player the live page uses: WAFlash, the pinned Ruffle,
 // or for the shared Flash page the npm Ruffle. A game with a recorded script
 // replays all of it in real time; one without runs untouched for --idle
-// seconds. Everything comes from one local server: the references' CDN files
+// seconds. --shots keeps a picture of where each run ended. Everything comes from one local server: the references' CDN files
 // are kept in bench/.cdn/, and a run that had to fetch or compress a file for
 // the first time is thrown away and repeated. --resume skips finished games.
 //
@@ -40,6 +40,7 @@ const outBase = path.resolve(root, arg("out", "bench/perf"));
 const scriptsDir = path.resolve(root, arg("scripts", "tools/bench/scripts"));
 const angle = arg("angle", process.platform === "darwin" ? "metal" : "swiftshader");
 const idleMs = Number(arg("idle", "10")) * 1000;
+const shotsDir = arg("shots", null);
 const resume = process.argv.includes("--resume");
 const READY_TIMEOUT = 60000;
 const cdnDir = path.join(root, "bench/.cdn");
@@ -287,6 +288,10 @@ async function runOnce(g, playerKind, profile) {
     }
 
     const snap = await page.evaluate(() => window.__flintProbe?.snapshot() || null);
+    if (shotsDir) {
+      const name = `${g.id}-${profile}-${playerKind}.png`;
+      await page.screenshot({ path: path.join(path.resolve(root, shotsDir), name) }).catch(() => {});
+    }
     const ttff = snap?.firstFrameMs ?? null;
     const fps = computeFps(snap?.ticks || [], ttff, info.get(g.id)?.frame_rate || 60);
     const bytesBeforeFf =

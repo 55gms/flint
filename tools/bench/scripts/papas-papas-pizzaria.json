@@ -1,0 +1,175 @@
+{
+ "id": "papas-papas-pizzaria",
+ "recorded": "programmatic",
+ "size": [
+  800,
+  600
+ ],
+ "events": [
+  {
+   "t": 14000,
+   "type": "move",
+   "x": 709,
+   "y": 567
+  },
+  {
+   "t": 14120,
+   "type": "down"
+  },
+  {
+   "t": 14240,
+   "type": "up"
+  },
+  {
+   "t": 17000,
+   "type": "move",
+   "x": 709,
+   "y": 567
+  },
+  {
+   "t": 17120,
+   "type": "down"
+  },
+  {
+   "t": 17240,
+   "type": "up"
+  },
+  {
+   "t": 30000,
+   "type": "move",
+   "x": 402,
+   "y": 398
+  },
+  {
+   "t": 30120,
+   "type": "down"
+  },
+  {
+   "t": 30240,
+   "type": "up"
+  },
+  {
+   "t": 33000,
+   "type": "move",
+   "x": 160,
+   "y": 415
+  },
+  {
+   "t": 33120,
+   "type": "down"
+  },
+  {
+   "t": 33240,
+   "type": "up"
+  },
+  {
+   "t": 36000,
+   "type": "move",
+   "x": 400,
+   "y": 457
+  },
+  {
+   "t": 36120,
+   "type": "down"
+  },
+  {
+   "t": 36240,
+   "type": "up"
+  },
+  {
+   "t": 37000,
+   "type": "keydown",
+   "code": "KeyF"
+  },
+  {
+   "t": 37035,
+   "type": "keyup",
+   "code": "KeyF"
+  },
+  {
+   "t": 37080,
+   "type": "keydown",
+   "code": "KeyL"
+  },
+  {
+   "t": 37115,
+   "type": "keyup",
+   "code": "KeyL"
+  },
+  {
+   "t": 37160,
+   "type": "keydown",
+   "code": "KeyI"
+  },
+  {
+   "t": 37195,
+   "type": "keyup",
+   "code": "KeyI"
+  },
+  {
+   "t": 37240,
+   "type": "keydown",
+   "code": "KeyN"
+  },
+  {
+   "t": 37275,
+   "type": "keyup",
+   "code": "KeyN"
+  },
+  {
+   "t": 37320,
+   "type": "keydown",
+   "code": "KeyT"
+  },
+  {
+   "t": 37355,
+   "type": "keyup",
+   "code": "KeyT"
+  },
+  {
+   "t": 39000,
+   "type": "move",
+   "x": 506,
+   "y": 542
+  },
+  {
+   "t": 39120,
+   "type": "down"
+  },
+  {
+   "t": 39240,
+   "type": "up"
+  },
+  {
+   "t": 45000,
+   "type": "move",
+   "x": 735,
+   "y": 580
+  },
+  {
+   "t": 45120,
+   "type": "down"
+  },
+  {
+   "t": 45240,
+   "type": "up"
+  },
+  {
+   "t": 48000,
+   "type": "move",
+   "x": 735,
+   "y": 558
+  },
+  {
+   "t": 48120,
+   "type": "down"
+  },
+  {
+   "t": 48240,
+   "type": "up"
+  }
+ ],
+ "checkpoints": [
+  78000
+ ]
+}

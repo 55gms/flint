@@ -1,0 +1,203 @@
+{
+ "id": "papas-papas-scooperia",
+ "recorded": "programmatic",
+ "size": [
+  800,
+  600
+ ],
+ "events": [
+  {
+   "t": 14000,
+   "type": "move",
+   "x": 709,
+   "y": 567
+  },
+  {
+   "t": 14120,
+   "type": "down"
+  },
+  {
+   "t": 14240,
+   "type": "up"
+  },
+  {
+   "t": 17000,
+   "type": "move",
+   "x": 709,
+   "y": 567
+  },
+  {
+   "t": 17120,
+   "type": "down"
+  },
+  {
+   "t": 17240,
+   "type": "up"
+  },
+  {
+   "t": 34000,
+   "type": "move",
+   "x": 400,
+   "y": 435
+  },
+  {
+   "t": 34120,
+   "type": "down"
+  },
+  {
+   "t": 34240,
+   "type": "up"
+  },
+  {
+   "t": 37000,
+   "type": "move",
+   "x": 160,
+   "y": 415
+  },
+  {
+   "t": 37120,
+   "type": "down"
+  },
+  {
+   "t": 37240,
+   "type": "up"
+  },
+  {
+   "t": 40000,
+   "type": "move",
+   "x": 160,
+   "y": 416
+  },
+  {
+   "t": 40120,
+   "type": "down"
+  },
+  {
+   "t": 40240,
+   "type": "up"
+  },
+  {
+   "t": 43000,
+   "type": "keydown",
+   "code": "KeyF"
+  },
+  {
+   "t": 43035,
+   "type": "keyup",
+   "code": "KeyF"
+  },
+  {
+   "t": 43080,
+   "type": "keydown",
+   "code": "KeyL"
+  },
+  {
+   "t": 43115,
+   "type": "keyup",
+   "code": "KeyL"
+  },
+  {
+   "t": 43160,
+   "type": "keydown",
+   "code": "KeyI"
+  },
+  {
+   "t": 43195,
+   "type": "keyup",
+   "code": "KeyI"
+  },
+  {
+   "t": 43240,
+   "type": "keydown",
+   "code": "KeyN"
+  },
+  {
+   "t": 43275,
+   "type": "keyup",
+   "code": "KeyN"
+  },
+  {
+   "t": 43320,
+   "type": "keydown",
+   "code": "KeyT"
+  },
+  {
+   "t": 43355,
+   "type": "keyup",
+   "code": "KeyT"
+  },
+  {
+   "t": 45000,
+   "type": "move",
+   "x": 510,
+   "y": 393
+  },
+  {
+   "t": 45120,
+   "type": "down"
+  },
+  {
+   "t": 45240,
+   "type": "up"
+  },
+  {
+   "t": 48000,
+   "type": "move",
+   "x": 735,
+   "y": 580
+  },
+  {
+   "t": 48120,
+   "type": "down"
+  },
+  {
+   "t": 48240,
+   "type": "up"
+  },
+  {
+   "t": 49000,
+   "type": "move",
+   "x": 735,
+   "y": 558
+  },
+  {
+   "t": 49120,
+   "type": "down"
+  },
+  {
+   "t": 49240,
+   "type": "up"
+  },
+  {
+   "t": 50000,
+   "type": "move",
+   "x": 735,
+   "y": 535
+  },
+  {
+   "t": 50120,
+   "type": "down"
+  },
+  {
+   "t": 50240,
+   "type": "up"
+  },
+  {
+   "t": 64000,
+   "type": "move",
+   "x": 186,
+   "y": 183
+  },
+  {
+   "t": 64120,
+   "type": "down"
+  },
+  {
+   "t": 64240,
+   "type": "up"
+  }
+ ],
+ "checkpoints": [
+  78000
+ ]
+}
