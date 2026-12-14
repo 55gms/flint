@@ -13,7 +13,7 @@ use flint_swf::{
 use crate::bitmap::BitmapSource;
 use crate::geom::{Bounds, ColorTransform, Matrix};
 use crate::morph::MorphCache;
-use crate::paths::{PackedPaths, PathPacker};
+use crate::paths::{PackedPaths, PackedRecords, PathPacker};
 use crate::timeline::Timeline;
 
 /// A character: its SWF's number (0 is the main movie) in the high half, its
@@ -227,8 +227,8 @@ pub struct MorphDef {
     pub flags: u8,
     pub fills: Vec<(FillStyle, FillStyle)>,
     pub lines: Vec<(LineStyle, LineStyle)>,
-    pub start: Vec<ShapeRecord>,
-    pub end: Vec<ShapeRecord>,
+    pub start: PackedRecords,
+    pub end: PackedRecords,
     pub cache: RefCell<MorphCache>,
 }
 
@@ -594,8 +594,8 @@ pub const SUPPORTED_BITMAP_KINDS: &[&str] = &[
                     flags: m.flags,
                     fills: m.fills.clone(),
                     lines: m.lines.clone(),
-                    start: m.start.clone(),
-                    end: m.end.clone(),
+                    start: PackedRecords::pack(&m.start),
+                    end: PackedRecords::pack(&m.end),
                     cache: RefCell::new(MorphCache::default()),
                 };
                 self.chars.insert(id, Character::Morph(Rc::new(def)));

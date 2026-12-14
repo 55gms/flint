@@ -168,6 +168,10 @@ fn names_bytes(abc: &[u8]) -> bool {
     abc.windows(6).any(|w| w == b"\x05bytes")
 }
 
+/// Pictures up to this size each way fit a texture on every WebGL2 device,
+/// so they can be read back whole.
+const TEXTURE_MIN: u32 = 2048;
+
 /// How long a frame may wait for its images before it is drawn without them.
 pub const IMAGE_WAIT_MS: f64 = 500.0;
 /// Most frames one `tick` call runs.
@@ -406,6 +410,7 @@ impl Player {
     pub fn finish_bytes(&mut self) -> Result<(), SwfError> {
         let r = self.decoder.finish();
         self.drain_tags();
+        self.decoder.close();
         r
     }
 
@@ -626,12 +631,49 @@ impl Player {
                 }
                 b.deliver(img);
             }
+            // Onto the GPU now: one copy less to keep, and no upload to wait
+            // for when the picture first shows.
+            if self.one_copy(id) {
+                Drawer { p: self, view_scale: 1.0, view: Matrix::IDENTITY }.bitmap(id);
+            }
         }
         let lib = &self.library;
         self.pending_images.retain(|id| matches!(lib.bitmap(*id).map(|b| b.state()), Some(bitmap::BitmapState::Pending)));
         if self.pending_images.is_empty() {
             self.wait_ms = 0.0;
         }
+    }
+
+    /// A library picture of an AS3 movie needs no copy besides its texture:
+    /// nothing changes it, and the one script use (`new` on its class) can
+    /// read it back (`library_pixels`).
+    fn one_copy(&self, id: CharacterId) -> bool {
+        #[cfg(feature = "avm2")]
+        return self.as3.is_some()
+            && !self.script_bitmaps.contains_key(&id)
+            && self.library.bitmap(id).is_some_and(|b| b.width.get().max(b.height.get()) <= TEXTURE_MIN);
+        #[cfg(not(feature = "avm2"))]
+        {
+            let _ = id;
+            false
+        }
+    }
+
+    /// A library picture's pixels, fetched from its texture if only that has
+    /// them.
+    #[cfg(feature = "avm2")]
+    fn library_pixels(&mut self, id: CharacterId) -> Option<Rc<Rgba8Image>> {
+        let b = self.library.bitmap(id)?;
+        if let (bitmap::BitmapState::Uploaded, Some(h), Some(backend)) =
+            (b.state(), self.bitmap_handles.get(&id), self.backend.as_mut())
+        {
+            let (width, height) = (b.width.get(), b.height.get());
+            let mut img = Rgba8Image { width, height, premultiplied: vec![0; (width * height * 4) as usize] };
+            if backend.read_bitmap(*h, &mut img) {
+                b.deliver(img);
+            }
+        }
+        b.image()
     }
 
     pub(crate) fn ctx(&mut self) -> Ctx<'_> {
@@ -1469,6 +1511,9 @@ impl Drawer<'_> {
         let img = b.image()?;
         let h = self.p.backend.as_mut()?.register_bitmap(&img);
         self.p.bitmap_handles.insert(id, h);
+        if self.p.one_copy(id) {
+            b.uploaded();
+        }
         Some(h)
     }
 

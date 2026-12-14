@@ -249,7 +249,12 @@ export function mount(container, options = {}) {
   }
 
   function feed() {
-    while (player && !destroyed && pending.length) player.push_bytes(pending.shift());
+    while (player && !destroyed && pending.length) {
+      const chunk = pending.shift();
+      player.push_bytes(chunk);
+      // Free it now; the garbage collector can leave a whole movie's worth.
+      chunk.buffer.transfer?.(0);
+    }
   }
 
   async function createPlayer(engineKind) {

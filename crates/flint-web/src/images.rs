@@ -1,7 +1,8 @@
 //! `ImageDecoder` on the browser's decoders: `createImageBitmap`, drawn to
 //! an `OffscreenCanvas` and read back as premultiplied RGBA.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
+use std::collections::VecDeque;
 use std::rc::Rc;
 
 use flint_core::bitmap::{ImageDecoder, Rgba8Image, merge_alpha, premultiply};
@@ -9,11 +10,54 @@ use flint_core::library::CharacterId;
 use wasm_bindgen::{JsCast, JsValue};
 use wasm_bindgen_futures::JsFuture;
 
-type Queue = Rc<RefCell<Vec<(CharacterId, Rgba8Image)>>>;
+/// Pictures decoded side by side. A movie can ask for a hundred at once, and
+/// each takes several times its pixels in memory until it is done.
+const AT_ONCE: usize = 4;
+
+struct Job {
+    id: CharacterId,
+    jpeg: Vec<u8>,
+    alpha: Option<Vec<u8>>,
+}
 
 #[derive(Default)]
-pub struct WebImageDecoder {
-    done: Queue,
+struct Shared {
+    done: RefCell<Vec<(CharacterId, Rgba8Image)>>,
+    waiting: RefCell<VecDeque<Job>>,
+    running: Cell<usize>,
+}
+
+#[derive(Default)]
+pub struct WebImageDecoder(Rc<Shared>);
+
+/// Works through the waiting jobs, one after another.
+async fn work(shared: Rc<Shared>) {
+    loop {
+        let Some(job) = shared.waiting.borrow_mut().pop_front() else {
+            break;
+        };
+        let img = match decode(job.jpeg).await {
+            Ok(mut img) => {
+                if let Some(a) = job.alpha {
+                    merge_alpha(&mut img, &a);
+                }
+                img
+            }
+            Err(_) => failed(),
+        };
+        shared.done.borrow_mut().push((job.id, img));
+    }
+    shared.running.set(shared.running.get() - 1);
+}
+
+/// Frees a buffer nothing uses any more without waiting for the garbage
+/// collector, where the browser can.
+fn free(buffer: &js_sys::ArrayBuffer) {
+    if let Ok(f) = js_sys::Reflect::get(buffer, &"transfer".into()) {
+        if let Some(f) = f.dyn_ref::<js_sys::Function>() {
+            let _ = f.call1(buffer, &0.into());
+        }
+    }
 }
 
 fn failed() -> Rgba8Image {
@@ -41,29 +85,25 @@ async fn decode(bytes: Vec<u8>) -> Result<Rgba8Image, JsValue> {
     ctx.draw_image_with_image_bitmap(&bitmap, 0.0, 0.0)?;
     bitmap.close();
     let data = ctx.get_image_data(0.0, 0.0, w as f64, h as f64)?;
-    let mut px = data.data().0;
+    let pixels: js_sys::Uint8ClampedArray = js_sys::Reflect::get(&data, &"data".into())?.unchecked_into();
+    let mut px = pixels.to_vec();
+    free(&pixels.buffer());
+    canvas.set_width(0);
     premultiply(&mut px);
     Ok(Rgba8Image { width: w, height: h, premultiplied: px })
 }
 
 impl ImageDecoder for WebImageDecoder {
     fn decode_jpeg(&mut self, id: CharacterId, jpeg: Vec<u8>, alpha: Option<Vec<u8>>) {
-        let done = self.done.clone();
-        wasm_bindgen_futures::spawn_local(async move {
-            let img = match decode(jpeg).await {
-                Ok(mut img) => {
-                    if let Some(a) = alpha {
-                        merge_alpha(&mut img, &a);
-                    }
-                    img
-                }
-                Err(_) => failed(),
-            };
-            done.borrow_mut().push((id, img));
-        });
+        let shared = &self.0;
+        shared.waiting.borrow_mut().push_back(Job { id, jpeg, alpha });
+        if shared.running.get() < AT_ONCE {
+            shared.running.set(shared.running.get() + 1);
+            wasm_bindgen_futures::spawn_local(work(shared.clone()));
+        }
     }
 
     fn poll(&mut self) -> Vec<(CharacterId, Rgba8Image)> {
-        std::mem::take(&mut *self.done.borrow_mut())
+        std::mem::take(&mut *self.0.done.borrow_mut())
     }
 }

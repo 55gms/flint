@@ -49,6 +49,8 @@ pub enum BitmapState {
     Undecoded,
     Pending,
     Ready(Rc<Rgba8Image>),
+    /// The renderer's texture has the only copy.
+    Uploaded,
     Failed,
 }
 
@@ -137,7 +139,7 @@ impl BitmapSource {
     pub fn request(&self, decoder: &mut dyn ImageDecoder) -> bool {
         let st = self.state.borrow().clone();
         match st {
-            BitmapState::Ready(_) | BitmapState::Failed => true,
+            BitmapState::Ready(_) | BitmapState::Uploaded | BitmapState::Failed => true,
             BitmapState::Pending => false,
             BitmapState::Undecoded => {
                 let Some(data) = self.data.borrow_mut().take() else {
@@ -166,7 +168,15 @@ impl BitmapSource {
         }
     }
 
-    /// Takes a decoder result.
+    /// The renderer has the pixels: lets this copy go.
+    pub fn uploaded(&self) {
+        let mut s = self.state.borrow_mut();
+        if matches!(*s, BitmapState::Ready(_)) {
+            *s = BitmapState::Uploaded;
+        }
+    }
+
+    /// Takes a decoder result, or pixels read back from the renderer.
     pub fn deliver(&self, image: Rgba8Image) {
         if image.width == 0 || image.height == 0 {
             *self.state.borrow_mut() = BitmapState::Failed;

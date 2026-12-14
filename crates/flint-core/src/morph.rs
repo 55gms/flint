@@ -144,11 +144,12 @@ fn as_curve(r: &ShapeRecord) -> Option<(i32, i32, i32, i32)> {
 /// takes an end style change if one is next.
 fn build(def: &MorphDef, ratio: u16) -> ShapeDef {
     let t = ratio as f32 / 65535.0;
-    let mut out = Vec::with_capacity(def.start.len());
-    let mut end = def.end.iter().peekable();
+    let (first, last) = (def.start.unpack(), def.end.unpack());
+    let mut out = Vec::with_capacity(first.len());
+    let mut end = last.iter().peekable();
     let mut start_pos = (0i32, 0i32);
     let mut end_pos = (0i32, 0i32);
-    for rec in &def.start {
+    for rec in &first {
         match rec {
             ShapeRecord::StyleChange { move_to, fill0, fill1, line, .. } => {
                 let mut end_move = None;

@@ -309,6 +309,19 @@ impl StreamDecoder {
         self.buf.shrink_to_fit();
     }
 
+    /// Every tag has been read: free the decompressor and, unless it was
+    /// asked to stay, the body.
+    pub fn close(&mut self) {
+        if self.finished {
+            self.body = Some(Body::Raw);
+            self.done = true;
+            if !self.retain_body {
+                self.drain_read();
+                self.buf = Vec::new();
+            }
+        }
+    }
+
     fn drain_read(&mut self) {
         self.buf.drain(..self.cursor);
         self.drained += self.cursor;

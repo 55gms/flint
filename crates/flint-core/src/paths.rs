@@ -3,6 +3,7 @@
 //! differences (about as small as in the file) and unpacked to be read.
 
 use crate::library::{PathEdge, ShapePath};
+use flint_swf::ShapeRecord;
 
 /// Paths in drawing order. `reader` gives them back exactly.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -76,11 +77,7 @@ impl PackedPaths {
     }
 
     pub fn reader(&self) -> PathReader<'_> {
-        PathReader {
-            data: &self.0,
-            pos: (0, 0),
-            path: ShapePath { fill0: 0, fill1: 0, line: 0, start: (0, 0), edges: Vec::new() },
-        }
+        PathReader::over(&self.0)
     }
 
     pub fn unpack(&self) -> Vec<ShapePath> {
@@ -100,7 +97,12 @@ pub struct PathReader<'a> {
     path: ShapePath,
 }
 
-impl PathReader<'_> {
+impl<'a> PathReader<'a> {
+    fn over(data: &'a [u8]) -> Self {
+        let path = ShapePath { fill0: 0, fill1: 0, line: 0, start: (0, 0), edges: Vec::new() };
+        PathReader { data, pos: (0, 0), path }
+    }
+
     fn uint(&mut self) -> u64 {
         let (mut v, mut shift) = (0u64, 0);
         while let Some((b, rest)) = self.data.split_first() {
@@ -146,5 +148,74 @@ impl PathReader<'_> {
         }
         self.pos = at;
         Some(&self.path)
+    }
+}
+
+/// A morph's shape records, packed the same way. New styles are left out:
+/// a morph's styles come with its definition.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct PackedRecords {
+    data: Box<[u8]>,
+    count: u32,
+}
+
+impl PackedRecords {
+    pub fn pack(records: &[ShapeRecord]) -> PackedRecords {
+        let mut p = PathPacker::default();
+        for r in records {
+            match *r {
+                ShapeRecord::StraightEdge { dx, dy } => {
+                    p.uint((zigzag(dx) as u64) << 2);
+                    p.delta(0, dy);
+                }
+                ShapeRecord::CurvedEdge { cx, cy, ax, ay } => {
+                    p.uint((zigzag(cx) as u64) << 2 | 1);
+                    for v in [cy, ax, ay] {
+                        p.delta(0, v);
+                    }
+                }
+                ShapeRecord::StyleChange { move_to, fill0, fill1, line, .. } => {
+                    let has = move_to.is_some() as u64
+                        | (fill0.is_some() as u64) << 1
+                        | (fill1.is_some() as u64) << 2
+                        | (line.is_some() as u64) << 3;
+                    p.uint(has << 2 | 2);
+                    if let Some((x, y)) = move_to {
+                        p.delta(0, x);
+                        p.delta(0, y);
+                    }
+                    for v in [fill0, fill1, line].into_iter().flatten() {
+                        p.uint(v as u64);
+                    }
+                }
+            }
+        }
+        PackedRecords { data: p.out.into(), count: records.len() as u32 }
+    }
+
+    pub fn unpack(&self) -> Vec<ShapeRecord> {
+        let mut r = PathReader::over(&self.data);
+        (0..self.count)
+            .map(|_| {
+                let first = r.uint();
+                let v = first >> 2;
+                match first & 3 {
+                    0 => ShapeRecord::StraightEdge { dx: unzigzag(v as u32), dy: r.delta(0) },
+                    1 => ShapeRecord::CurvedEdge {
+                        cx: unzigzag(v as u32),
+                        cy: r.delta(0),
+                        ax: r.delta(0),
+                        ay: r.delta(0),
+                    },
+                    _ => ShapeRecord::StyleChange {
+                        move_to: (v & 1 != 0).then(|| (r.delta(0), r.delta(0))),
+                        fill0: (v & 2 != 0).then(|| r.uint() as u32),
+                        fill1: (v & 4 != 0).then(|| r.uint() as u32),
+                        line: (v & 8 != 0).then(|| r.uint() as u32),
+                        new_styles: None,
+                    },
+                }
+            })
+            .collect()
     }
 }

@@ -139,7 +139,7 @@ fn new_data(cx: &mut Cx, img: Rgba8Image, transparent: bool) -> Res<Value> {
 
 fn symbol_image(cx: &mut Cx, ch: CharacterId) -> Option<Rc<Rgba8Image>> {
     preload(cx, ch);
-    pl(cx).library.bitmap(ch)?.image()
+    pl(cx).library_pixels(ch)
 }
 
 /// A BitmapData of a library picture.
