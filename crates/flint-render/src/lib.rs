@@ -70,6 +70,8 @@ fn compile(gl: &glow::Context, vs: &str, fs: &str, uniforms: &[&'static str], sa
 }
 
 struct Programs {
+    #[cfg(feature = "avm2")]
+    threshold: Option<Prog>,
     fill: Prog,
     composite: Prog,
     blur: Prog,
@@ -86,6 +88,8 @@ impl Programs {
         let quad = include_str!("shaders/quad.vert");
         let with = |extra: &[&'static str]| -> Vec<&'static str> { QUAD_U.iter().chain(extra.iter()).copied().collect() };
         Programs {
+            #[cfg(feature = "avm2")]
+            threshold: None,
             fill: compile(
                 gl,
                 include_str!("shaders/fill.vert"),
@@ -730,6 +734,11 @@ impl RenderBackend for GlBackend {
                 self.gl.delete_texture(t.tex);
             }
         }
+    }
+
+    #[cfg(feature = "avm2")]
+    fn threshold_bitmap(&mut self, dest: BitmapHandle, op: flint_core::render::Threshold) -> Option<u32> {
+        self.threshold(dest, op)
     }
 
     #[cfg(feature = "avm2")]

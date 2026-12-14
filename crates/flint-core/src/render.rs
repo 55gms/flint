@@ -119,7 +119,31 @@ pub enum BitmapOp<'a> {
     },
 }
 
+/// Values match the comparison selectors in the threshold shader.
+#[derive(Clone, Copy)]
+#[repr(i32)]
+pub enum Comparison {
+    Less, LessEqual, Greater, GreaterEqual, Equal, NotEqual,
+}
+
+pub struct Threshold {
+    pub source: BitmapHandle,
+    pub rect: [i32; 4],
+    pub offset: (i32, i32),
+    pub op: Comparison,
+    pub threshold: u32,
+    pub mask: u32,
+    pub color: [u8; 4],
+    pub copy: bool,
+    pub opaque: bool,
+}
+
 pub trait RenderBackend {
+    /// Replace matching pixels and return their number, or fall back to the CPU.
+    fn threshold_bitmap(&mut self, _dest: BitmapHandle, _op: Threshold) -> Option<u32> {
+        None
+    }
+
     /// On success the texture owns the latest pixels until read_bitmap.
     fn edit_bitmap(&mut self, _dest: BitmapHandle, _clip: [i32; 4], _op: BitmapOp<'_>) -> bool {
         false

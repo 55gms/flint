@@ -14,7 +14,7 @@ use crate::avm::{EMPTY_SPRITE, argb_premultiplied, argb_straight};
 use crate::bitmap::{BitmapSource, composite};
 use crate::display::{ClipState, Node, NodeKind};
 use crate::library::{Character, CharacterId};
-use crate::render::{BitmapHandle, BitmapOp, Matrix};
+use crate::render::{BitmapHandle, BitmapOp, Comparison, Matrix, Threshold};
 use crate::{ColorTransform, DrawSource, Drawer, Player, Rgba8Image};
 
 /// The high half of the numbers scripts' bitmaps have.
@@ -201,9 +201,13 @@ impl Player {
         if !self.backend.as_mut().is_some_and(|b| b.edit_bitmap(dest, clip, op)) {
             return false;
         }
+        self.bitmap_written(id);
+        true
+    }
+
+    fn bitmap_written(&mut self, id: CharacterId) {
         self.gpu_bitmaps.insert(id);
         self.image_epoch = self.image_epoch.wrapping_add(1);
-        true
     }
 
     fn gpu_blit(&mut self, id: CharacterId, src: CharacterId, r: [i32; 4], transform: Matrix, color: ColorTransform,
@@ -1067,25 +1071,43 @@ pub const PACK: Pack = Pack {
             let to = point_arg(cx, a, 2, "destPoint")?;
             let op = cx.string(a, 3, "")?.to_string();
             let th = cx.uint(a, 4, 0)?;
-            let color = argb_premultiplied(cx.uint(a, 5, 0)?);
+            let opaque = !transparent(cx, id);
+            let color = argb_premultiplied(cx.uint(a, 5, 0)? | if opaque { 0xff00_0000 } else { 0 });
             let mask = cx.uint(a, 6, 0xFFFF_FFFF)?;
             let copy = cx.boolean(a, 7, false);
+            let op = match op.as_str() {
+                "<" => Comparison::Less,
+                "<=" => Comparison::LessEqual,
+                ">" => Comparison::Greater,
+                ">=" => Comparison::GreaterEqual,
+                "==" => Comparison::Equal,
+                "!=" => Comparison::NotEqual,
+                _ => return Err(cx.arg_error(2008, "Parameter operation must be one of the accepted values.")),
+            };
+            let (q, (dx, dy)) = overlap(r, size(cx, src), to, size(cx, id));
+            if q[0] >= q[2] || q[1] >= q[3] {
+                return Ok(Value::Uint(0));
+            }
+            let p = pl(cx);
+            if let (Some(source), Some(dest)) = (p.texture(src), p.texture(id)) {
+                let how = Threshold { source, rect: q, offset: (dx, dy), op, threshold: th, mask, color, copy, opaque };
+                if let Some(n) = p.backend.as_mut().and_then(|b| b.threshold_bitmap(dest, how)) {
+                    p.bitmap_written(id);
+                    return Ok(Value::Uint(n));
+                }
+            }
             let test = |v: u32| {
                 let (v, t) = (v & mask, th & mask);
-                match op.as_str() {
-                    "<" => v < t,
-                    "<=" => v <= t,
-                    ">" => v > t,
-                    ">=" => v >= t,
-                    "==" => v == t,
-                    _ => v != t,
+                match op {
+                    Comparison::Less => v < t,
+                    Comparison::LessEqual => v <= t,
+                    Comparison::Greater => v > t,
+                    Comparison::GreaterEqual => v >= t,
+                    Comparison::Equal => v == t,
+                    Comparison::NotEqual => v != t,
                 }
             };
-            if !["<", "<=", ">", ">=", "==", "!="].contains(&op.as_str()) {
-                return Err(cx.arg_error(2008, "Parameter operation must be one of the accepted values."));
-            }
             let s = image(cx, src);
-            let (q, (dx, dy)) = overlap(r, (s.width as i32, s.height as i32), to, size(cx, id));
             let mut n = 0;
             edit(cx, id, |d| {
                 for y in q[1]..q[3] {
@@ -1095,6 +1117,7 @@ pub const PACK: Pack = Pack {
                             n += 1;
                             put(d, x + dx, y + dy, color);
                         } else if copy {
+                            let c = if opaque { argb_premultiplied(argb_straight(&c) | 0xff00_0000) } else { c };
                             put(d, x + dx, y + dy, c);
                         }
                     }
