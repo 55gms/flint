@@ -3,7 +3,6 @@
 //! block's start is settled. `lower.rs` holds the per-instruction step,
 //! which both this pass and code emission share.
 
-use std::collections::HashMap;
 use std::rc::Rc;
 
 use flint_swf::abc::{MethodBody, Op, decode_op_at};
@@ -11,6 +10,7 @@ use flint_swf::abc::{MethodBody, Op, decode_op_at};
 use crate::Avm2;
 use crate::ir::{Code, Handler, HandlerTy, Instr, IrCounts, Param};
 use crate::link::Abc;
+use crate::names::FxMap;
 use crate::object::{ClassId, MethodId, Scope, Ty, VtEntry};
 use crate::value::Value;
 
@@ -54,6 +54,24 @@ pub(crate) struct State {
     pub scopes: Vec<ScopeEntry>,
 }
 
+/// Code positions to op numbers.
+#[derive(Default)]
+pub(crate) struct Positions(Vec<u32>);
+
+impl Positions {
+    fn new(len: usize, ops: &[(u32, Op, u32)]) -> Positions {
+        let mut at = vec![u32::MAX; len];
+        for (i, o) in ops.iter().enumerate() {
+            at[o.0 as usize] = i as u32;
+        }
+        Positions(at)
+    }
+
+    pub fn get(&self, pos: u32) -> Option<usize> {
+        self.0.get(pos as usize).filter(|i| **i != u32::MAX).map(|i| *i as usize)
+    }
+}
+
 /// The state a block starts in; its stack is always in its own registers.
 pub(crate) struct Entry {
     locals: Box<[Ty]>,
@@ -94,7 +112,8 @@ pub(crate) struct Compiler<'a> {
     /// The captured scopes, or `None` when they may differ per closure.
     pub outer: Option<Vec<Outer>>,
     pub ops: Vec<(u32, Op, u32)>,
-    pub at: HashMap<u32, usize>,
+    /// The op at each code position.
+    pub at: Positions,
     pub leader: Vec<bool>,
     pub entry: Vec<Option<Box<Entry>>>,
     pub work: Vec<usize>,
@@ -110,13 +129,13 @@ pub(crate) struct Compiler<'a> {
     pub consts: Vec<Value>,
     pub types: Vec<Ty>,
     pub mns: Vec<Rc<crate::names::Mn>>,
-    pub mn_map: HashMap<u32, u32>,
+    pub mn_map: FxMap<u32, u32>,
     pub ics: Vec<crate::ir::Ic>,
     pub defs: Vec<crate::ir::DefRef>,
     pub fns: Vec<VtEntry>,
     pub switches: Vec<crate::ir::SwitchTable>,
     pub activation: Option<ClassId>,
-    pub catches: HashMap<u32, ClassId>,
+    pub catches: FxMap<u32, ClassId>,
     pub ret: Ty,
     pub counts: IrCounts,
     pub needs_scopes: bool,
@@ -161,7 +180,7 @@ impl Avm2 {
 
 impl Compiler<'_> {
     fn target(&self, pos: u32) -> V<usize> {
-        self.at.get(&pos).copied().ok_or_else(|| {
+        self.at.get(pos).ok_or_else(|| {
             Bad(1021, "At least one branch target was not on a valid instruction in the method.".into())
         })
     }
@@ -169,7 +188,8 @@ impl Compiler<'_> {
     /// Decodes everything control can reach.
     fn decode(&mut self) -> V<()> {
         let code = self.body.code;
-        let mut ops: HashMap<u32, (Op, u32)> = HashMap::new();
+        let mut list: Vec<(u32, Op, u32)> = Vec::new();
+        let mut seen = vec![false; code.len()];
         let mut leaders: Vec<u32> = vec![0];
         let mut work: Vec<u32> = vec![0];
         for x in &self.body.exceptions {
@@ -178,11 +198,10 @@ impl Compiler<'_> {
         }
         while let Some(mut pos) = work.pop() {
             loop {
-                if ops.contains_key(&pos) {
-                    break;
-                }
-                if pos as usize >= code.len() {
-                    return Err(Bad(1020, "Code cannot fall off the end of a method.".into()));
+                match seen.get_mut(pos as usize) {
+                    None => return Err(Bad(1020, "Code cannot fall off the end of a method.".into())),
+                    Some(true) => break,
+                    Some(s) => *s = true,
                 }
                 let (op, next) = decode_op_at(code, pos as usize)
                     .map_err(|_| Bad(1011, format!("Method contained illegal opcode {} at offset {pos}.", code[pos as usize])))?;
@@ -210,21 +229,20 @@ impl Compiler<'_> {
                     Op::ReturnValue | Op::ReturnVoid | Op::Throw => ends = true,
                     _ => {}
                 }
-                ops.insert(pos, (op, next));
+                list.push((pos, op, next));
                 if ends {
                     break;
                 }
                 pos = next;
             }
         }
-        let mut list: Vec<(u32, Op, u32)> = ops.into_iter().map(|(p, (o, n))| (p, o, n)).collect();
         list.sort_by_key(|o| o.0);
-        self.at = list.iter().enumerate().map(|(i, o)| (o.0, i)).collect();
+        self.at = Positions::new(code.len(), &list);
         self.leader = vec![false; list.len()];
         for l in leaders {
             // A try range may start or end in code that is never reached.
-            if let Some(i) = self.at.get(&l) {
-                self.leader[*i] = true;
+            if let Some(i) = self.at.get(l) {
+                self.leader[i] = true;
             }
         }
         // Where the next op in order is not the one control falls into.
@@ -479,7 +497,7 @@ fn compile_method(avm: &mut Avm2, m: MethodId, scope: &Scope, loose: bool) -> V<
         owner,
         outer: (!loose).then_some(outer),
         ops: Vec::new(),
-        at: HashMap::new(),
+        at: Positions::default(),
         leader: Vec::new(),
         entry: Vec::new(),
         work: Vec::new(),
@@ -494,13 +512,13 @@ fn compile_method(avm: &mut Avm2, m: MethodId, scope: &Scope, loose: bool) -> V<
         consts: Vec::new(),
         types: Vec::new(),
         mns: Vec::new(),
-        mn_map: HashMap::new(),
+        mn_map: FxMap::default(),
         ics: Vec::new(),
         defs: Vec::new(),
         fns: Vec::new(),
         switches: Vec::new(),
         activation: None,
-        catches: HashMap::new(),
+        catches: FxMap::default(),
         ret: ret.unwrap_or(Ty::Any),
         counts: IrCounts::default(),
         needs_scopes: false,
@@ -597,7 +615,7 @@ fn compile_method(avm: &mut Avm2, m: MethodId, scope: &Scope, loose: bool) -> V<
     let stack0 = (c.locals + c.max_scope) as u16;
     let mut handlers = Vec::new();
     for x in &body.exceptions {
-        let Some(t) = c.at.get(&x.target) else {
+        let Some(t) = c.at.get(x.target) else {
             continue;
         };
         let ty = if x.exc_type == 0 {
@@ -609,7 +627,7 @@ fn compile_method(avm: &mut Avm2, m: MethodId, scope: &Scope, loose: bool) -> V<
                 None => HandlerTy::Never,
             }
         };
-        handlers.push(Handler { from: first_at(x.from), to: first_at(x.to), target: to_new(*t as u32), ty, reg: stack0 });
+        handlers.push(Handler { from: first_at(x.from), to: first_at(x.to), target: to_new(t as u32), ty, reg: stack0 });
     }
     let regs = (c.locals + c.max_scope + c.max_stack + 2) as u32;
     c.counts.instrs = instrs.len() as u32;

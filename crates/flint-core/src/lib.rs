@@ -170,6 +170,7 @@ fn names_bytes(abc: &[u8]) -> bool {
 
 /// Pictures up to this size each way fit a texture on every WebGL2 device,
 /// so they can be read back whole.
+#[cfg(feature = "avm2")]
 const TEXTURE_MIN: u32 = 2048;
 
 /// How long a frame may wait for its images before it is drawn without them.

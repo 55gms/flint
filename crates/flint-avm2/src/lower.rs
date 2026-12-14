@@ -1118,7 +1118,7 @@ impl Compiler<'_> {
         let object = Ty::Class(self.avm.known.object);
         macro_rules! br {
             ($o:expr) => {
-                self.at.get(&jump(next, *$o)).copied().ok_or_else(|| {
+                self.at.get(jump(next, *$o)).ok_or_else(|| {
                     Bad(1021, "At least one branch target was not on a valid instruction in the method.".into())
                 })?
             };
@@ -1182,7 +1182,7 @@ impl Compiler<'_> {
                 let pos = self.ops[i].0;
                 let mut t = SwitchTable::default();
                 for (k, o) in [default].into_iter().chain(cases).enumerate() {
-                    let x = self.at.get(&jump(pos, *o)).copied().ok_or_else(|| {
+                    let x = self.at.get(jump(pos, *o)).ok_or_else(|| {
                         Bad(1021, "At least one branch target was not on a valid instruction in the method.".into())
                     })?;
                     if k == 0 {
