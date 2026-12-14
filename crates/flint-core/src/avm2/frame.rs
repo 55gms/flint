@@ -709,15 +709,32 @@ fn bind(cx: &mut Cx, id: NodeId, v: &Value) {
 
 /// A button's four states, then the button itself.
 fn construct_button(cx: &mut Cx, id: NodeId) {
+    let named = pl(cx).tree.get(id).is_some_and(|n| n.name.is_some());
+    if !build_states(cx, id) {
+        return;
+    }
+    let Some(v) = object_for(cx, id) else {
+        return;
+    };
+    if named {
+        bind(cx, id, &v);
+    }
+    set_button_state(pl(cx), id, 0);
+    run_ctor(cx, &v);
+    finish(cx, id, &v, false, true);
+}
+
+/// Makes the display objects of a symbol button's four states. False if
+/// the node is no button of the library's.
+pub fn build_states(cx: &mut Cx, id: NodeId) -> bool {
     use flint_swf::tags::button::*;
     let p = pl(cx);
     let Some(NodeKind::Button(ch)) = p.tree.get(id).map(|n| n.kind) else {
-        return;
+        return false;
     };
     let Some(Character::Button(b)) = p.library.get(ch).cloned() else {
-        return;
+        return false;
     };
-    let named = p.tree.get(id).is_some_and(|n| n.name.is_some());
     let mut states = [None; 4];
     let flags = [BUTTON_STATE_UP, BUTTON_STATE_OVER, BUTTON_STATE_DOWN, BUTTON_STATE_HIT_TEST];
     for (i, flag) in flags.into_iter().enumerate() {
@@ -788,15 +805,7 @@ fn construct_button(cx: &mut Cx, id: NodeId) {
     if let Some(a) = pl(cx).a3m(id) {
         a.states = states;
     }
-    let Some(v) = object_for(cx, id) else {
-        return;
-    };
-    if named {
-        bind(cx, id, &v);
-    }
-    set_button_state(pl(cx), id, 0);
-    run_ctor(cx, &v);
-    finish(cx, id, &v, false, true);
+    true
 }
 
 /// Shows a button's up (0), over (1) or down (2) state.

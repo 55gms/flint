@@ -199,6 +199,10 @@ fn alloc(cx: &mut Cx, c: ClassId) -> Res<NativeData> {
             p.set_clip_playing(id, false);
         }
     }
+    // `new` on a linked button: the timeline path builds these itself.
+    if name == "SimpleButton" && symbol.is_some() && frame::build_states(cx, id) {
+        frame::set_button_state(pl(cx), id, 0);
+    }
     if mc {
         st(cx).orphans.push(id);
     }
