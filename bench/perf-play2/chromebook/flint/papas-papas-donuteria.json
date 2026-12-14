@@ -1,0 +1,34 @@
+{
+  "failed": 0,
+  "ttff_ms": 1661,
+  "fps_avg": 29.71,
+  "fps_p1": 15.5,
+  "mem_peak_mb": 110.58,
+  "bytes_before_ff": 3734423,
+  "runs": [
+    {
+      "ttff_ms": 1650,
+      "fps_avg": 29.7,
+      "fps_p1": 15.26,
+      "mem_peak_mb": 110.62,
+      "bytes_before_ff": 3708923,
+      "scripted": true
+    },
+    {
+      "ttff_ms": 1663,
+      "fps_avg": 29.71,
+      "fps_p1": 15.5,
+      "mem_peak_mb": 110.58,
+      "bytes_before_ff": 3734423,
+      "scripted": true
+    },
+    {
+      "ttff_ms": 1661,
+      "fps_avg": 29.71,
+      "fps_p1": 15.59,
+      "mem_peak_mb": 110.58,
+      "bytes_before_ff": 3737423,
+      "scripted": true
+    }
+  ]
+}

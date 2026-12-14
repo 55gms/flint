@@ -1,0 +1,18 @@
+{
+  "failed": 0,
+  "ttff_ms": 1853,
+  "fps_avg": 28.44,
+  "fps_p1": 8.99,
+  "mem_peak_mb": 61.09,
+  "bytes_before_ff": 4133625,
+  "runs": [
+    {
+      "ttff_ms": 1853,
+      "fps_avg": 28.44,
+      "fps_p1": 8.99,
+      "mem_peak_mb": 61.09,
+      "bytes_before_ff": 4133625,
+      "scripted": true
+    }
+  ]
+}
