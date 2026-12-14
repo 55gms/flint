@@ -63,7 +63,8 @@ pub fn shape_hit(s: &ShapeDef, x: f32, y: f32) -> bool {
     let mut segs = Vec::new();
     // Fills: odd crossings per style.
     let mut counts: Vec<u32> = vec![0; s.fills.len() + 1];
-    for p in s.paths.iter() {
+    let mut paths = s.paths.reader();
+    while let Some(p) = paths.next() {
         if p.fill0 == 0 && p.fill1 == 0 {
             continue;
         }
@@ -84,8 +85,12 @@ pub fn shape_hit(s: &ShapeDef, x: f32, y: f32) -> bool {
         return true;
     }
     // Strokes.
-    for p in s.paths.iter().filter(|p| p.line != 0) {
-        let Some(l) = s.lines.get(p.line as usize - 1) else {
+    if s.lines.is_empty() {
+        return false;
+    }
+    let mut paths = s.paths.reader();
+    while let Some(p) = paths.next() {
+        let Some(l) = (p.line as usize).checked_sub(1).and_then(|i| s.lines.get(i)) else {
             continue;
         };
         let half = (l.width as f32).max(20.0) / 2.0;

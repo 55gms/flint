@@ -242,6 +242,7 @@ impl Tessellator {
         let min_width = 20.0 / scale;
         let rule = if def.flags & SHAPE_FLAG_FILL_WINDING_RULE != 0 { FillRule::NonZero } else { FillRule::EvenOdd };
         let mut mesh = Mesh::default();
+        let paths = def.paths.unpack();
         for layer in def.layers.iter() {
             for fi in layer.fills.clone() {
                 let Some(paint) = src.fills.get(fi as usize).cloned().flatten() else {
@@ -249,7 +250,7 @@ impl Tessellator {
                 };
                 let idx = fi + 1;
                 let mut segs = Vec::new();
-                for p in def.paths.iter() {
+                for p in paths.iter() {
                     if p.fill1 == idx {
                         segs.push(Seg { start: p.start, edges: p.edges.clone() });
                     }
@@ -292,7 +293,7 @@ impl Tessellator {
                 // polyline (joins, not caps, between them).
                 let mut polys: Vec<Seg> = Vec::new();
                 let mut last_end: Option<(i32, i32)> = None;
-                for p in def.paths.iter().filter(|p| p.line == idx) {
+                for p in paths.iter().filter(|p| p.line == idx) {
                     match polys.last_mut() {
                         Some(s) if last_end == Some(p.start) => s.edges.extend(p.edges.iter().copied()),
                         _ => polys.push(Seg { start: p.start, edges: p.edges.clone() }),

@@ -18,6 +18,7 @@ pub mod geom;
 pub mod hit;
 pub mod library;
 pub mod morph;
+pub mod paths;
 pub mod render;
 mod rng;
 pub mod sheet;
@@ -1644,6 +1645,7 @@ fn build_sprite(lib: &mut Library, id: CharacterId, frame_count: u16, tags: &[u8
             Err(e) => lib.errors.push(format!("{} at {} (sprite {id}): {e}", tag_name(rec.code), rec.offset)),
         }
     }
+    sprite.timeline.finish();
     sprite
 }
 

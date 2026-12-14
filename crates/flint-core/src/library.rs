@@ -13,6 +13,7 @@ use flint_swf::{
 use crate::bitmap::BitmapSource;
 use crate::geom::{Bounds, ColorTransform, Matrix};
 use crate::morph::MorphCache;
+use crate::paths::{PackedPaths, PathPacker};
 use crate::timeline::Timeline;
 
 /// A character: its SWF's number (0 is the main movie) in the high half, its
@@ -85,7 +86,7 @@ pub struct ShapeDef {
     pub fills: Rc<[FillStyle]>,
     pub lines: Rc<[LineStyle]>,
     pub layers: Rc<[StyleLayer]>,
-    pub paths: Rc<[ShapePath]>,
+    pub paths: Rc<PackedPaths>,
     /// Bitmap characters its fills use.
     pub bitmap_deps: Rc<[CharacterId]>,
 }
@@ -107,18 +108,14 @@ impl ShapeDef {
         let (mut fill_base, mut line_base) = (0u32, 0u32);
         let (mut r0, mut r1, mut rl) = (0u32, 0u32, 0u32);
         let mut pos = (0i32, 0i32);
-        let mut paths: Vec<ShapePath> = Vec::new();
+        let mut paths = PathPacker::default();
         let mut cur = ShapePath { fill0: 0, fill1: 0, line: 0, start: pos, edges: Vec::new() };
 
-        fn flush(paths: &mut Vec<ShapePath>, cur: &mut ShapePath) {
+        fn flush(paths: &mut PathPacker, cur: &mut ShapePath) {
             if !cur.edges.is_empty() && (cur.fill0 | cur.fill1 | cur.line) != 0 {
-                paths.push(std::mem::replace(
-                    cur,
-                    ShapePath { fill0: 0, fill1: 0, line: 0, start: (0, 0), edges: Vec::new() },
-                ));
-            } else {
-                cur.edges.clear();
+                paths.push(cur);
             }
+            cur.edges.clear();
         }
 
         for rec in records {
@@ -187,7 +184,8 @@ impl ShapeDef {
         fills.iter().for_each(&mut note);
         lines.iter().filter_map(|l| l.fill.as_ref()).for_each(&mut note);
 
-        let bounds = if bounds.is_empty() { path_bounds(&paths) } else { bounds };
+        let paths = paths.finish();
+        let bounds = if bounds.is_empty() { path_bounds(&paths.unpack()) } else { bounds };
         ShapeDef {
             id,
             bounds,
@@ -196,7 +194,7 @@ impl ShapeDef {
             fills: fills.into(),
             lines: lines.into(),
             layers: layers.into(),
-            paths: paths.into(),
+            paths: Rc::new(paths),
             bitmap_deps: deps.into(),
         }
     }

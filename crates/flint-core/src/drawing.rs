@@ -7,6 +7,7 @@ use flint_swf::{FillStyle, Gradient, LineStyle, Rgba};
 
 use crate::geom::Bounds;
 use crate::library::{CharacterId, PathEdge, ShapeDef, ShapePath, StyleLayer, path_bounds};
+use crate::paths::PackedPaths;
 
 #[derive(Debug, Clone, Default)]
 pub struct Drawing {
@@ -238,7 +239,7 @@ impl Drawing {
             fills: self.fills.clone().into(),
             lines: self.lines.clone().into(),
             layers: layers.into(),
-            paths: paths.into(),
+            paths: Rc::new(PackedPaths::pack(&paths)),
             bitmap_deps: deps.into(),
         })
     }

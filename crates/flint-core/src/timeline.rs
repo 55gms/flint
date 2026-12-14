@@ -292,6 +292,20 @@ impl Timeline {
         }
     }
 
+    /// The sprite is fully read: gives back the room left for more.
+    pub fn finish(&mut self) {
+        for spans in self.depths.values_mut() {
+            for s in spans.iter_mut() {
+                s.keyframes.shrink_to_fit();
+            }
+            spans.shrink_to_fit();
+        }
+        for c in &mut self.changes {
+            c.shrink_to_fit();
+        }
+        self.changes.shrink_to_fit();
+    }
+
     /// The display list frame `frame` should have, in depth order.
     pub fn state_at(&self, frame: u16) -> impl Iterator<Item = (Depth, Placement)> + '_ {
         self.depths.iter().filter_map(move |(d, spans)| Some((*d, span_at(spans, frame)?.resolve(frame))))
