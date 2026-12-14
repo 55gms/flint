@@ -171,7 +171,8 @@ fn pool<'a, T>(
     mut f: impl FnMut(&mut Reader<'a>) -> Result<T>,
 ) -> Result<Vec<T>> {
     let n = u30(r)?;
-    let mut v = vec![zero];
+    let mut v = Vec::with_capacity((n as usize).min(r.remaining()).max(1));
+    v.push(zero);
     for _ in 1..n {
         v.push(f(r)?);
     }
@@ -183,7 +184,8 @@ fn list<'a, T>(
     n: u32,
     mut f: impl FnMut(&mut Reader<'a>) -> Result<T>,
 ) -> Result<Vec<T>> {
-    let mut v = Vec::new();
+    // Every entry takes at least a byte.
+    let mut v = Vec::with_capacity((n as usize).min(r.remaining()));
     for _ in 0..n {
         v.push(f(r)?);
     }

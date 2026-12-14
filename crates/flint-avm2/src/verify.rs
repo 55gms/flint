@@ -54,6 +54,32 @@ pub(crate) struct State {
     pub scopes: Vec<ScopeEntry>,
 }
 
+/// The state a block starts in; its stack is always in its own registers.
+pub(crate) struct Entry {
+    locals: Box<[Ty]>,
+    stack: Box<[Ty]>,
+    scopes: Box<[ScopeEntry]>,
+}
+
+impl Entry {
+    fn new(st: &State) -> Box<Entry> {
+        Box::new(Entry {
+            locals: st.locals.as_slice().into(),
+            stack: st.stack.iter().map(|e| e.ty).collect(),
+            scopes: st.scopes.as_slice().into(),
+        })
+    }
+
+    fn load(&self, st: &mut State) {
+        st.locals.clear();
+        st.locals.extend_from_slice(&self.locals);
+        st.stack.clear();
+        st.stack.extend(self.stack.iter().map(|&ty| E { ty, loc: Loc::Own }));
+        st.scopes.clear();
+        st.scopes.extend_from_slice(&self.scopes);
+    }
+}
+
 /// An object of the captured scope chain.
 pub(crate) struct Outer {
     pub class: ClassId,
@@ -70,7 +96,7 @@ pub(crate) struct Compiler<'a> {
     pub ops: Vec<(u32, Op, u32)>,
     pub at: HashMap<u32, usize>,
     pub leader: Vec<bool>,
-    pub entry: Vec<Option<State>>,
+    pub entry: Vec<Option<Box<Entry>>>,
     pub work: Vec<usize>,
     pub st: State,
     pub emit: bool,
@@ -221,13 +247,9 @@ impl Compiler<'_> {
 
     /// Merges the current state into a block's entry state.
     pub fn flow(&mut self, t: usize, st: &State) -> V<()> {
-        let mut st = st.clone();
-        for e in &mut st.stack {
-            e.loc = Loc::Own;
-        }
-        match self.entry[t].take() {
+        match self.entry[t].as_mut() {
             None => {
-                self.entry[t] = Some(st);
+                self.entry[t] = Some(Entry::new(st));
                 self.work.push(t);
             }
             Some(old) => {
@@ -237,22 +259,23 @@ impl Compiler<'_> {
                 if old.scopes.len() != st.scopes.len() {
                     return Err(Bad(1031, format!("Scope depth is unbalanced. {} != {}.", old.scopes.len(), st.scopes.len())));
                 }
-                let mut new = old.clone();
-                for (a, b) in new.locals.iter_mut().zip(&st.locals) {
-                    *a = self.avm.join_ty(*a, *b);
+                let mut changed = false;
+                let types = old.locals.iter_mut().zip(&st.locals);
+                for (a, b) in types.chain(old.stack.iter_mut().zip(st.stack.iter().map(|e| &e.ty))) {
+                    if *a != *b {
+                        let j = self.avm.join_ty(*a, *b);
+                        changed |= j != *a;
+                        *a = j;
+                    }
                 }
-                for (a, b) in new.stack.iter_mut().zip(&st.stack) {
-                    a.ty = self.avm.join_ty(a.ty, b.ty);
+                for (a, b) in old.scopes.iter_mut().zip(&st.scopes) {
+                    let j = ScopeEntry { ty: self.avm.join_ty(a.ty, b.ty), with: a.with | b.with, this: a.this & b.this };
+                    changed |= j != *a;
+                    *a = j;
                 }
-                for (a, b) in new.scopes.iter_mut().zip(&st.scopes) {
-                    a.ty = self.avm.join_ty(a.ty, b.ty);
-                    a.with |= b.with;
-                    a.this &= b.this;
-                }
-                if new != old {
+                if changed {
                     self.work.push(t);
                 }
-                self.entry[t] = Some(new);
             }
         }
         Ok(())
@@ -290,10 +313,10 @@ impl Compiler<'_> {
             if rounds > 200_000 {
                 return Err(Bad(1030, "Stack depth is unbalanced.".into()));
             }
-            let Some(st) = self.entry[b].clone() else {
+            let Some(e) = &self.entry[b] else {
                 continue;
             };
-            self.st = st;
+            e.load(&mut self.st);
             self.flow_handlers(b)?;
             let mut i = b;
             loop {
@@ -345,8 +368,8 @@ impl Compiler<'_> {
                 alive = self.entry[i].is_some();
                 self.block = self.code.len();
                 self.int_result = false;
-                if let Some(st) = &self.entry[i] {
-                    self.st = st.clone();
+                if let Some(e) = self.entry[i].take() {
+                    e.load(&mut self.st);
                 }
             }
             starts[i] = self.code.len() as u32;
@@ -487,7 +510,7 @@ fn compile_method(avm: &mut Avm2, m: MethodId, scope: &Scope, loose: bool) -> V<
         is_ctor,
     };
     c.decode()?;
-    c.entry = vec![None; c.ops.len()];
+    c.entry.resize_with(c.ops.len(), || None);
     c.this_fixed = !c.ops.iter().any(|o| {
         matches!(o.1, Op::SetLocal(0) | Op::SetLocal0 | Op::Kill(0) | Op::IncLocal(0) | Op::DecLocal(0) | Op::IncLocalI(0) | Op::DecLocalI(0))
             || matches!(o.1, Op::HasNext2(a, b) if a == 0 || b == 0)

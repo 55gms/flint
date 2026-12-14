@@ -15,6 +15,7 @@ pub mod natives;
 pub mod object;
 pub mod props;
 pub mod strs;
+pub mod table;
 pub mod value;
 pub mod verify;
 
@@ -311,7 +312,7 @@ impl Avm2 {
                 self.domains[0].defs.insert(QName { ns, name: n }, 0);
             }
         }
-        let mut slots: Vec<Value> = self.classes[0].defaults.clone();
+        let mut slots: Vec<Value> = self.classes[0].defaults.to_vec();
         for (i, s) in slots.iter_mut().enumerate() {
             if let object::TyRef::Known(Ty::Class(meta)) = self.classes[0].slots[i].ty {
                 if let Some(c) = self.classes[meta.0 as usize].meta_of {
@@ -346,7 +347,7 @@ impl Avm2 {
         let base = d.super_class.and_then(|b| self.classes[b.0 as usize].prototype);
         let cproto = self.classes[self.known.class.0 as usize].prototype;
         let object = self.known.object;
-        let slots = self.classes[meta.0 as usize].defaults.clone().into_boxed_slice();
+        let slots = self.classes[meta.0 as usize].defaults.to_vec().into_boxed_slice();
         let o = self.heap.alloc(Object { class: meta, proto: cproto, slots, ext: None, native: NativeData::Class(id) });
         let p = self.heap.alloc(Object {
             class: object,
@@ -426,7 +427,7 @@ impl Avm2 {
     /// An object of a class with its slots at their defaults.
     pub fn alloc(&mut self, class: ClassId, native: NativeData) -> ObjRef {
         let d = &self.classes[class.0 as usize];
-        let slots = d.defaults.clone().into_boxed_slice();
+        let slots = d.defaults.to_vec().into_boxed_slice();
         let proto = d.prototype;
         self.heap.alloc(Object { class, proto, slots, ext: None, native })
     }

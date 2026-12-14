@@ -100,7 +100,7 @@ impl Avm2 {
                     let mut d = ClassDef::empty(q, id);
                     if full != "Object" && kind == "class" {
                         let b = self.native_class(base);
-                        d.inherit(&self.classes[b.0 as usize], b, id);
+                        d.inherit(&mut self.classes[b.0 as usize], b, id);
                         if let Some(c) = &self.classes[b.0 as usize].ctor {
                             d.ctor = Some(c.clone());
                         }
@@ -254,22 +254,22 @@ impl Avm2 {
         let i = meta.0 as usize;
         let own = std::mem::replace(&mut self.classes[i], ClassDef::empty(QName { ns: PUBLIC, name: Atom(0) }, meta));
         let mut d = ClassDef::empty(own.name, meta);
-        d.inherit(&self.classes[class.0 as usize], class, meta);
+        d.inherit(&mut self.classes[class.0 as usize], class, meta);
         let (slots, vt) = (d.slots.len() as u32, d.vtable.len() as u32);
         let shift = |p: Prop| match p {
             Prop::Slot(s) => Prop::Slot(s + slots),
             Prop::Method(m) => Prop::Method(m + vt),
             Prop::Accessor { get, set } => Prop::Accessor { get: get.map(|g| g + vt), set: set.map(|s| s + vt) },
         };
-        for (n, l) in &own.props {
+        for (n, l) in own.props.iter() {
             for (ns, p) in l.list() {
                 d.put(QName { ns, name: *n }, shift(p));
             }
         }
-        d.slots.extend(own.slots);
-        d.slot_ty.extend(own.slot_ty);
-        d.defaults.extend(own.defaults);
-        d.vtable.extend(own.vtable);
+        d.slots.extend(&own.slots);
+        d.slot_ty.extend(&own.slot_ty);
+        d.defaults.extend(&own.defaults);
+        d.vtable.extend(&own.vtable);
         d.slot_ids = own.slot_ids.iter().map(|s| s.saturating_add(slots)).collect();
         d.meta_of = own.meta_of;
         d.abc = own.abc;
@@ -302,10 +302,10 @@ impl Avm2 {
                 }
                 let names: Vec<(Atom, Vec<(NsId, Prop)>)> =
                     self.classes[i.0 as usize].props.iter().map(|(n, l)| (*n, l.list())).collect();
-                let vt = self.classes[i.0 as usize].vtable.clone();
+                let vt = self.classes[i.0 as usize].vtable.to_vec();
                 let d = &mut self.classes[id.0 as usize];
                 let base = d.vtable.len() as u32;
-                d.vtable.extend(vt);
+                vt.into_iter().for_each(|e| d.vtable.push(e));
                 for (n, l) in names {
                     for (ns, p) in l {
                         let p = match p {

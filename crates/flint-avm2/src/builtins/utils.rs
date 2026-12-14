@@ -149,7 +149,7 @@ impl Desc {
     /// Public members, with the metadata their traits carry.
     fn members(&mut self, cx: &mut Cx, c: ClassId) {
         let mut l: Vec<(String, Prop)> = Vec::new();
-        for (n, p) in &cx.avm.class(c).props {
+        for (n, p) in cx.avm.class(c).props.iter() {
             if let Some(p) = p.find(&[crate::names::PUBLIC]) {
                 let n = cx.avm.names.str(*n).to_string();
                 if !n.starts_with('$') {

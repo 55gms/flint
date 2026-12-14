@@ -151,7 +151,7 @@ impl Avm2 {
             let name = QName { ns: PUBLIC, name: self.names.atom("global") };
             let mut d = ClassDef::empty(name, id);
             let object = self.known.object;
-            d.inherit(&self.classes[object.0 as usize], object, id);
+            d.inherit(&mut self.classes[object.0 as usize], object, id);
             d.single = true;
             self.classes.push(d);
             self.add_traits(&abc, id, &s.traits);
@@ -334,7 +334,7 @@ impl Avm2 {
         abc.classes.borrow_mut()[i as usize] = Some(id);
         let mut d = ClassDef::empty(name, id);
         if let Some(b) = base {
-            d.inherit(&self.classes[b.0 as usize], b, id);
+            d.inherit(&mut self.classes[b.0 as usize], b, id);
         }
         d.meta = meta;
         d.sealed = inst.flags & 1 != 0;
@@ -392,7 +392,7 @@ impl Avm2 {
         let q = QName { ns: PUBLIC, name: self.names.atom(name) };
         let mut d = ClassDef::empty(q, id);
         let o = self.known.object;
-        d.inherit(&self.classes[o.0 as usize], o, id);
+        d.inherit(&mut self.classes[o.0 as usize], o, id);
         d.sealed = true;
         self.classes.push(d);
         self.add_traits(abc, id, traits);
@@ -503,7 +503,7 @@ impl Avm2 {
         let tn = self.ty_name(elem);
         let name = QName { ns: self.classes[base.0 as usize].name.ns, name: self.names.atom(&format!("Vector.<{tn}>")) };
         let mut d = ClassDef::empty(name, id);
-        d.inherit(&self.classes[base.0 as usize], base, id);
+        d.inherit(&mut self.classes[base.0 as usize], base, id);
         let b = &self.classes[base.0 as usize];
         d.ctor = b.ctor.clone();
         d.call = b.call;

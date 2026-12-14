@@ -10,6 +10,7 @@ use crate::ir::Code;
 use crate::link::Abc;
 use crate::names::{Atom, FxMap, NsId, QName};
 use crate::natives::NativeFn;
+use crate::table::{PropMap, Table};
 use crate::value::Value;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -480,12 +481,12 @@ pub struct ClassDef {
     pub sealed: bool,
     pub final_: bool,
     pub interface: bool,
-    pub props: FxMap<Atom, Props>,
-    pub slots: Vec<SlotDef>,
-    pub slot_ty: Vec<Cell<Option<Ty>>>,
+    pub props: PropMap,
+    pub slots: Table<SlotDef>,
+    pub slot_ty: Table<Cell<Option<Ty>>>,
     /// What new instances' slots start as.
-    pub defaults: Vec<Value>,
-    pub vtable: Vec<VtEntry>,
+    pub defaults: Table<Value>,
+    pub vtable: Table<VtEntry>,
     /// The static side of this class.
     pub meta: ClassId,
     pub meta_of: Option<ClassId>,
@@ -522,11 +523,11 @@ impl ClassDef {
             sealed: false,
             final_: false,
             interface: false,
-            props: FxMap::default(),
-            slots: Vec::new(),
-            slot_ty: Vec::new(),
-            defaults: Vec::new(),
-            vtable: Vec::new(),
+            props: PropMap::default(),
+            slots: Table::default(),
+            slot_ty: Table::default(),
+            defaults: Table::default(),
+            vtable: Table::default(),
             meta: id,
             meta_of: None,
             ctor: None,
@@ -547,16 +548,16 @@ impl ClassDef {
     }
 
     /// Takes over what a subclass inherits.
-    pub fn inherit(&mut self, base: &ClassDef, base_id: ClassId, id: ClassId) {
+    pub fn inherit(&mut self, base: &mut ClassDef, base_id: ClassId, id: ClassId) {
         self.super_class = Some(base_id);
         self.supers = base.supers.clone();
         self.supers.push(id);
         self.interfaces = base.interfaces.clone();
-        self.props = base.props.clone();
-        self.slots = base.slots.clone();
-        self.slot_ty = base.slot_ty.clone();
-        self.defaults = base.defaults.clone();
-        self.vtable = base.vtable.clone();
+        self.props = base.props.child();
+        self.slots = base.slots.child();
+        self.slot_ty = base.slot_ty.child();
+        self.defaults = base.defaults.child();
+        self.vtable = base.vtable.child();
         self.alloc = base.alloc;
         self.proxy = base.proxy;
         self.elem = base.elem;
@@ -565,16 +566,16 @@ impl ClassDef {
     /// The property a name in any of the namespaces refers to.
     #[inline]
     pub fn find(&self, name: Atom, nss: &[NsId]) -> Option<Prop> {
-        self.props.get(&name)?.find(nss)
+        self.props.get(name)?.find(nss)
     }
 
     pub fn find_any_ns(&self, name: Atom) -> Option<Prop> {
-        self.props.get(&name)?.first().map(|e| e.1)
+        self.props.get(name)?.first().map(|e| e.1)
     }
 
     /// Names a property, replacing an entry of the same name.
     pub fn put(&mut self, q: QName, p: Prop) {
-        match self.props.get_mut(&q.name) {
+        match self.props.get_mut(q.name) {
             Some(l) => l.put(q.ns, p),
             None => {
                 self.props.insert(q.name, Props::One(q.ns, p));
@@ -583,7 +584,7 @@ impl ClassDef {
     }
 
     pub fn swap(&mut self, name: Atom, old: Prop, new: Prop) {
-        if let Some(l) = self.props.get_mut(&name) {
+        if let Some(l) = self.props.get_mut(name) {
             l.swap(old, new);
         }
     }
@@ -600,7 +601,7 @@ impl ClassDef {
     /// Adds a method, or overrides the inherited one of that name.
     pub fn add_method(&mut self, name: QName, e: VtEntry) {
         if let Some(Prop::Method(d)) = self.find(name.name, &[name.ns]) {
-            self.vtable[d as usize] = e;
+            self.vtable.set(d as usize, e);
             return;
         }
         self.vtable.push(e);
@@ -615,7 +616,7 @@ impl ClassDef {
         };
         let half = if setter { &mut set } else { &mut get };
         match half {
-            Some(d) => self.vtable[*d as usize] = e,
+            Some(d) => self.vtable.set(*d as usize, e),
             None => {
                 self.vtable.push(e);
                 *half = Some(self.vtable.len() as u32 - 1);

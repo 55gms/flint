@@ -335,7 +335,7 @@ pub fn public_props(cx: &Cx, v: &Value) -> Vec<AvmStr> {
         return Vec::new();
     }
     let mut l: Vec<(u32, AvmStr)> = Vec::new();
-    for (n, p) in &d.props {
+    for (n, p) in d.props.iter() {
         match p.find(&[crate::names::PUBLIC]) {
             Some(Prop::Slot(s)) => l.push((s, cx.avm.names.str(*n).clone())),
             Some(Prop::Accessor { get: Some(g), .. }) => l.push((1 << 20 | g, cx.avm.names.str(*n).clone())),

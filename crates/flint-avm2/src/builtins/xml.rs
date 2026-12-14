@@ -500,7 +500,7 @@ fn setting(cx: &Cx, name: &str) -> bool {
     let (Some(o), m) = (c.object, cx.avm.class(c.meta)) else {
         return true;
     };
-    for (n, p) in &m.props {
+    for (n, p) in m.props.iter() {
         if let Some(crate::object::Prop::Slot(s)) = p.find(&[PUBLIC]) {
             if cx.avm.names.str(*n).eq_str(name) {
                 return cx.avm.heap.get(o).slots[s as usize].truthy();
