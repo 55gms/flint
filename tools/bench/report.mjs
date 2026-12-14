@@ -98,11 +98,24 @@ const sizeGateOk =
   avm1Br != null && avm1Br <= 800000 &&
   loaderBr != null && loaderBr <= 15000;
 
+// The Ruffle that 55GMS pins, as perf.mjs cached it.
+function findRuffle(dir) {
+  if (!fs.existsSync(dir)) return null;
+  const file = fs.readdirSync(dir, { recursive: true }).find((f) => path.basename(f) === "ruffle.js");
+  if (!file) return null;
+  const at = path.dirname(path.join(dir, file));
+  return fs.readdirSync(at).some((f) => f.endsWith(".wasm")) ? at : null;
+}
+const ruffleDir = findRuffle(path.join(root, "bench/.cdn"));
+const ruffleBr = ruffleDir && brotliDir(ruffleDir, (f) => f === "ruffle.js" || f.endsWith(".wasm"));
+
 const compareMap = parseCompare(comparePath);
 const playMap = parsePlaythrough(playthroughPath);
 
 const failures = [];
 if (!sizeGateOk) failures.push("size gate failed or build artifacts missing");
+if (ruffleBr == null) failures.push("Ruffle's size is unknown: run perf.mjs on a game whose page uses the pinned Ruffle");
+else if (Math.max(fullBr, avm1Br, loaderBr) >= ruffleBr) failures.push("Flint is not smaller than Ruffle");
 
 const metricDeltas = {
   normal: { ttff: [], fps_avg: [], fps_p1: [], mem: [], bytes: [] },
@@ -113,15 +126,17 @@ let passingGames = 0;
 const tableRows = [];
 
 for (const g of games) {
-  const cmpOk = compareMap.get(g.id) === true;
   const playOk = playMap.get(g.id) === true;
+  // A game without a recording passes on its hand playthrough (owner, 2026-12-12).
+  const recorded = fs.existsSync(path.join(root, "tools/bench/scripts", `${g.id}.json`));
+  const cmpOk = recorded ? compareMap.get(g.id) === true : playOk;
   let perfOk = true;
 
   const cells = [];
   for (const prof of ["normal", "chromebook"]) {
     const fl = readJson(path.join(perfDir, prof, "flint", `${g.id}.json`));
     const rf = readJson(path.join(perfDir, prof, "ref", `${g.id}.json`));
-    if (!fl || !rf) {
+    if (!fl || !rf || fl.failed) {
       perfOk = false;
       cells.push("—", "—", "—", "—", "—");
       continue;
@@ -139,7 +154,7 @@ for (const g of games) {
 
     // No worse than 5% on any metric (positive delta = Flint better).
     for (const d of [dTtff, dAvg, dP1, dMem, dBytes]) {
-      if (d != null && d < -5) perfOk = false;
+      if (d == null || d < -5) perfOk = false;
     }
     cells.push(
       `${fl.ttff_ms ?? "—"} / ${rf.ttff_ms ?? "—"} (${fmtDelta(dTtff)})`,
@@ -154,14 +169,14 @@ for (const g of games) {
   if (rowPass) passingGames++;
   else {
     const why = [];
-    if (!cmpOk) why.push("checkpoints");
+    if (recorded && !cmpOk) why.push("checkpoints");
     if (!perfOk) why.push("perf");
     if (!playOk) why.push("playthrough");
     failures.push(`${g.id}: ${why.join(", ")}`);
   }
 
   tableRows.push(
-    `| \`${g.id}\` | ${cmpOk ? "✓" : "✗"} | ${playOk ? "✓" : "✗"} | ${cells.join(" | ")} |`
+    `| \`${g.id}\` | ${recorded ? (cmpOk ? "✓" : "✗") : "by hand"} | ${playOk ? "✓" : "✗"} | ${cells.join(" | ")} |`
   );
 }
 
@@ -183,6 +198,7 @@ const lines = [
   `| \`flint.wasm\` + glue | ${fullBr != null ? (fullBr / 1e6).toFixed(3) + " MB" : "missing"} | 1.500 MB | ${fullBr != null && fullBr <= 1500000 ? "✓" : "✗"} |`,
   `| \`flint-avm1.wasm\` + glue | ${avm1Br != null ? (avm1Br / 1e6).toFixed(3) + " MB" : "missing"} | 0.800 MB | ${avm1Br != null && avm1Br <= 800000 ? "✓" : "✗"} |`,
   `| \`flint.js\` (with shell CSS) | ${loaderBr != null ? (loaderBr / 1000).toFixed(2) + " KB" : "missing"} | 15.00 KB | ${loaderBr != null && loaderBr <= 15000 ? "✓" : "✗"} |`,
+  `| pinned Ruffle | ${ruffleBr != null ? (ruffleBr / 1e6).toFixed(3) + " MB" : "unknown"} | | |`,
   "",
   "## Median improvements (Flint vs reference, positive = Flint better)",
   "",
@@ -198,6 +214,13 @@ const lines = [
   "| Game | Checkpoints | Playthrough | Normal TTFF | Normal FPS | Normal 1% | Normal Mem | Normal Bytes | CB TTFF | CB FPS | CB 1% | CB Mem | CB Bytes |",
   "|---|---|---|---|---|---|---|---|---|---|---|---|---|",
   ...tableRows,
+  "",
+  "Every metric reads Flint / old player (change). FPS is capped at the movie's frame rate. Games checked",
+  "\"by hand\" have no recording, so their speed is measured on the opening screens only.",
+  "",
+  "## Open gate items",
+  "",
+  ...(failures.length ? failures.map((f) => `- ${f}`) : ["None."]),
   "",
 ];
 

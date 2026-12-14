@@ -319,17 +319,6 @@
     "fetched_from": "https://cdn.jsdelivr.net/gh/55gms/assets@28f2cc395f1ef1e4b81711e0e99ceab58ce29bb1/misc/flash/swf/whack-your-boss-24.swf"
   },
   {
-    "id": "flash-whack-your-ex",
-    "player": "flash-page",
-    "page": null,
-    "url": "https://cdn.jsdelivr.net/gh/55gms/assets@28f2cc395f1ef1e4b81711e0e99ceab58ce29bb1/misc/flash/swf/whack-your-ex.swf",
-    "file": "corpus/flash-whack-your-ex.swf",
-    "sha256": "6f548c28091ea01766f268ede9e482c8367dce61d9c4015d5d7cfadf8a787f46",
-    "bytes": 1796896,
-    "status": "ok",
-    "fetched_from": "https://cdn.jsdelivr.net/gh/55gms/assets@28f2cc395f1ef1e4b81711e0e99ceab58ce29bb1/misc/flash/swf/whack-your-ex.swf"
-  },
-  {
     "id": "flash-worlds-hardest-game-2",
     "player": "flash-page",
     "page": null,

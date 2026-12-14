@@ -1,13 +1,13 @@
-// Shared frame, first-frame and memory probe injected identically into Flint,
+// Shared frame-time, first-frame and memory probe injected identically into Flint,
 // Ruffle and WAFlash via page.addInitScript (Plan 6 Task 1).
 (() => {
   if (window.__flintProbe) return;
 
-  const t0 = performance.now();
-  let drewThisRaf = false;
-  let primaryCanvas = null;
+  // Times are performance.now(), which starts at the navigation.
+  let sampleQueued = false;
+  const canvases = new Set();
   let firstFrameMs = null;
-  const frames = [];
+  const ticks = [];
   const wasmMemories = new Set();
 
   // Track every WebAssembly.Memory created directly or exported from an instance.
@@ -45,28 +45,33 @@
       });
   }
 
-  // Wrap canvas draw calls to observe real frame draws without relying on player stats.
-  const DRAW_METHODS = ["drawArrays", "drawElements", "drawImage", "putImageData"];
+  // Wrap canvas draw calls to see the first frame without relying on player stats.
+  const DRAW_METHODS = [
+    "drawArrays", "drawElements", "drawArraysInstanced", "drawElementsInstanced",
+    "blitFramebuffer", "drawImage", "putImageData",
+  ];
   const wrappedCtx = new WeakSet();
   const origGetContext = HTMLCanvasElement.prototype.getContext;
   HTMLCanvasElement.prototype.getContext = function (type, attrs) {
     const ctx = origGetContext.call(this, type, attrs);
     if (ctx && !wrappedCtx.has(ctx)) {
       wrappedCtx.add(ctx);
-      if (this.width >= 64 || this.height >= 64 || !primaryCanvas) {
-        primaryCanvas = this;
-      }
       for (const name of DRAW_METHODS) {
-        if (typeof ctx[name] === "function") {
-          const orig = ctx[name];
-          ctx[name] = function (...a) {
-            drewThisRaf = true;
-            if (!primaryCanvas || (this.canvas && this.canvas.width * this.canvas.height > primaryCanvas.width * primaryCanvas.height)) {
-              primaryCanvas = this.canvas || primaryCanvas;
+        if (typeof ctx[name] !== "function") continue;
+        const orig = ctx[name];
+        ctx[name] = function (...a) {
+          // Only the canvas on the page shows frames; players also draw
+          // text and images on hidden ones.
+          if (this.canvas.isConnected) {
+            canvases.add(this.canvas);
+            // A WebGL canvas can be read until the task that drew it ends.
+            if (firstFrameMs === null && !sampleQueued) {
+              sampleQueued = true;
+              queueMicrotask(sampleFirstFrame);
             }
-            return orig.apply(this, a);
-          };
-        }
+          }
+          return orig.apply(this, a);
+        };
       }
     }
     return ctx;
@@ -103,33 +108,30 @@
     return false;
   }
 
+  // First frame: something other than one flat colour, still there 50 ms later.
   let nonSolidSince = null;
-  const origRaf = window.requestAnimationFrame.bind(window);
-  window.requestAnimationFrame = function (cb) {
-    return origRaf((ts) => {
-      drewThisRaf = false;
-      const before = performance.now();
-      try {
-        cb(ts);
-      } finally {
-        const now = performance.now();
-        const elapsed = now - t0;
-        const drew = drewThisRaf;
-        frames.push({ t: elapsed, dt: now - before, drew });
-        if (firstFrameMs === null && drew) {
-          const canvas = primaryCanvas || document.querySelector("canvas");
-          if (isNonSolid(canvas)) {
-            if (nonSolidSince === null) nonSolidSince = elapsed;
-            if (elapsed - nonSolidSince >= 50) {
-              firstFrameMs = elapsed;
-            }
-          } else {
-            nonSolidSince = null;
-          }
-        }
-      }
-    });
-  };
+  function sampleFirstFrame() {
+    sampleQueued = false;
+    if (firstFrameMs !== null) return;
+    let main = null;
+    for (const c of canvases) {
+      if (c.isConnected && (!main || c.width * c.height > main.width * main.height)) main = c;
+    }
+    if (!isNonSolid(main)) {
+      nonSolidSince = null;
+      return;
+    }
+    const now = performance.now();
+    nonSolidSince ??= now;
+    if (now - nonSolidSince >= 50) firstFrameMs = now;
+  }
+
+  // The time of every animation frame the page gets: a busy player delays them.
+  const raf = window.requestAnimationFrame.bind(window);
+  (function tick() {
+    ticks.push(performance.now());
+    raf(tick);
+  })();
 
   function sampleMemory() {
     let wasm = 0;
@@ -156,7 +158,7 @@
       if (cur > memPeakBytes) memPeakBytes = cur;
       return {
         firstFrameMs,
-        frames,
+        ticks,
         memPeakBytes,
         memSamples,
       };

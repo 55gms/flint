@@ -31,7 +31,6 @@ Each hosted game must be played through Flint on the release build for at least 
 - [ ] flash-thebindingofisaac: The Binding Of Issac, played by ___, date ___, notes
 - [ ] flash-whack_your_computer_12_ways: flash-whack_your_computer_12_ways, played by ___, date ___, notes
 - [ ] flash-whack-your-boss-24: Whack Your Boss, played by ___, date ___, notes
-- [ ] flash-whack-your-ex: Whack Your Ex, played by ___, date ___, notes
 - [ ] flash-worlds-hardest-game-2: Worlds Hardest Game 2, played by ___, date ___, notes
 - [ ] gunblood: Gunblood, played by ___, date ___, notes
 - [ ] henry-stickmin-breaking-the-bank: Henry Stickmin - Breaking The Bank, played by ___, date ___, notes

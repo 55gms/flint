@@ -6,3 +6,5 @@ web/pkg-avm1/
 loader/dist/
 bench/out/
 corpus/net/
+bench/.cdn/
+bench/perf/
