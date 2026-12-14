@@ -46,6 +46,7 @@ struct Shared {
     instances: HashMap<InstanceId, Inst>,
     next: InstanceId,
     muted: bool,
+    sound_started: bool,
 }
 
 /// The backend given to the player.
@@ -87,6 +88,19 @@ impl AudioControl {
             }
         }
     }
+
+    /// True once the game has started a sound while the AudioContext is still
+    /// suspended waiting for a user gesture.
+    pub fn needs_gesture(&self) -> bool {
+        self.0
+            .upgrade()
+            .and_then(|s| s.try_borrow().ok().map(|s| s.sound_started && s.ctx.state() == web_sys::AudioContextState::Suspended))
+            .unwrap_or(false)
+    }
+
+    pub fn is_muted(&self) -> bool {
+        self.0.upgrade().and_then(|s| s.try_borrow().ok().map(|s| s.muted)).unwrap_or(false)
+    }
 }
 
 impl WebAudio {
@@ -94,7 +108,15 @@ impl WebAudio {
         let ctx = web_sys::AudioContext::new().ok()?;
         let master = ctx.create_gain().ok()?;
         master.connect_with_audio_node(&ctx.destination()).ok()?;
-        let s = Rc::new(RefCell::new(Shared { ctx, master, sounds: Vec::new(), instances: HashMap::new(), next: 1, muted: false }));
+        let s = Rc::new(RefCell::new(Shared {
+            ctx,
+            master,
+            sounds: Vec::new(),
+            instances: HashMap::new(),
+            next: 1,
+            muted: false,
+            sound_started: false,
+        }));
         let c = AudioControl(Rc::downgrade(&s));
         Some((WebAudio(s), c))
     }
@@ -266,6 +288,7 @@ impl AudioBackend for WebAudio {
         if matches!(s.sounds.get(sound as usize), None | Some(Slot::Silent)) {
             return id;
         }
+        s.sound_started = true;
         let Ok(gain) = s.ctx.create_gain() else {
             return id;
         };

@@ -1,0 +1,208 @@
+.flint-root {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  background: #000;
+  overflow: hidden;
+  user-select: none;
+  -webkit-user-select: none;
+  font-family: Roboto, system-ui, -apple-system, sans-serif;
+  color: var(--site-text, #fff);
+}
+
+.flint-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  outline: none;
+}
+
+.flint-progress {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 4px;
+  background: rgba(255, 255, 255, 0.16);
+  pointer-events: none;
+  transition: opacity 0.2s ease;
+}
+
+.flint-progress[hidden] {
+  display: none;
+}
+
+.flint-progress-fill {
+  height: 100%;
+  width: 0%;
+  background: var(--site-accent, #f5b942);
+  transition: width 0.08s linear;
+}
+
+.flint-audio-gate {
+  position: absolute;
+  left: 50%;
+  bottom: 18px;
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 16px;
+  border: 1px solid var(--site-border, #353d49);
+  border-radius: 8px;
+  background: rgba(24, 31, 42, 0.92);
+  color: var(--site-text, #fff);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
+  z-index: 10;
+}
+
+.flint-audio-gate:hover {
+  background: var(--site-surface-3, #4a5f7a);
+  border-color: var(--site-accent, #f5b942);
+}
+
+.flint-audio-gate[hidden] {
+  display: none;
+}
+
+.flint-menu {
+  position: absolute;
+  min-width: 176px;
+  padding: 6px 0;
+  border: 1px solid var(--site-border, #353d49);
+  border-radius: 8px;
+  background: rgba(24, 31, 42, 0.97);
+  color: var(--site-text, #fff);
+  font-size: 13px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
+  z-index: 30;
+}
+
+.flint-menu[hidden] {
+  display: none;
+}
+
+.flint-menu-label {
+  padding: 5px 14px 3px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--site-muted, #b5cae0);
+}
+
+.flint-menu-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding: 7px 14px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.flint-menu-item:hover {
+  background: var(--site-surface-3, #4a5f7a);
+}
+
+.flint-menu-item[aria-checked="true"]::after {
+  content: "✓";
+  color: var(--site-accent, #f5b942);
+  font-weight: 700;
+}
+
+.flint-menu-sep {
+  height: 1px;
+  margin: 5px 0;
+  background: var(--site-border, #353d49);
+}
+
+.flint-overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgba(14, 19, 27, 0.92);
+  z-index: 40;
+}
+
+.flint-overlay[hidden] {
+  display: none;
+}
+
+.flint-card {
+  width: min(380px, 100%);
+  padding: 20px 22px;
+  border: 1px solid var(--site-border, #353d49);
+  border-radius: 8px;
+  background: #1c2432;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+  text-align: left;
+}
+
+.flint-card h2 {
+  margin: 0 0 8px;
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--site-text, #fff);
+}
+
+.flint-card p {
+  margin: 0 0 12px;
+  font-size: 13.5px;
+  line-height: 1.45;
+  color: var(--site-muted, #b5cae0);
+}
+
+.flint-card-meta {
+  font-size: 12px;
+  color: var(--site-muted, #b5cae0);
+  opacity: 0.85;
+}
+
+.flint-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.flint-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 7px 14px;
+  border: 1px solid var(--site-border, #353d49);
+  border-radius: 8px;
+  background: var(--site-button, #413d3d);
+  color: var(--site-text, #fff);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.flint-btn:hover {
+  background: var(--site-button-hover, #2f2b2b);
+}
+
+.flint-btn-primary {
+  border-color: var(--site-accent, #f5b942);
+  background: var(--site-accent, #f5b942);
+  color: var(--site-accent-text, #222);
+  font-weight: 700;
+}
+
+.flint-btn-primary:hover {
+  background: var(--site-accent-hover, #f8cd6b);
+}

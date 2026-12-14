@@ -2,5 +2,7 @@ target/
 corpus/*.swf
 node_modules/
 web/pkg/
+web/pkg-avm1/
+loader/dist/
 bench/out/
 corpus/net/

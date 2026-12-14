@@ -6,11 +6,13 @@
 
 mod audio;
 mod fetch;
+mod handle;
 mod images;
 mod input;
 mod storage;
 
 use std::cell::RefCell;
+use std::collections::HashMap;
 use std::rc::Rc;
 
 use flint_core::render::Viewport;
@@ -44,21 +46,28 @@ struct Inner {
     audio: Option<audio::AudioControl>,
     /// The hidden text area used while an input text field has focus.
     textarea: Option<web_sys::HtmlTextAreaElement>,
+    /// URL replacement map (`oldUrl -> replacementUrl`).
+    links: HashMap<String, String>,
+    /// Current quality setting (0 low, 1 medium, 2 high).
+    quality: u8,
+    /// Last reported audio-blocked state (for `flint:audioblocked` / `flint:audioresumed`).
+    audio_blocked: bool,
 }
 
 fn now() -> f64 {
     web_sys::window().and_then(|w| w.performance()).map(|p| p.now()).unwrap_or(0.0)
 }
 
-fn dispatch(canvas: &web_sys::HtmlCanvasElement, name: &str, detail: JsValue) {
+pub(crate) fn dispatch(canvas: &web_sys::HtmlCanvasElement, name: &str, detail: JsValue) {
     let init = web_sys::CustomEventInit::new();
+    init.set_bubbles(true);
     init.set_detail(&detail);
     if let Ok(ev) = web_sys::CustomEvent::new_with_event_init_dict(name, &init) {
         let _ = canvas.dispatch_event(&ev);
     }
 }
 
-fn obj(pairs: &[(&str, JsValue)]) -> JsValue {
+pub(crate) fn obj(pairs: &[(&str, JsValue)]) -> JsValue {
     let o = js_sys::Object::new();
     for (k, v) in pairs {
         let _ = js_sys::Reflect::set(&o, &(*k).into(), v);
@@ -165,9 +174,8 @@ pub(crate) fn handle_requests(inner: &Rc<RefCell<Inner>>, canvas: &web_sys::Html
                 });
             }
             Request::Navigate { url, .. } => {
-                if let Some(w) = web_sys::window() {
-                    let _ = w.open_with_url_and_target(&url, "_blank");
-                }
+                let links = inner.borrow().links.clone();
+                handle::navigate(&links, &url);
             }
             Request::FsCommand { command, args } => {
                 dispatch(canvas, "flint:fscommand", obj(&[("command", command.into()), ("args", args.into())]));
@@ -277,7 +285,9 @@ impl FlintPlayer {
             wall_clock: Some(wall),
             random: Some(random),
             fonts: true,
+            params: handle::read_params(opt("params")),
         });
+        let links = handle::read_links(opt("links"));
         player.attach_backend(Box::new(GlBackend::new(gl)));
         let audio = match audio::WebAudio::new() {
             Some((backend, control)) => {
@@ -305,6 +315,9 @@ impl FlintPlayer {
             font_base,
             audio,
             textarea: None,
+            links,
+            quality: 2,
+            audio_blocked: false,
         }));
         input::attach(&inner);
         let flush = storage::attach_flush(&inner);
@@ -317,14 +330,24 @@ impl FlintPlayer {
             if inner.borrow().destroyed {
                 return;
             }
-            let (first, reqs, canvas) = {
+            let (first, audio_change, reqs, canvas) = {
                 let mut i = inner.borrow_mut();
                 i.frame(ts);
                 let first = if std::mem::take(&mut i.first_frame_pending) { i.first_frame_ms } else { None };
-                (first, i.requests(), i.canvas.clone())
+                let blocked = i.audio.as_ref().is_some_and(|a| a.needs_gesture());
+                let audio_change = if blocked != i.audio_blocked {
+                    i.audio_blocked = blocked;
+                    Some(blocked)
+                } else {
+                    None
+                };
+                (first, audio_change, i.requests(), i.canvas.clone())
             };
             if let Some(ms) = first {
                 dispatch(&canvas, "flint:firstframe", obj(&[("ms", ms.into())]));
+            }
+            if let Some(blocked) = audio_change {
+                dispatch(&canvas, if blocked { "flint:audioblocked" } else { "flint:audioresumed" }, JsValue::NULL);
             }
             handle_requests(&inner, &canvas, reqs);
             input::sync_text_focus(&Rc::downgrade(&inner));
@@ -405,7 +428,9 @@ impl FlintPlayer {
 
     /// 0 low (no anti-aliasing), 1 medium, 2 high (4x MSAA for both).
     pub fn set_quality(&self, q: u8) {
-        self.inner.borrow_mut().player.set_quality(Quality::from_u8(q));
+        let mut i = self.inner.borrow_mut();
+        i.quality = q.min(2);
+        i.player.set_quality(Quality::from_u8(q));
     }
 
     /// Enable timing for the next interval, returning the top methods

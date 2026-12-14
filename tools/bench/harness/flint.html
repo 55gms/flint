@@ -3,32 +3,40 @@
 <head>
 <meta charset="utf-8">
 <title>flint bench</title>
-<style>html,body{margin:0;background:#000}canvas{display:block}</style>
+<style>html,body{margin:0;background:#000}#stage{display:block}</style>
 </head>
 <body>
-<canvas id="canvas"></canvas>
+<div id="stage"></div>
 <script type="module">
-// Bench harness: one Flint player at a fixed size. ?swf=&w=&h=
-import init, { FlintPlayer } from "/web/pkg/flint_web.js";
+// Bench harness: mounts one Flint player through flint.js at a fixed size.
+// ?swf=&w=&h=&bench=1&clock=page&plain=1&gameId=
+import { mount } from "/loader/dist/flint.js";
 const q = new URLSearchParams(location.search);
 const w = Number(q.get("w") || 800), h = Number(q.get("h") || 600);
-const canvas = document.getElementById("canvas");
-canvas.style.width = w + "px";
-canvas.style.height = h + "px";
-let player = null;
-const ready = new Promise((resolve, reject) => {
-  canvas.addEventListener("flint:firstframe", () => resolve(), { once: true });
-  canvas.addEventListener("flint:error", (e) => reject(new Error(e.detail.message)), { once: true });
-});
-window.__bench = { ready, frame: () => (player ? player.stats().frame : 0) };
-const { memory } = await init();
-window.__bench.wasmBytes = () => memory.buffer.byteLength;
-// ?bench=1 (set by capture.mjs) seeds Math.random and fixes the clock.
+const stage = document.getElementById("stage");
+stage.style.width = w + "px";
+stage.style.height = h + "px";
+// ?bench=1 (set by capture.mjs) seeds Math.random, fixes the clock and hides shell chrome.
 window.__flintBench = q.get("bench") === "1";
-// ?clock=page: play.mjs drives the page's clock, and the movie follows it.
-player = new FlintPlayer(canvas, { bench: window.__flintBench, pageClock: q.get("clock") === "page", plain: q.get("plain") === "1" });
-player.load(new URL(q.get("swf"), location.href).href);
-window.__player = player;
+const handle = mount(stage, {
+  swf: q.get("swf"),
+  gameId: q.get("gameId") || "",
+  bench: window.__flintBench,
+  pageClock: q.get("clock") === "page",
+  plain: q.get("plain") === "1",
+  fontBase: "/assets/fonts/",
+  engineBase: {
+    full: { glue: "/web/pkg/flint_web.js", wasm: "/web/pkg/flint_web_bg.wasm" },
+    avm1: { glue: "/web/pkg-avm1/flint_web.js", wasm: "/web/pkg-avm1/flint_web_bg.wasm" },
+  },
+});
+window.__bench = {
+  ready: handle.ready,
+  frame: () => (handle.player ? handle.player.stats().frame : 0),
+  wasmBytes: () => handle.wasmBytes(),
+};
+window.__flintHandle = handle;
+Object.defineProperty(window, "__player", { get: () => handle.player });
 </script>
 </body>
 </html>

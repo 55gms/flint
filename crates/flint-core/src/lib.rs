@@ -95,6 +95,9 @@ pub struct PlayerConfig {
     /// The page can load device fonts (`Request::LoadFont`): the first
     /// frame waits for them.
     pub fonts: bool,
+    /// FlashVars (`key`, `value`) exposed on `_root` (AVM1) and
+    /// `loaderInfo.parameters` (AVM2).
+    pub params: Vec<(String, String)>,
 }
 
 impl Default for PlayerConfig {
@@ -113,6 +116,7 @@ impl Default for PlayerConfig {
             wall_clock: None,
             random: None,
             fonts: false,
+            params: Vec::new(),
         }
     }
 }
@@ -662,6 +666,16 @@ impl Player {
             n.script.initialized = true;
         }
         self.started = true;
+        #[cfg(feature = "avm1")]
+        if !self.config.params.is_empty() {
+            if let Some(mut avm) = self.avm.take() {
+                let obj = avm.clip_object(self, avm::pack(root));
+                for (k, v) in &self.config.params {
+                    avm.define(obj, k, flint_avm1::Value::str(v), 0);
+                }
+                self.avm = Some(avm);
+            }
+        }
         self.run_scripts();
         self.sync_bound_fields();
         self.update_audio();

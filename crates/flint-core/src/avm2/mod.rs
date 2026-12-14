@@ -514,6 +514,9 @@ fn boot(p: &mut Player) {
     if let Some((_, q)) = url.split_once('?') {
         w.params = net::parse_query(q);
     }
+    for (k, v) in &p.config.params {
+        w.params.push((k.clone(), v.clone()));
+    }
     w.url = url;
     p.vm2 = Some(avm);
     p.with_vm(|cx| {
