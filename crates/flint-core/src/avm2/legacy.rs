@@ -126,6 +126,9 @@ fn run(p: &mut Player, i: usize, f: impl FnOnce(&mut Player)) {
         }
     }
     p.tree.mark_dirty(root);
+    if let Some(q) = parent {
+        p.tree.unsettle(q);
+    }
     p.as3 = Some(state);
 }
 

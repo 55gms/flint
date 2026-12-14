@@ -1246,7 +1246,7 @@ impl Drawer<'_> {
                 if stale {
                     self.emit(Command::DropCache(id));
                 }
-                if let Some(nm) = self.p.tree.get_mut(id) {
+                if let Some(nm) = self.p.tree.get_quietly(id) {
                     nm.dirty = false;
                     nm.cached = Some(sig);
                 }
@@ -1283,7 +1283,7 @@ impl Drawer<'_> {
 
     /// A clip's drawing API shape, registered again whenever it changed.
     fn drawing(&mut self, id: NodeId, m: &Matrix, cx: &ColorTransform) {
-        let Some(n) = self.p.tree.get_mut(id) else {
+        let Some(n) = self.p.tree.get_quietly(id) else {
             return;
         };
         let Some(d) = n.script.drawing.as_mut() else {

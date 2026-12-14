@@ -126,6 +126,12 @@ pub struct Node {
     /// Set when the node or anything under it changed since a cached layer
     /// of it was drawn.
     pub dirty: bool,
+    /// The AS3 frame cycle may have something to do in it or under it: any
+    /// change sets this here and on every ancestor, and the cycle clears it
+    /// where it finds nothing left.
+    pub unsettled: bool,
+    /// The button it is a state of, which has no link to a hidden one.
+    pub holder: Option<NodeId>,
     /// What its cached layer was drawn with: device matrix, colour
     /// transform and the player's image epoch.
     pub cached: Option<(Matrix, ColorTransform, u32)>,
@@ -171,6 +177,8 @@ impl Node {
             list: None,
             place_frame: 0,
             dirty: true,
+            unsettled: true,
+            holder: None,
             cached: None,
             script: ScriptState { button_state: BUTTON_UP, ..ScriptState::default() },
             text: None,
@@ -269,7 +277,26 @@ impl DisplayTree {
         s.node.as_ref()
     }
 
+    /// A node to change: the frame cycle will look at it again.
     pub fn get_mut(&mut self, id: NodeId) -> Option<&mut Node> {
+        self.unsettle(id);
+        self.get_quietly(id)
+    }
+
+    /// Notes that the frame cycle has to look at a node.
+    pub fn unsettle(&mut self, id: NodeId) {
+        let mut cur = Some(id);
+        while let Some(n) = cur.and_then(|c| self.get_quietly(c)) {
+            if n.unsettled {
+                break;
+            }
+            n.unsettled = true;
+            cur = n.parent.or(n.holder);
+        }
+    }
+
+    /// A node to change in ways the frame cycle does not care about.
+    pub fn get_quietly(&mut self, id: NodeId) -> Option<&mut Node> {
         let s = self.slots.get_mut(id.index as usize)?;
         if s.generation != id.generation {
             return None;
@@ -454,7 +481,7 @@ impl DisplayTree {
     pub fn mark_dirty(&mut self, id: NodeId) {
         let mut cur = Some(id);
         while let Some(c) = cur {
-            match self.get_mut(c) {
+            match self.get_quietly(c) {
                 Some(n) => {
                     n.dirty = true;
                     cur = n.parent;

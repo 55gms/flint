@@ -438,6 +438,10 @@ fn button_set(cx: &mut Cx, t: &Value, v: Option<&Value>, i: usize) -> Res<Value>
     if let Some(a) = p.a3m(id) {
         a.states[i] = new;
     }
+    if let Some(n) = new.and_then(|n| p.tree.get_mut(n)) {
+        n.holder = Some(id);
+    }
+    p.tree.unsettle(id);
     let state = match p.tree.get(id).map(|n| n.script.button_state) {
         Some(crate::display::BUTTON_OVER) => 1,
         Some(crate::display::BUTTON_DOWN) => 2,

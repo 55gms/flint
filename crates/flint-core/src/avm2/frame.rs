@@ -479,35 +479,106 @@ pub fn add_frame_script(cx: &mut Cx, id: NodeId, frame: u16, f: Option<ObjRef>) 
     }
 }
 
+impl Player {
+    /// Constructing this node and running its frame script would do nothing
+    /// until something about it changes (its children aside).
+    fn settled(&self, id: NodeId) -> bool {
+        let Some(n) = self.tree.get(id) else {
+            return true;
+        };
+        let a = n.script.as3.as_deref();
+        let has = a.is_some_and(|a| a.obj.is_some());
+        if a.is_some_and(|a| a.legacy) {
+            return has;
+        }
+        match n.kind {
+            NodeKind::Clip(c) => a.is_some_and(|a| {
+                has && c.frame != 0
+                    && (a.initialized || !a.by_script)
+                    && !a.constructing
+                    && !a.executing
+                    && a.goto.is_none()
+                    && (a.last_frame == c.frame || !a.scripts.iter().any(|s| s.0 == c.frame))
+            }),
+            NodeKind::Button(_) | NodeKind::EditText(_) => has,
+            NodeKind::Shape(_) | NodeKind::Morph(_) | NodeKind::Bitmap(_) | NodeKind::Text(_) => has || n.name.is_none(),
+        }
+    }
+
+    fn unsettled(&self, id: NodeId) -> bool {
+        self.tree.get(id).is_some_and(|n| n.unsettled)
+    }
+
+    fn states_of(&self, id: NodeId) -> impl Iterator<Item = NodeId> + use<> {
+        self.a3(id).map(|a| a.states).unwrap_or_default().into_iter().flatten()
+    }
+
+    /// Settles a button's hidden state, whose scripts do not run.
+    fn settle_hidden(&mut self, id: NodeId) -> bool {
+        if !self.unsettled(id) {
+            return true;
+        }
+        let under: Vec<NodeId> = self.tree.children(id).chain(self.states_of(id)).collect();
+        let mut ok = self.settled(id);
+        for k in under {
+            ok &= self.settle_hidden(k);
+        }
+        if let Some(n) = self.tree.get_quietly(id) {
+            n.unsettled = !ok;
+        }
+        ok
+    }
+}
+
+/// Runs the scripts waiting in a node and under it, and settles what has
+/// nothing left to do.
 fn frame_scripts(cx: &mut Cx, id: NodeId) {
-    let Some(n) = pl(cx).tree.get(id) else {
+    let Some(n) = pl(cx).tree.get_quietly(id) else {
         return;
     };
-    if n.script.as3.as_ref().is_some_and(|a| a.legacy) {
+    if !n.unsettled {
         return;
     }
-    match n.kind {
-        NodeKind::Clip(_) => local_scripts(cx, id),
-        NodeKind::Button(_) => {}
-        _ => return,
+    // Cleared first: a script that changes something in here sets it again.
+    n.unsettled = false;
+    let legacy = n.script.as3.as_ref().is_some_and(|a| a.legacy);
+    let kind = n.kind;
+    let mut ok = true;
+    if !legacy && matches!(kind, NodeKind::Clip(_) | NodeKind::Button(_)) {
+        if matches!(kind, NodeKind::Clip(_)) {
+            local_scripts(cx, id);
+        }
+        for k in kids(cx, id) {
+            frame_scripts(cx, k);
+        }
+        let p = pl(cx);
+        for s in p.states_of(id) {
+            if p.tree.get(s).is_some_and(|n| n.parent.is_none()) {
+                p.settle_hidden(s);
+            }
+            ok &= !p.unsettled(s);
+        }
+        ok &= !p.tree.children(id).any(|k| p.unsettled(k));
     }
-    for k in kids(cx, id) {
-        frame_scripts(cx, k);
+    let p = pl(cx);
+    if !ok || !p.settled(id) {
+        p.tree.unsettle(id);
     }
 }
 
 fn local_scripts(cx: &mut Cx, id: NodeId) {
-    let p = pl(cx);
-    let Some(a) = p.a3m(id) else {
+    let Some(a) = pl(cx).a3(id) else {
         return;
     };
     if let (Some(obj), true, false) = (a.obj, a.pending, a.executing) {
         let frame = a.queued_frame;
         if a.last_frame != frame {
             if let Some((_, f)) = a.scripts.iter().find(|s| s.0 == frame).copied() {
-                a.last_frame = frame;
-                a.pending = false;
-                a.executing = true;
+                if let Some(a) = pl(cx).a3m(id) {
+                    a.last_frame = frame;
+                    a.pending = false;
+                    a.executing = true;
+                }
                 cx.arm();
                 let r = super::rooted(cx, &[&Value::Obj(obj), &Value::Obj(f)], |cx| cx.call_value(&Value::Obj(f), &Value::Obj(obj), &[]));
                 if let Err(e) = r {
@@ -520,7 +591,10 @@ fn local_scripts(cx: &mut Cx, id: NodeId) {
         }
     }
     let p = pl(cx);
-    if let Some((f, play)) = p.a3m(id).filter(|a| !a.executing).and_then(|a| a.goto.take()) {
+    if !p.a3(id).is_some_and(|a| !a.executing && a.goto.is_some()) {
+        return;
+    }
+    if let Some((f, play)) = p.a3m(id).and_then(|a| a.goto.take()) {
         let old = p.swf_version_of(id) <= 9;
         goto_now(cx, id, f, play);
         if old {
@@ -533,7 +607,7 @@ fn local_scripts(cx: &mut Cx, id: NodeId) {
 
 /// Constructs what was placed, and notes the frame scripts to run.
 pub fn construct_frame(cx: &mut Cx, id: NodeId) {
-    let Some(n) = pl(cx).tree.get(id) else {
+    let Some(n) = pl(cx).tree.get(id).filter(|n| n.unsettled) else {
         return;
     };
     let has = n.script.as3.as_ref().is_some_and(|a| a.obj.is_some());
@@ -545,15 +619,17 @@ pub fn construct_frame(cx: &mut Cx, id: NodeId) {
     }
     match n.kind {
         NodeKind::Clip(c) => {
-            let a = n.script.as3.as_deref().cloned().unwrap_or_default();
+            let a = n.script.as3.as_deref();
+            let ready = a.is_none_or(|a| a.initialized || !a.by_script);
+            let constructing = a.is_some_and(|a| a.constructing);
             if c.frame == 0 {
                 return;
             }
             if !has {
                 construct(cx, id);
-            } else if a.initialized || !a.by_script {
+            } else if ready {
                 for k in kids(cx, id) {
-                    if pl(cx).obj(k).is_none() && (a.constructing || pl(cx).a3(k).is_some_and(|k| k.manual)) {
+                    if pl(cx).obj(k).is_none() && (constructing || pl(cx).a3(k).is_some_and(|k| k.manual)) {
                         continue;
                     }
                     construct_frame(cx, k);
@@ -804,6 +880,11 @@ pub fn build_states(cx: &mut Cx, id: NodeId) -> bool {
     }
     if let Some(a) = pl(cx).a3m(id) {
         a.states = states;
+    }
+    for s in states.into_iter().flatten() {
+        if let Some(n) = pl(cx).tree.get_mut(s) {
+            n.holder = Some(id);
+        }
     }
     true
 }
