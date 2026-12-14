@@ -166,6 +166,14 @@ function emit(target, name, detail) {
   target.dispatchEvent(new CustomEvent(name, { bubbles: true, detail }));
 }
 
+// Added to the address a game sees as its own, to skip an advert whose server
+// is gone. After a `#`, so saves keep their keys and the movie its location.
+const ADDRESS_SUFFIX = {
+  // Learn to Fly 3 shows no advert where its maker tested it. Only the
+  // preloader looks for this much of the path.
+  "learn-to-fly": "#file:///E|/Flash/",
+};
+
 export function mount(container, options = {}) {
   if (!container) throw new Error("Flint.mount: container is required");
 
@@ -176,7 +184,7 @@ export function mount(container, options = {}) {
   const gameId = options.gameId || "";
   const baseUrl = options.base || document.baseURI;
   const swfUrl = new URL(options.swf, baseUrl).href;
-  const movieUrl = options.movieUrl || swfUrl;
+  const movieUrl = options.movieUrl || swfUrl + (ADDRESS_SUFFIX[gameId] ?? "");
   const fontBase = options.fontBase
     ? new URL(options.fontBase, document.baseURI).href
     : new URL("./fonts/", import.meta.url).href;
