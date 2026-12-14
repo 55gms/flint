@@ -185,10 +185,17 @@ export function mount(container, options = {}) {
 
   let destroyed = false;
   let player = null;
+  // The player being made, so a retry meanwhile does not make another.
+  let playerPromise = null;
+  // Bytes received that no player has taken yet. They outlive a failed
+  // download: the retry asks only for what comes after them.
+  const pending = [];
   let wasmMemory = null;
   let activeAbort = null;
   let receivedBytes = 0;
   let totalBytes = 0;
+  // The whole file is here: a retry has only the engine left to fetch.
+  let downloaded = false;
   let desiredMuted = false;
   let desiredQuality = 2;
   let resolveReady;
@@ -230,8 +237,22 @@ export function mount(container, options = {}) {
     startStream(false);
   }
 
-  async function ensurePlayer(engineKind) {
-    if (player) return player;
+  function ensurePlayer(engineKind) {
+    if (!playerPromise) {
+      const made = createPlayer(engineKind);
+      playerPromise = made;
+      made.catch(() => {
+        if (playerPromise === made) playerPromise = null;
+      });
+    }
+    return playerPromise;
+  }
+
+  function feed() {
+    while (player && !destroyed && pending.length) player.push_bytes(pending.shift());
+  }
+
+  async function createPlayer(engineKind) {
     const { FlintPlayer, memory } = await loadEngine(engineKind, options.engineBase);
     if (destroyed) return null;
     wasmMemory = memory;
@@ -273,102 +294,12 @@ export function mount(container, options = {}) {
     activeAbort = ac;
 
     try {
-      const headers = {};
-      if (resume && receivedBytes > 0) {
-        headers.Range = `bytes=${receivedBytes}-`;
-      }
-      const res = await fetch(swfUrl, { headers, signal: ac.signal });
-      if (!res.ok) {
-        throw new Error(`HTTP ${res.status}`);
-      }
-
-      // If server ignored Range and returned 200 OK while resuming, restart cleanly.
-      if (resume && res.status === 200) {
-        receivedBytes = 0;
-        if (player) {
-          player.destroy();
-          player = null;
-        }
-      }
-
-      const contentRange = res.headers.get("Content-Range");
-      const contentLength = Number(res.headers.get("Content-Length") || 0);
-      if (contentRange) {
-        const m = /\/(\d+)$/.exec(contentRange);
-        if (m) totalBytes = Number(m[1]);
-      } else if (contentLength > 0) {
-        totalBytes = contentLength;
-      }
-
-      const reader = res.body?.getReader();
-      if (!reader) {
-        // Fallback for environments without ReadableStream body
-        const buf = new Uint8Array(await res.arrayBuffer());
-        receivedBytes += buf.byteLength;
-        shell.setProgress(receivedBytes, totalBytes || buf.byteLength);
-        const { engine } = await sniffSwf([buf]);
-        const p = await ensurePlayer(engine || "full");
-        if (!p || destroyed) return;
-        p.push_bytes(buf);
-        p.finish_load();
-        return;
-      }
-
-      const buffered = [];
-      let enginePromise = null;
-      let readyPlayer = resume ? player : null;
-      let chosen = Boolean(readyPlayer);
-
-      while (true) {
-        const { value, done } = await reader.read();
-        if (destroyed || ac.signal.aborted) {
-          reader.cancel().catch(() => {});
-          return;
-        }
-        if (value && value.byteLength) {
-          receivedBytes += value.byteLength;
-          if (readyPlayer) {
-            readyPlayer.push_bytes(value);
-          } else {
-            buffered.push(value);
-            if (!chosen) {
-              const sniff = await sniffSwf(buffered);
-              if (sniff.headerLen > 0 && totalBytes === 0) {
-                totalBytes = sniff.headerLen;
-              }
-              if (sniff.engine) {
-                chosen = true;
-                enginePromise = ensurePlayer(sniff.engine).then((p) => {
-                  if (!p || destroyed || ac.signal.aborted) return null;
-                  while (buffered.length) {
-                    p.push_bytes(buffered.shift());
-                  }
-                  readyPlayer = p;
-                  return p;
-                });
-                enginePromise.catch(() => {});
-              }
-            }
-          }
-          shell.setProgress(receivedBytes, totalBytes);
-        }
-        if (done) break;
-      }
-
-      if (!readyPlayer) {
-        const p = enginePromise
-          ? await enginePromise
-          : await ensurePlayer((await sniffSwf(buffered)).engine || "full");
-        if (!p || destroyed || ac.signal.aborted) return;
-        while (buffered.length) {
-          p.push_bytes(buffered.shift());
-        }
-        readyPlayer = p;
-      }
-
-      if (!destroyed && readyPlayer) {
-        readyPlayer.finish_load();
-      }
+      if (!downloaded) await download(resume, ac);
+      if (destroyed || ac.signal.aborted) return;
+      const p = await (playerPromise || ensurePlayer((await sniffSwf(pending)).engine || "full"));
+      if (!p || destroyed || ac.signal.aborted) return;
+      feed();
+      p.finish_load();
     } catch (err) {
       if (destroyed || ac.signal.aborted) return;
       const msg = String(err?.message || err || "Network error");
@@ -376,6 +307,79 @@ export function mount(container, options = {}) {
       emit(shell.root, "flint:error", { kind: "network", message: msg });
       if (!player) rejectReady(new Error(msg));
     }
+  }
+
+  // Reads the movie (the rest of it, to resume) into `pending`, and starts the
+  // player as soon as the file's start tells which engine it needs.
+  async function download(resume, ac) {
+    const headers = {};
+    if (resume && receivedBytes > 0) {
+      headers.Range = `bytes=${receivedBytes}-`;
+    }
+    const res = await fetch(swfUrl, { headers, signal: ac.signal });
+    if (!res.ok) {
+      throw new Error(`HTTP ${res.status}`);
+    }
+
+    // If server ignored Range and returned 200 OK while resuming, restart cleanly.
+    if (resume && res.status === 200) {
+      receivedBytes = 0;
+      pending.length = 0;
+      if (player) {
+        player.destroy();
+        player = null;
+        playerPromise = null;
+      }
+    }
+
+    const contentRange = res.headers.get("Content-Range");
+    const contentLength = Number(res.headers.get("Content-Length") || 0);
+    if (contentRange) {
+      const m = /\/(\d+)$/.exec(contentRange);
+      if (m) totalBytes = Number(m[1]);
+    } else if (contentLength > 0) {
+      totalBytes = contentLength;
+    }
+
+    const reader = res.body?.getReader();
+    if (!reader) {
+      // Fallback for environments without ReadableStream body
+      const buf = new Uint8Array(await res.arrayBuffer());
+      receivedBytes += buf.byteLength;
+      pending.push(buf);
+      shell.setProgress(receivedBytes, totalBytes || buf.byteLength);
+      downloaded = true;
+      return;
+    }
+
+    let chosen = Boolean(playerPromise);
+
+    while (true) {
+      const { value, done } = await reader.read();
+      if (destroyed || ac.signal.aborted) {
+        reader.cancel().catch(() => {});
+        return;
+      }
+      if (value && value.byteLength) {
+        receivedBytes += value.byteLength;
+        pending.push(value);
+        if (!chosen) {
+          const sniff = await sniffSwf(pending);
+          if (sniff.headerLen > 0 && totalBytes === 0) {
+            totalBytes = sniff.headerLen;
+          }
+          if (sniff.engine) {
+            chosen = true;
+            ensurePlayer(sniff.engine).then(feed).catch(() => {});
+          }
+        }
+        feed();
+        shell.setProgress(receivedBytes, totalBytes);
+      }
+      if (done) break;
+    }
+
+    downloaded = true;
   }
 
   return {
