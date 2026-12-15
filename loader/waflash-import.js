@@ -295,6 +295,12 @@ function readWaflashLocalStorage(storage) {
   return entries;
 }
 
+// One path segment; jsDelivr's "@<commit>" may differ between the two.
+function samePart(a, b) {
+  const pin = /@[0-9a-f]{7,40}$/i;
+  return a === b || a.replace(pin, "@") === b.replace(pin, "@");
+}
+
 // Infers (name, localPath) from a WAFlash key/path + TCSO header for this movie.
 function matchEntryToMovie(entry, movieUrl) {
   const parsed = parseTcso(entry.bytes);
@@ -305,35 +311,21 @@ function matchEntryToMovie(entry, movieUrl) {
   } catch {
     return null;
   }
-  const swfPath = u.pathname.replace(/^\/+|\/+$/g, "");
-  const swfName = swfPath.split("/").pop() || "";
-  const stripped = entry.sourceKey
+  const swfParts = u.pathname.split("/").filter(Boolean);
+  const parts = entry.sourceKey
     .replace(/^\/waflashso\/?/, "")
-    .replace(/\.sol$/i, "");
-
-  // Determine whether the WAFlash entry targets root localPath ("/") or SWF path.
-  const parts = stripped.split("/").filter(Boolean);
-  let localPath = null;
-  if (parts.length <= 1) {
-    // Bare name ("foo" or "/waflashso/foo.sol"): matches this game's SWF path.
-    localPath = null;
-  } else if (parts.length === 2 && (parts[0] === u.hostname || parts[0] === "localhost")) {
-    // Domain root ("<host>/<name>"): localPath = "/".
-    localPath = "/";
-  } else if (stripped.includes(swfName) || (swfPath && stripped.includes(swfPath))) {
-    localPath = null;
-  } else if (parts[0] === u.hostname || parts[0] === "localhost") {
-    // Prefix path under host: check if it is a prefix of swfPath.
-    const mid = parts.slice(1, -1).join("/");
-    if (!mid) {
-      localPath = "/";
-    } else if (swfPath === mid || swfPath.startsWith(mid + "/")) {
-      localPath = "/" + mid;
-    } else {
-      // Belongs to another SWF on the same host: skip.
-      return null;
-    }
-  }
+    .replace(/\.sol$/i, "")
+    .split("/")
+    .filter(Boolean);
+  // Only "<host>/<path>/<name>" can be told apart from another game's save:
+  // several games share a file name (swf.swf), so a bare name or a mere
+  // mention of the file name is not enough.
+  if (parts.length < 2 || (parts[0] !== u.hostname && parts[0] !== "localhost")) return null;
+  const dir = parts.slice(1, -1);
+  if (dir.length > swfParts.length || !dir.every((p, i) => samePart(p, swfParts[i]))) return null;
+  let localPath;
+  if (dir.length === swfParts.length) localPath = null; // the SWF's own path
+  else localPath = "/" + swfParts.slice(0, dir.length).join("/");
   return { name: parsed.name, localPath, parsed };
 }
 
