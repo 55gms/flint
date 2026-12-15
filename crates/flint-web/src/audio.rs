@@ -21,7 +21,8 @@ enum Slot {
 struct Inst {
     sound: SoundHandle,
     opts: StartOpts,
-    /// Context time the instance was asked to start.
+    /// Wall-clock seconds when the instance was asked to start: the context
+    /// clock stands still while the browser holds audio back.
     t0: f64,
     gain: web_sys::GainNode,
     pan: Option<web_sys::StereoPannerNode>,
@@ -57,15 +58,28 @@ pub struct WebAudio(Rc<RefCell<Shared>>);
 pub struct AudioControl(Weak<RefCell<Shared>>);
 
 impl AudioControl {
-    /// Browsers start audio contexts suspended until a user gesture.
+    /// Browsers start audio contexts suspended until a user gesture. Sounds
+    /// asked for meanwhile start once it runs, where they would have got to.
     pub fn resume(&self) {
-        if let Some(s) = self.0.upgrade() {
-            if let Ok(s) = s.try_borrow() {
-                if s.ctx.state() != web_sys::AudioContextState::Running {
-                    let _ = s.ctx.resume();
-                }
-            }
+        let Some(s) = self.0.upgrade() else { return };
+        let Ok(s) = s.try_borrow() else { return };
+        if s.ctx.state() == web_sys::AudioContextState::Running {
+            return;
         }
+        let Ok(promise) = s.ctx.resume() else { return };
+        let weak = self.0.clone();
+        wasm_bindgen_futures::spawn_local(async move {
+            if wasm_bindgen_futures::JsFuture::from(promise).await.is_err() {
+                return;
+            }
+            let Some(shared) = weak.upgrade() else { return };
+            let Ok(mut s) = shared.try_borrow_mut() else { return };
+            let waiting: Vec<InstanceId> =
+                s.instances.iter().filter(|(_, i)| i.src.is_none()).map(|(id, _)| *id).collect();
+            for id in waiting {
+                s.play(id, &weak);
+            }
+        });
     }
 
     pub fn suspend(&self) {
@@ -122,6 +136,10 @@ impl WebAudio {
     }
 }
 
+fn wall_now() -> f64 {
+    js_sys::Date::now() / 1000.0
+}
+
 fn sched(src: &web_sys::AudioBufferSourceNode) -> &web_sys::AudioScheduledSourceNode {
     src.as_ref()
 }
@@ -154,7 +172,7 @@ impl Shared {
         let Some(Slot::Ready(buf)) = self.sounds.get(inst.sound as usize) else {
             return;
         };
-        let late = (now - inst.t0).max(0.0);
+        let late = (wall_now() - inst.t0).max(0.0);
         let dur = buf.duration();
         let o = &inst.opts;
         let in_s = (o.in_ms / 1000.0).clamp(0.0, dur);
@@ -163,7 +181,14 @@ impl Shared {
         let loops = o.loops.max(1) as f64;
         let total = pass * loops;
         if pass <= 0.0 || late >= total {
-            self.instances.remove(&id);
+            if let Some(i) = self.instances.remove(&id) {
+                let _ = i.gain.disconnect();
+            }
+            return;
+        }
+        // Held back until the context runs (see `AudioControl::resume`):
+        // started now, every one would sound at once on the first click.
+        if self.ctx.state() != web_sys::AudioContextState::Running {
             return;
         }
         let Ok(src) = self.ctx.create_buffer_source() else {
@@ -300,7 +325,7 @@ impl AudioBackend for WebAudio {
         if !ok {
             return id;
         }
-        let inst = Inst { sound, opts: opts.clone(), t0: s.ctx.current_time(), gain, pan, src: None, _ended: None };
+        let inst = Inst { sound, opts: opts.clone(), t0: wall_now(), gain, pan, src: None, _ended: None };
         s.set_mix(&inst, opts.volume, opts.pan);
         s.instances.insert(id, inst);
         if matches!(s.sounds.get(sound as usize), Some(Slot::Ready(_))) {
