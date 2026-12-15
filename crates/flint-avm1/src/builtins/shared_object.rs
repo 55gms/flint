@@ -573,8 +573,10 @@ fn get_local(avm: &mut Avm1, h: &mut dyn Avm1Host, _: Value, args: &[Value]) -> 
     Ok(Value::Object(so))
 }
 
-/// Writes one SharedObject; false if storage refused it.
-fn flush_one(avm: &mut Avm1, h: &mut dyn Avm1Host, so: ObjRef) -> Res<bool> {
+/// Writes one SharedObject; false if storage refused it. Empty data removes
+/// the save only when the game flushes it itself (`may_remove`): the flush on
+/// page hide must not wipe a save that could not be read.
+fn flush_one(avm: &mut Avm1, h: &mut dyn Avm1Host, so: ObjRef, may_remove: bool) -> Res<bool> {
     let this = Value::Object(so);
     let Some(key) = key_of(avm, &this) else {
         return Ok(false);
@@ -584,7 +586,12 @@ fn flush_one(avm: &mut Avm1, h: &mut dyn Avm1Host, so: ObjRef) -> Res<bool> {
     };
     match encode_sol(avm, &key, data) {
         Some(bytes) => Ok(h.storage_set(&key, &base64_encode(&bytes))),
-        None => Ok(true),
+        None => {
+            if may_remove {
+                h.storage_remove(&key);
+            }
+            Ok(true)
+        }
     }
 }
 
@@ -595,7 +602,7 @@ fn flush(avm: &mut Avm1, h: &mut dyn Avm1Host, this: Value, _: &[Value]) -> Res<
     if key_of(avm, &this).is_none() {
         return Ok(Value::Undefined);
     }
-    Ok(Value::Bool(flush_one(avm, h, o)?))
+    Ok(Value::Bool(flush_one(avm, h, o, true)?))
 }
 
 fn clear(avm: &mut Avm1, h: &mut dyn Avm1Host, this: Value, _: &[Value]) -> Res<Value> {
@@ -635,7 +642,7 @@ impl Avm1 {
         let mut all: Vec<(String, ObjRef)> = self.shared_objects.iter().map(|(k, v)| (k.clone(), *v)).collect();
         all.sort();
         for (_, so) in all {
-            let _ = flush_one(self, h, so);
+            let _ = flush_one(self, h, so, false);
         }
     }
 }

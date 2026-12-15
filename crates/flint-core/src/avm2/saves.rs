@@ -63,11 +63,18 @@ fn key(cx: &mut Cx, t: &Value) -> Option<String> {
         .map(|(k, _)| k.clone())
 }
 fn write(cx: &mut Cx, t: &Value, _: &[Value]) -> Res<Value> {
+    store(cx, t, true)
+}
+// Only the game's own flush removes a save whose data is empty: the flush on
+// page hide must not wipe a save that could not be read.
+fn store(cx: &mut Cx, t: &Value, may_remove: bool) -> Res<Value> {
     if let Some(k) = key(cx, t) {
         let b = encode(cx, t, &k)?;
         let storage = &mut pl(cx).config.storage;
         if b.is_empty() {
-            storage.remove(&k)
+            if may_remove {
+                storage.remove(&k)
+            }
         } else if !storage.set(&k, &base64_encode(&b)) {
             return Err(cx.error("Error", 2130, "Unable to flush SharedObject."));
         }
@@ -79,7 +86,7 @@ pub(crate) fn flush(p: &mut Player) {
     p.with_vm(|cx| {
         let objs = st(cx).net.shared.values().copied().collect::<Vec<_>>();
         for o in objs {
-            if let Err(e) = write(cx, &o.into(), &[]) {
+            if let Err(e) = store(cx, &o.into(), false) {
                 report(cx, &e);
             }
         }
