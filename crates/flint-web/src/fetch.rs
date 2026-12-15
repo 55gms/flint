@@ -67,11 +67,13 @@ pub fn for_page(url: String) -> String {
     }
 }
 
-/// Fetches a GET or a POST with a form-encoded body.
+/// Fetches a GET or a POST with a form-encoded body. A movie asks without the
+/// site's cookies: a movie from anywhere must not act as the signed-in player.
 async fn request(url: &str, method: &str, body: Option<&str>) -> Result<web_sys::Response, String> {
     let window = web_sys::window().ok_or("no window")?;
     let init = web_sys::RequestInit::new();
     init.set_method(method);
+    init.set_credentials(web_sys::RequestCredentials::Omit);
     if let Some(b) = body {
         init.set_body(&JsValue::from_str(b));
         let headers = web_sys::Headers::new().map_err(err)?;
