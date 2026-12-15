@@ -35,17 +35,16 @@ Both storage locations store raw Flash `.sol` bytes:
 - **Target key**: `FlintPlayer.shared_object_key(movieUrl, name, localPath)` ->
   `<host>/<localPath>/<name>` (or `<host>/<swfPath>/<name>` when no local path
   is specified, and `<host>//<name>` when `localPath` is `"/"`).
-  - For IDBFS paths `"/waflashso/<rest>"`, strip `"/waflashso/"` and trailing
-    `".sol"`. Extract the SharedObject `name` from the TCSO header itself (and
-    infer `localPath` if the path contains a prefix of the SWF path, or `"/"`
-    when stored at domain root).
-  - For `localStorage` keys holding a JSON byte array starting with `[0, 191, ...]`:
-    read `name` from the TCSO header and infer `localPath` from the key segments
-    (defaulting to `"/"` if the key indicates root scope or `null` for SWF-path scope).
+  - A WAFlash path `"/waflashso/<host>/<dir>/<name>.sol"` (or a `localStorage`
+    key of the same shape) is imported only when `<host>` is this page's host
+    and `<dir>` is the SWF's own path (no local path) or one of its parent
+    folders (that folder as the local path). jsDelivr's `@<commit>` may differ.
+    Anything else, a bare `<name>` included, is skipped: several games share
+    the file name `swf.swf`, so it could be another game's save.
+  - The SharedObject `name` comes from the TCSO header.
 - **Target value**: Standard base64 encoding of the raw `.sol` bytes (identical to
   Ruffle's web storage and Flint's `flint-avm1`/`flint-core` SharedObject loader).
-  When a source entry is plain JSON rather than raw TCSO bytes, it is encoded
-  through `FlintPlayer.encode_shared_object(name, localPath, json)`.
+  Only raw TCSO bytes are imported.
 
 ## Non-destructive & conflict rules
 
@@ -56,5 +55,5 @@ Both storage locations store raw Flash `.sol` bytes:
 - If a Flint/Ruffle key already exists for the same target key, the two saves
   are never merged: a game progress reader (mirroring `55GMS/utils/saveProgress.js`
   rules for Papa's games, Plants vs. Zombies, and Learn to Fly 3) compares
-  progress metrics; if tied or undecidable, the newer timestamp wins (preserving
-  the existing Flint save when timestamps are equal or unknown).
+  progress metrics. The WAFlash save replaces it only when it is ahead; when
+  tied or undecidable the existing save is kept.
