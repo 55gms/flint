@@ -174,6 +174,12 @@ const ADDRESS_SUFFIX = {
   "learn-to-fly": "#file:///E|/Flash/",
 };
 
+// An address that already has a fragment is left as it is.
+function withAddressSuffix(url, gameId) {
+  if (!Object.hasOwn(ADDRESS_SUFFIX, gameId) || url.includes("#")) return url;
+  return url + ADDRESS_SUFFIX[gameId];
+}
+
 export function mount(container, options = {}) {
   if (!container) throw new Error("Flint.mount: container is required");
 
@@ -184,7 +190,7 @@ export function mount(container, options = {}) {
   const gameId = options.gameId || "";
   const baseUrl = options.base || document.baseURI;
   const swfUrl = new URL(options.swf, baseUrl).href;
-  const movieUrl = options.movieUrl || swfUrl + (ADDRESS_SUFFIX[gameId] ?? "");
+  const movieUrl = withAddressSuffix(options.movieUrl || swfUrl, gameId);
   const fontBase = options.fontBase
     ? new URL(options.fontBase, document.baseURI).href
     : new URL("./fonts/", import.meta.url).href;
