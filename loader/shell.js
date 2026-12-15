@@ -270,7 +270,9 @@ export function createShell(container, opts) {
 
   on(window, "blur", closeMenu);
 
+  let started = false;
   on(root, "flint:firstframe", () => {
+    started = true;
     progress.hidden = true;
   });
 
@@ -311,6 +313,8 @@ export function createShell(container, opts) {
 
   function hideError() {
     errOverlay.hidden = true;
+    // Try again: the download goes on, so show its progress again.
+    if (!bench && !started) progress.hidden = false;
   }
 
   function destroy() {
