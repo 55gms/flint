@@ -317,8 +317,19 @@ export function mount(container, options = {}) {
       if (destroyed || ac.signal.aborted) return;
       const p = await (playerPromise || ensurePlayer((await sniffSwf(pending)).engine || "full"));
       if (!p || destroyed || ac.signal.aborted) return;
-      feed();
-      p.finish_load();
+      try {
+        feed();
+      } catch (err) {
+        badMovie(err, true);
+        return;
+      }
+      try {
+        p.finish_load();
+      } catch (err) {
+        // finish_load has already put up the unsupported-swf error.
+        badMovie(err, false);
+        return;
+      }
     } catch (err) {
       if (destroyed || ac.signal.aborted) return;
       const msg = String(err?.message || err || "Network error");
@@ -326,6 +337,16 @@ export function mount(container, options = {}) {
       emit(shell.root, "flint:error", { kind: "network", message: msg });
       if (!player) rejectReady(new Error(msg));
     }
+  }
+
+  // The file itself is broken: fetching it again cannot help, so no Try again.
+  function badMovie(err, announce) {
+    const msg = String(err?.message || err || "This Flash file couldn't be loaded.");
+    if (announce) {
+      shell.showError("unsupported-swf", msg);
+      emit(shell.root, "flint:error", { kind: "unsupported-swf", message: msg });
+    }
+    rejectReady(new Error(msg));
   }
 
   // Reads the movie (the rest of it, to resume) into `pending`, and starts the
