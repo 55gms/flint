@@ -27,18 +27,36 @@ const SWALLOW_KEYS = new Set([
 ]);
 
 // The Flint mark (a flint shard striking a spark), traced from media/logo-mark.png.
-const MARK_SVG =
-  '<svg class="flint-splash-mark" viewBox="30 10 990 1000" aria-hidden="true">' +
-  '<path fill="#8a8894" d="M113 752 235 620 300 527 530 372 630 350 570 415 355 640Z"/>' +
-  '<path fill="#433f4d" d="M570 415 690 350 648 485 596 588 634 655 618 690 355 640Z"/>' +
-  '<path fill="#2e2933" d="M45 910 113 800 113 752 355 640 255 945 135 955Z"/>' +
-  '<path fill="#625d70" d="M355 640 618 690 605 728 505 830 445 905 325 1000 255 945Z"/>' +
-  '<path fill="#ff6a00" d="M565 420 735 268 765 300Z"/>' +
-  '<g class="flint-splash-spark">' +
-  '<path fill="#ff6a00" d="M826 20Q840 195 1005 212Q840 235 818 432Q795 235 593 215Q795 195 826 20Z"/>' +
-  '<path fill="#ffc400" d="M825 90Q836 202 935 212Q836 224 820 350Q805 224 680 215Q805 202 825 90Z"/>' +
-  '<path fill="#ffe08a" d="M824 160Q830 208 870 213Q830 218 821 270Q813 218 760 214Q813 208 824 160Z"/>' +
-  "</g></svg>";
+// The shard doubles as the progress bar: a dark copy underneath, the lit one
+// clipped to how much has come down. The spark strikes once the file is in.
+const SHARD = [
+  ["#8a8894", "M113 752 235 620 300 527 530 372 630 350 570 415 355 640Z"],
+  ["#433f4d", "M570 415 690 350 648 485 596 588 634 655 618 690 355 640Z"],
+  ["#2e2933", "M45 910 113 800 113 752 355 640 255 945 135 955Z"],
+  ["#625d70", "M355 640 618 690 605 728 505 830 445 905 325 1000 255 945Z"],
+];
+// The clip edge runs across the shard, from its base (bottom left) to the tip
+// the spark comes off: past REVEAL_0 it starts lighting, at REVEAL_1 it is lit.
+const REVEAL_0 = 60;
+const REVEAL_1 = 920;
+let markCount = 0;
+
+function markSvg() {
+  const id = `flint-clip-${++markCount}`;
+  const paths = () => SHARD.map(([c, d]) => `<path fill="${c}" d="${d}"/>`).join("");
+  return (
+    '<svg class="flint-splash-mark" viewBox="30 10 990 1000" aria-hidden="true">' +
+    `<clipPath id="${id}"><rect class="flint-splash-reveal" x="45" y="200" width="${REVEAL_0}" height="1600" transform="rotate(-45 45 1000)"/></clipPath>` +
+    `<g opacity=".2">${paths()}</g>` +
+    `<g clip-path="url(#${id})">${paths()}</g>` +
+    '<g class="flint-splash-spark">' +
+    '<path fill="#ff6a00" d="M565 420 735 268 765 300Z"/>' +
+    '<path fill="#ff6a00" d="M826 20Q840 195 1005 212Q840 235 818 432Q795 235 593 215Q795 195 826 20Z"/>' +
+    '<path fill="#ffc400" d="M825 90Q836 202 935 212Q836 224 820 350Q805 224 680 215Q805 202 825 90Z"/>' +
+    '<path fill="#ffe08a" d="M824 160Q830 208 870 213Q830 218 821 270Q813 218 760 214Q813 208 824 160Z"/>' +
+    "</g></svg>"
+  );
+}
 
 const MB = 1024 * 1024;
 
@@ -90,18 +108,13 @@ export function createShell(container, opts) {
   splash.setAttribute("aria-valuemin", "0");
   splash.setAttribute("aria-valuemax", "100");
   const splashInner = el("div", "flint-splash-inner");
-  const brand = el("div", "flint-splash-brand");
-  brand.innerHTML = MARK_SVG;
-  brand.appendChild(el("span", "flint-splash-word", "flint"));
-  const track = el("div", "flint-splash-track");
-  const progressFill = el("div", "flint-splash-fill");
-  track.appendChild(progressFill);
-  const stats = el("div", "flint-splash-stats");
-  const sizeText = el("span", "flint-splash-size", "Connecting");
-  const pctText = el("span", "flint-splash-pct");
-  stats.append(sizeText, pctText);
-  const statusText = el("div", "flint-splash-status", "Downloading game");
-  splashInner.append(brand, track, stats, statusText);
+  splashInner.innerHTML = markSvg();
+  const reveal = splashInner.querySelector(".flint-splash-reveal");
+  const readout = el("div", "flint-splash-readout");
+  const sizeText = el("span", "flint-splash-size");
+  const statusText = el("span", "flint-splash-rate");
+  readout.append(sizeText, statusText);
+  splashInner.appendChild(readout);
   splash.appendChild(splashInner);
   splash.dataset.state = "indeterminate";
   if (bench) splash.hidden = true;
@@ -321,7 +334,7 @@ export function createShell(container, opts) {
     started = true;
     if (splash.hidden) return;
     splash.dataset.state = "done";
-    progressFill.style.width = "100%";
+    setLit(100);
     splash.classList.add("flint-splash-out");
     setTimeout(() => {
       if (started) splash.hidden = true;
@@ -373,31 +386,30 @@ export function createShell(container, opts) {
       speedBytes = loaded;
     }
 
-    // Without a total (or past a wrong one) the bar sweeps and only the count moves.
+    // Without a total (or past a wrong one) the stone stays dark and only the count moves.
     const known = total > 0 && loaded <= total;
     const pct = known ? Math.max(0, Math.min(100, (loaded / total) * 100)) : 0;
-    progressFill.style.width = `${pct.toFixed(1)}%`;
+    if (splash.dataset.state === "starting") return;
+    setLit(pct);
     if (known) splash.setAttribute("aria-valuenow", String(Math.round(pct)));
     else splash.removeAttribute("aria-valuenow");
-    if (splash.dataset.state !== "starting") {
-      splash.dataset.state = known ? "loading" : "indeterminate";
-    }
-    pctText.textContent = known && !estimated ? `${Math.floor(pct)}%` : "";
+    splash.dataset.state = known ? "loading" : "indeterminate";
     sizeText.textContent =
-      known && !estimated ? `${fmtMB(loaded)} of ${fmtMB(total)}` : fmtMB(loaded);
-    if (splash.dataset.state !== "starting") {
-      statusText.textContent =
-        speed > 1024 ? `Downloading game · ${fmtRate(speed)}` : "Downloading game";
-    }
+      known && !estimated ? `${fmtMB(loaded)} / ${fmtMB(total)}` : fmtMB(loaded);
+    statusText.textContent = speed > 1024 ? fmtRate(speed) : "";
+  }
+
+  function setLit(pct) {
+    reveal.setAttribute("width", String(REVEAL_0 + ((REVEAL_1 - REVEAL_0) * pct) / 100));
   }
 
   // The file is all here; the engine is compiling or the movie is starting.
   function setStarting() {
     if (bench || started) return;
     splash.dataset.state = "starting";
-    progressFill.style.width = "100%";
-    pctText.textContent = "100%";
-    statusText.textContent = "Starting game";
+    setLit(100);
+    splash.setAttribute("aria-valuenow", "100");
+    statusText.textContent = "Starting";
   }
 
   function hideError() {

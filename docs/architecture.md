@@ -75,7 +75,7 @@ The browser player, built as a `cdylib` with `wasm-bindgen`. `FlintPlayer` owns 
 
 `loader/flint.js` (15 KB brotli budget) starts the SWF download, reads its first bytes (inflating a `CWS` prefix with `DecompressionStream` if needed) and checks the `FileAttributes` AS3 flag to pick an engine. The engine is fetched and compiled with `WebAssembly.compileStreaming` while the rest of the movie is still downloading, and the bytes already read are handed to the player through `begin_load` / `push_bytes` / `finish_load`, so the SWF is never fetched twice. If a download fails part way, Try again resumes it with a `Range` request.
 
-The loader also mounts the shell (`shell.js`, `shell.css`): the loading screen with the Flint mark and download progress in MB, the click-to-start-audio pill, the right-click menu (quality, mute, fullscreen, About), the error screens, and a key guard that stops arrow keys and Space from scrolling the page. On first run for a game it imports any existing WAFlash save ([`loader/WAFLASH-SAVES.md`](../loader/WAFLASH-SAVES.md)).
+The loader also mounts the shell (`shell.js`, `shell.css`): the loading screen (the Flint mark fills as the movie downloads and its spark strikes when it is in, with MB and speed under it), the click-to-start-audio pill, the right-click menu (quality, mute, fullscreen, About), the error screens, and a key guard that stops arrow keys and Space from scrolling the page. On first run for a game it imports any existing WAFlash save ([`loader/WAFLASH-SAVES.md`](../loader/WAFLASH-SAVES.md)).
 
 ## Saves
 
