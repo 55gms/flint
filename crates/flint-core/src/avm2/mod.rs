@@ -453,12 +453,18 @@ impl Host for Player {
     }
 }
 
-/// Reports an error nothing caught.
+/// Reports an error nothing caught. Timeouts and runaway recursion share
+/// AVM1's kinds: the page shows a stalled script, and only logs the rest.
 pub(crate) fn report(cx: &mut Cx, e: &Avm2Error) {
     let message = cx.describe_error(e);
+    let kind = match e {
+        Avm2Error::Timeout => "script-timeout",
+        Avm2Error::RecursionLimit => "script-recursion",
+        Avm2Error::Thrown(_) => "as3",
+    };
     if cx.avm.console_errors < 200 {
         cx.avm.console_errors += 1;
-        pl(cx).requests.push(Request::Error { kind: "as3".into(), message });
+        pl(cx).requests.push(Request::Error { kind: kind.into(), message });
     }
 }
 

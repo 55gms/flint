@@ -75,7 +75,7 @@ The player dispatches these on its canvas. They bubble, so you can listen on the
 | --- | --- | --- |
 | `flint:firstframe` | `{ ms }` | The first frame is on screen; `ms` is the time from the start of the load. |
 | `flint:loaded` | none | The whole SWF has arrived and been parsed. |
-| `flint:error` | `{ kind, message }` | Something went wrong. From the loader, `kind` is `webgl2`, `network` or `unsupported-swf`; from the movie, `script-timeout` or `script-recursion` (AVM1) or `as3` (an AS3 error nothing caught). The shell shows each one on its error screen. |
+| `flint:error` | `{ kind, message }` | Something went wrong. From the loader, `kind` is `webgl2`, `network`, `unsupported-swf` or `error` (the player could not be created); from the movie, `script-timeout`, `script-recursion` or `as3` (an AS3 error nothing caught). The shell puts up its error screen for the loader's kinds and `script-timeout`. The other two leave the movie playing, as in Flash Player, so the shell only logs them to the console. |
 | `flint:fscommand` | `{ command, args }` | The movie called `fscommand`. |
 | `flint:audioblocked` | none | The movie wants to play sound but the browser is waiting for a click or key press. |
 | `flint:audioresumed` | none | Sound is playing again. |
@@ -89,7 +89,7 @@ Around the canvas, `mount` adds a small user interface:
 - a thin loading bar along the bottom while the SWF downloads;
 - a "Click to play" button when a movie starts sound before the page has been clicked, since browsers keep audio off until then;
 - a right-click menu with quality, mute, fullscreen and an About box;
-- error screens with a short explanation, and a Try again button for network errors, which resumes the download where it stopped;
+- error screens when the movie cannot play, with a short explanation, and a Try again button for network errors, which resumes the download where it stopped (script errors the game did not catch only go to the console);
 - a key guard, so arrow keys, Space, Tab and Page Up/Down go to the game instead of scrolling the page.
 
 The error screen also has a Report link to `/?report=flint&game=<gameId>` on the same site, which is how 55GMS collects reports.

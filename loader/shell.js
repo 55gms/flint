@@ -8,6 +8,10 @@ const ERROR_TEXT = {
   "script-timeout": "This game's script stopped responding.",
 };
 
+// The errors that leave nothing to play. A script error the game did not
+// catch (`as3`, `script-recursion`) is only logged: Flash Player plays on.
+const SCREEN_KINDS = new Set(["webgl2", "network", "unsupported-swf", "script-timeout", "error"]);
+
 const SWALLOW_KEYS = new Set([
   "ArrowUp",
   "ArrowDown",
@@ -286,7 +290,9 @@ export function createShell(container, opts) {
 
   on(root, "flint:error", (e) => {
     const d = e.detail || {};
-    showError(d.kind || "error", d.message || "");
+    const kind = d.kind || "error";
+    if (SCREEN_KINDS.has(kind)) showError(kind, d.message || "");
+    else console.warn(`flint: ${kind}: ${d.message || ""}`);
   });
 
   function showError(kind, detailMessage) {
