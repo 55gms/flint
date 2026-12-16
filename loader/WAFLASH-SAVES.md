@@ -50,8 +50,10 @@ Both storage locations store raw Flash `.sol` bytes:
 
 - Original WAFlash `localStorage` entries and `"/waflashso"` IndexedDB records
   are **never** modified or deleted.
-- Import runs at most once per game, gated by `localStorage` key
-  `flint:imported:<gameId>` = ISO-8601 timestamp.
+- Import runs once per game, gated by `localStorage` key
+  `flint:imported:<gameId>` = ISO-8601 timestamp. The key is written only when
+  the `"/waflashso"` database was read in full (or does not exist), so a failed
+  read is tried again on the next start.
 - If a Flint/Ruffle key already exists for the same target key, the two saves
   are never merged: a game progress reader (mirroring `55GMS/utils/saveProgress.js`
   rules for Papa's games, Plants vs. Zombies, and Learn to Fly 3) compares

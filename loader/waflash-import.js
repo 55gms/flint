@@ -212,14 +212,18 @@ function resolveKey(helpers, movieUrl, name, localPath) {
 }
 
 // Reads all .sol files from WAFlash's IndexedDB ("/waflashso" / "FILE_DATA").
+// `complete` is false when the database could not be read in full, so the
+// import is tried again next time; a database that does not exist is read.
 function readWaflashIdb() {
-  if (typeof indexedDB === "undefined") return Promise.resolve([]);
+  if (typeof indexedDB === "undefined") return Promise.resolve({ entries: [], complete: true });
   return new Promise((resolve) => {
+    const entries = [];
+    const done = (complete) => resolve({ entries, complete });
     let req;
     try {
       req = indexedDB.open(WAFLASH_DB);
     } catch {
-      resolve([]);
+      done(false);
       return;
     }
     let created = false;
@@ -230,24 +234,24 @@ function readWaflashIdb() {
         req.transaction.abort();
       } catch {}
     };
-    req.onerror = () => resolve([]);
+    // Aborting the upgrade above also lands here: nothing to read then.
+    req.onerror = () => done(created);
     req.onsuccess = () => {
       const db = req.result;
       if (created || !db.objectStoreNames.contains(WAFLASH_STORE)) {
         db.close();
-        resolve([]);
+        done(true);
         return;
       }
       try {
         const tx = db.transaction([WAFLASH_STORE], "readonly");
         const store = tx.objectStore(WAFLASH_STORE);
-        const entries = [];
         const cur = store.openCursor();
         cur.onsuccess = (e) => {
           const c = e.target.result;
           if (!c) {
             db.close();
-            resolve(entries);
+            done(true);
             return;
           }
           const rec = c.value;
@@ -262,11 +266,11 @@ function readWaflashIdb() {
         };
         cur.onerror = () => {
           db.close();
-          resolve(entries);
+          done(false);
         };
       } catch {
         db.close();
-        resolve([]);
+        done(false);
       }
     };
   });
@@ -348,9 +352,9 @@ export async function importWaflashSaves(gameId, movieUrl, helpers = {}) {
   let skipped = 0;
 
   try {
-    const idbEntries = await readWaflashIdb();
+    const idb = await readWaflashIdb();
     const lsEntries = readWaflashLocalStorage(storage);
-    const all = [...idbEntries, ...lsEntries];
+    const all = [...idb.entries, ...lsEntries];
 
     for (const entry of all) {
       const matched = matchEntryToMovie(entry, movieUrl);
@@ -383,7 +387,9 @@ export async function importWaflashSaves(gameId, movieUrl, helpers = {}) {
       imported++;
     }
 
-    storage.setItem(marker, new Date().toISOString());
+    // Done for good only once WAFlash's database was read in full; a save
+    // imported now is not imported twice (it is no further along then).
+    if (idb.complete) storage.setItem(marker, new Date().toISOString());
   } catch {
     // Storage quota or restricted frame: never block game launch.
   }
