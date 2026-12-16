@@ -20,8 +20,8 @@
 //! notice shall be included in all copies or substantial portions of the
 //! Software. THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND.
 //!
-//! Changes for Flint: a small bit reader replaces bitstream-io and a direct
-//! IMDCT with a precomputed cosine table replaces rustdct; whole buffers are
+//! Changes for Flint: a small bit reader replaces bitstream-io and an IMDCT
+//! through a DCT-IV and a 64-point FFT replaces rustdct; whole buffers are
 //! decoded at once.
 
 use std::sync::OnceLock;
@@ -45,33 +45,100 @@ struct Bits<'a> {
 }
 
 impl Bits<'_> {
+    /// `n` (at most 25) bits; past the end reads zeros.
     fn read(&mut self, n: u32) -> u32 {
-        let mut v = 0;
-        for i in 0..n {
-            let byte = self.data.get((self.pos / 8) as usize).copied().unwrap_or(0);
-            let bit = (byte >> (self.pos % 8)) & 1;
-            v |= (bit as u32) << i;
-            self.pos += 1;
+        let at = (self.pos / 8) as usize;
+        let mut w = [0u8; 4];
+        for (i, b) in w.iter_mut().enumerate() {
+            *b = self.data.get(at + i).copied().unwrap_or(0);
         }
+        let v = (u32::from_le_bytes(w) >> (self.pos % 8)) & ((1u32 << n) - 1);
+        self.pos += n;
         v
     }
 }
 
-/// cos(π/N (n + 1/2 + N/2)(k + 1/2)) · window[n], for n < 2N, k < N.
-fn imdct_table() -> &'static [f32] {
-    static T: OnceLock<Vec<f32>> = OnceLock::new();
+/// The IMDCT's precomputed factors: the sine window (with the decoder's
+/// 1/8 scale), the DCT-IV's pre- and post-twiddles and the FFT's.
+struct Imdct {
+    window: [f32; SAMPLES],
+    pre: [(f32, f32); BUF_LEN / 2],
+    post: [(f32, f32); BUF_LEN / 2],
+    fft: [(f32, f32); BUF_LEN / 4],
+}
+
+fn imdct() -> &'static Imdct {
+    static T: OnceLock<Imdct> = OnceLock::new();
     T.get_or_init(|| {
-        let n_half = BUF_LEN as f64;
-        let mut t = Vec::with_capacity(SAMPLES * BUF_LEN);
-        for n in 0..SAMPLES {
-            let w = ((n as f64 + 0.5) / 128.0 * std::f64::consts::FRAC_PI_2).sin() / 8.0;
-            for k in 0..BUF_LEN {
-                let a = std::f64::consts::PI / n_half * (n as f64 + 0.5 + n_half / 2.0) * (k as f64 + 0.5);
-                t.push((a.cos() * w) as f32);
-            }
+        use std::f64::consts::PI;
+        let n = BUF_LEN as f64;
+        let mut t = Imdct { window: [0.0; SAMPLES], pre: [(0.0, 0.0); BUF_LEN / 2], post: [(0.0, 0.0); BUF_LEN / 2], fft: [(0.0, 0.0); BUF_LEN / 4] };
+        for (i, w) in t.window.iter_mut().enumerate() {
+            *w = (((i as f64 + 0.5) / 128.0 * PI / 2.0).sin() / 8.0) as f32;
+        }
+        for k in 0..BUF_LEN / 2 {
+            let a = -PI * (4.0 * k as f64 + 1.0) / (4.0 * n);
+            t.pre[k] = (a.cos() as f32, a.sin() as f32);
+            let b = -PI * k as f64 / n;
+            t.post[k] = (b.cos() as f32, b.sin() as f32);
+        }
+        for (k, f) in t.fft.iter_mut().enumerate() {
+            let a = -2.0 * PI * k as f64 / (n / 2.0);
+            *f = (a.cos() as f32, a.sin() as f32);
         }
         t
     })
+}
+
+/// In-place radix-2 FFT of `BUF_LEN / 2` points.
+fn fft(re: &mut [f32; BUF_LEN / 2], im: &mut [f32; BUF_LEN / 2], tw: &[(f32, f32); BUF_LEN / 4]) {
+    const N: usize = BUF_LEN / 2;
+    let bits = N.trailing_zeros();
+    for i in 0..N {
+        let j = i.reverse_bits() >> (usize::BITS - bits);
+        if j > i {
+            re.swap(i, j);
+            im.swap(i, j);
+        }
+    }
+    let mut len = 2;
+    while len <= N {
+        let step = N / len;
+        for start in (0..N).step_by(len) {
+            for k in 0..len / 2 {
+                let (c, s) = tw[k * step];
+                let (a, b) = (start + k, start + k + len / 2);
+                let (xr, xi) = (re[b] * c - im[b] * s, re[b] * s + im[b] * c);
+                re[b] = re[a] - xr;
+                im[b] = im[a] - xi;
+                re[a] += xr;
+                im[a] += xi;
+            }
+        }
+        len *= 2;
+    }
+}
+
+/// DCT-IV of `BUF_LEN` coefficients, through a half-length complex FFT:
+/// u[m] = Σ x[k] cos(π/N (m + 1/2)(k + 1/2)).
+fn dct4(x: &[f32; BUF_LEN], t: &Imdct) -> [f32; BUF_LEN] {
+    const H: usize = BUF_LEN / 2;
+    let (mut re, mut im) = ([0f32; H], [0f32; H]);
+    for k in 0..H {
+        let (a, b) = (x[2 * k], x[BUF_LEN - 1 - 2 * k]);
+        let (c, s) = t.pre[k];
+        re[k] = a * c - b * s;
+        im[k] = a * s + b * c;
+    }
+    fft(&mut re, &mut im, &t.fft);
+    let mut u = [0f32; BUF_LEN];
+    for k in 0..H {
+        let (c, s) = t.post[k];
+        let (yr, yi) = (re[k] * c - im[k] * s, re[k] * s + im[k] * c);
+        u[2 * k] = yr;
+        u[BUF_LEN - 1 - 2 * k] = -yi;
+    }
+    u
 }
 
 /// Decodes whole 64-byte blocks (256 mono samples each) to samples in
@@ -216,7 +283,7 @@ fn decode_block(block: &[u8], state: &mut [f32; BUF_LEN]) -> [f32; SAMPLES] {
         bits
     };
 
-    let table = imdct_table();
+    let t = imdct();
     let mut samples = [0f32; SAMPLES];
     for half in 0..2 {
         let mut r = Bits { data: block, pos: HEADER_BITS + half as u32 * DETAIL_BITS as u32 };
@@ -232,12 +299,21 @@ fn decode_block(block: &[u8], state: &mut [f32; BUF_LEN]) -> [f32; SAMPLES] {
             };
             input[j] = q * pows[j];
         }
-        // Overlap-add: the first half gets the previous block's tail.
+        // The IMDCT's 2N outputs are the DCT-IV's N, shifted by N/2 and
+        // mirrored: y[n] = U(n + N/2), U(m) = u[m], -u[2N-1-m], -u[m-2N].
+        let u = dct4(&input, t);
         let out = &mut samples[half * BUF_LEN..(half + 1) * BUF_LEN];
         out.copy_from_slice(state);
         for n in 0..SAMPLES {
-            let row = &table[n * BUF_LEN..(n + 1) * BUF_LEN];
-            let v: f32 = row.iter().zip(input.iter()).map(|(c, x)| c * x).sum();
+            let m = n + BUF_LEN / 2;
+            let v = if m < BUF_LEN {
+                u[m]
+            } else if m < 2 * BUF_LEN {
+                -u[2 * BUF_LEN - 1 - m]
+            } else {
+                -u[m - 2 * BUF_LEN]
+            } * t.window[n];
+            // Overlap-add: the first half gets the previous block's tail.
             if n < BUF_LEN {
                 out[n] += v;
             } else {
