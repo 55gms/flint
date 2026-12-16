@@ -17,26 +17,182 @@
   outline: none;
 }
 
-.flint-progress {
+/* Loading screen. Sizes follow the player's box, so it fits a 320px embed
+   as well as a fullscreen one. */
+.flint-splash {
   position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: 4px;
-  background: rgba(255, 255, 255, 0.16);
-  pointer-events: none;
-  transition: opacity 0.2s ease;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  container-type: size;
+  background:
+    radial-gradient(60% 55% at 50% 42%, rgba(255, 122, 24, 0.13), transparent 70%),
+    radial-gradient(120% 90% at 50% 110%, #2a2830, transparent 60%),
+    #151418;
+  color: #f4f2f7;
+  transition: opacity 0.35s ease, visibility 0.35s;
 }
 
-.flint-progress[hidden] {
+.flint-splash[hidden] {
   display: none;
 }
 
-.flint-progress-fill {
+.flint-splash-out {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.flint-splash-inner {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: min(300px, 78%);
+  width: clamp(180px, 62cqw, 320px);
+  transition: transform 0.35s ease;
+}
+
+.flint-splash-out .flint-splash-inner {
+  transform: scale(1.04);
+}
+
+.flint-splash-brand {
+  display: flex;
+  align-items: center;
+  gap: 0.12em;
+  margin-bottom: 0.55em;
+  font-size: 40px;
+  font-size: clamp(26px, 13cqmin, 54px);
+  animation: flint-rise 0.5s ease both;
+}
+
+.flint-splash-mark {
+  width: 1.9em;
+  height: 1.9em;
+  margin: -0.3em 0 -0.15em -0.2em;
+  overflow: visible;
+  filter: drop-shadow(0 0.08em 0.2em rgba(0, 0, 0, 0.5));
+}
+
+.flint-splash-spark {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: flint-spark 1.6s ease-in-out infinite;
+}
+
+.flint-splash-word {
+  font-weight: 800;
+  letter-spacing: -0.045em;
+  line-height: 1;
+  padding-bottom: 0.06em;
+}
+
+.flint-splash-track {
+  position: relative;
+  width: 100%;
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.09);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.45);
+  overflow: hidden;
+  animation: flint-rise 0.5s 0.06s ease both;
+}
+
+.flint-splash-fill {
+  position: relative;
   height: 100%;
   width: 0%;
-  background: var(--site-accent, #f5b942);
-  transition: width 0.08s linear;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #ff6a00, #ffb020 70%, #ffe08a);
+  box-shadow: 0 0 10px rgba(255, 140, 30, 0.65);
+  transition: width 0.25s ease-out;
+}
+
+/* A glint that runs along the filled part while bytes are arriving. */
+.flint-splash-fill::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.55), transparent);
+  background-size: 60px 100%;
+  background-repeat: no-repeat;
+  animation: flint-glint 1.3s linear infinite;
+}
+
+.flint-splash[data-state="indeterminate"] .flint-splash-fill {
+  width: 35% !important;
+  animation: flint-sweep 1.2s ease-in-out infinite;
+}
+
+.flint-splash[data-state="starting"] .flint-splash-fill {
+  animation: flint-pulse 1s ease-in-out infinite;
+}
+
+.flint-splash-stats {
+  display: flex;
+  justify-content: space-between;
+  width: 100%;
+  margin-top: 9px;
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+  animation: flint-rise 0.5s 0.12s ease both;
+}
+
+.flint-splash-size {
+  color: #f4f2f7;
+  font-weight: 600;
+}
+
+.flint-splash-pct {
+  color: #ffb020;
+  font-weight: 700;
+}
+
+.flint-splash-status {
+  margin-top: 3px;
+  align-self: flex-start;
+  font-size: 11.5px;
+  color: #9a96a6;
+  font-variant-numeric: tabular-nums;
+  animation: flint-rise 0.5s 0.12s ease both;
+}
+
+@keyframes flint-spark {
+  0%, 100% { transform: scale(1) rotate(0deg); opacity: 1; }
+  50% { transform: scale(0.82) rotate(12deg); opacity: 0.85; }
+}
+
+@keyframes flint-glint {
+  from { background-position: -60px 0; }
+  to { background-position: calc(100% + 60px) 0; }
+}
+
+@keyframes flint-sweep {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(290%); }
+}
+
+@keyframes flint-pulse {
+  50% { opacity: 0.6; }
+}
+
+@keyframes flint-rise {
+  from { opacity: 0; transform: translateY(6px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .flint-splash *,
+  .flint-splash *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+@container (max-height: 200px) {
+  .flint-splash-brand { margin-bottom: 0.4em; }
+  .flint-splash-status { display: none; }
 }
 
 .flint-audio-gate {

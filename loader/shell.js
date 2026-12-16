@@ -1,4 +1,4 @@
-// 55GMS shell UI around the Flint canvas: progress bar, focus/key guard,
+// 55GMS shell UI around the Flint canvas: loading screen, focus/key guard,
 // audio gesture pill, right-click context menu, error screen and About modal.
 
 const ERROR_TEXT = {
@@ -25,6 +25,31 @@ const SWALLOW_KEYS = new Set([
   "Home",
   "End",
 ]);
+
+// The Flint mark (a flint shard striking a spark), traced from media/logo-mark.png.
+const MARK_SVG =
+  '<svg class="flint-splash-mark" viewBox="30 10 990 1000" aria-hidden="true">' +
+  '<path fill="#8a8894" d="M113 752 235 620 300 527 530 372 630 350 570 415 355 640Z"/>' +
+  '<path fill="#433f4d" d="M570 415 690 350 648 485 596 588 634 655 618 690 355 640Z"/>' +
+  '<path fill="#2e2933" d="M45 910 113 800 113 752 355 640 255 945 135 955Z"/>' +
+  '<path fill="#625d70" d="M355 640 618 690 605 728 505 830 445 905 325 1000 255 945Z"/>' +
+  '<path fill="#ff6a00" d="M565 420 735 268 765 300Z"/>' +
+  '<g class="flint-splash-spark">' +
+  '<path fill="#ff6a00" d="M826 20Q840 195 1005 212Q840 235 818 432Q795 235 593 215Q795 195 826 20Z"/>' +
+  '<path fill="#ffc400" d="M825 90Q836 202 935 212Q836 224 820 350Q805 224 680 215Q805 202 825 90Z"/>' +
+  '<path fill="#ffe08a" d="M824 160Q830 208 870 213Q830 218 821 270Q813 218 760 214Q813 208 824 160Z"/>' +
+  "</g></svg>";
+
+const MB = 1024 * 1024;
+
+function fmtMB(bytes) {
+  const mb = bytes / MB;
+  return `${mb < 100 ? mb.toFixed(1) : Math.round(mb)} MB`;
+}
+
+function fmtRate(bytesPerSec) {
+  return bytesPerSec < MB ? `${Math.round(bytesPerSec / 1024)} KB/s` : `${fmtMB(bytesPerSec)}/s`;
+}
 
 function el(tag, cls, text) {
   const n = document.createElement(tag);
@@ -58,12 +83,29 @@ export function createShell(container, opts) {
   canvas.tabIndex = 0;
   root.appendChild(canvas);
 
-  // Progress bar
-  const progress = el("div", "flint-progress");
-  const progressFill = el("div", "flint-progress-fill");
-  progress.appendChild(progressFill);
-  if (bench) progress.hidden = true;
-  root.appendChild(progress);
+  // Loading screen: the mark, a progress bar and how much has come down.
+  const splash = el("div", "flint-splash");
+  splash.setAttribute("role", "progressbar");
+  splash.setAttribute("aria-label", "Loading game");
+  splash.setAttribute("aria-valuemin", "0");
+  splash.setAttribute("aria-valuemax", "100");
+  const splashInner = el("div", "flint-splash-inner");
+  const brand = el("div", "flint-splash-brand");
+  brand.innerHTML = MARK_SVG;
+  brand.appendChild(el("span", "flint-splash-word", "flint"));
+  const track = el("div", "flint-splash-track");
+  const progressFill = el("div", "flint-splash-fill");
+  track.appendChild(progressFill);
+  const stats = el("div", "flint-splash-stats");
+  const sizeText = el("span", "flint-splash-size", "Connecting");
+  const pctText = el("span", "flint-splash-pct");
+  stats.append(sizeText, pctText);
+  const statusText = el("div", "flint-splash-status", "Downloading game");
+  splashInner.append(brand, track, stats, statusText);
+  splash.appendChild(splashInner);
+  splash.dataset.state = "indeterminate";
+  if (bench) splash.hidden = true;
+  root.appendChild(splash);
 
   // Audio gesture overlay (shown only when AudioContext is suspended and game started sound)
   const audioBtn = el("button", "flint-audio-gate", "Click to play");
@@ -277,7 +319,13 @@ export function createShell(container, opts) {
   let started = false;
   on(root, "flint:firstframe", () => {
     started = true;
-    progress.hidden = true;
+    if (splash.hidden) return;
+    splash.dataset.state = "done";
+    progressFill.style.width = "100%";
+    splash.classList.add("flint-splash-out");
+    setTimeout(() => {
+      if (started) splash.hidden = true;
+    }, 400);
   });
 
   on(root, "flint:audioblocked", () => {
@@ -302,25 +350,60 @@ export function createShell(container, opts) {
     errMeta.hidden = !gameId;
     retryBtn.hidden = kind !== "network" || !onRetry;
     errOverlay.hidden = false;
-    progress.hidden = true;
+    splash.hidden = true;
   }
 
-  function setProgress(loaded, total) {
-    if (bench || progress.hidden) return;
-    if (total > 0) {
-      const pct = Math.max(0, Math.min(100, (loaded / total) * 100));
-      progressFill.style.width = `${pct.toFixed(1)}%`;
-    } else if (loaded > 0) {
-      // Unknown total: show indeterminate progress smoothly approaching 85%.
-      const pct = Math.min(85, 100 * (1 - Math.exp(-loaded / 512000)));
-      progressFill.style.width = `${pct.toFixed(1)}%`;
+  // Download speed, smoothed so the number does not jitter between chunks.
+  let speedAt = 0;
+  let speedBytes = 0;
+  let speed = 0;
+
+  // `estimated`: the total is a guess (the SWF header's uncompressed length),
+  // so the bar uses it but the text does not promise it.
+  function setProgress(loaded, total, estimated = false) {
+    if (bench || splash.hidden) return;
+    const now = performance.now();
+    if (!speedAt) {
+      speedAt = now;
+      speedBytes = loaded;
+    } else if (now - speedAt >= 250) {
+      const inst = ((loaded - speedBytes) * 1000) / (now - speedAt);
+      speed = speed ? speed * 0.6 + inst * 0.4 : inst;
+      speedAt = now;
+      speedBytes = loaded;
     }
+
+    // Without a total (or past a wrong one) the bar sweeps and only the count moves.
+    const known = total > 0 && loaded <= total;
+    const pct = known ? Math.max(0, Math.min(100, (loaded / total) * 100)) : 0;
+    progressFill.style.width = `${pct.toFixed(1)}%`;
+    if (known) splash.setAttribute("aria-valuenow", String(Math.round(pct)));
+    else splash.removeAttribute("aria-valuenow");
+    if (splash.dataset.state !== "starting") {
+      splash.dataset.state = known ? "loading" : "indeterminate";
+    }
+    pctText.textContent = known && !estimated ? `${Math.floor(pct)}%` : "";
+    sizeText.textContent =
+      known && !estimated ? `${fmtMB(loaded)} of ${fmtMB(total)}` : fmtMB(loaded);
+    if (splash.dataset.state !== "starting") {
+      statusText.textContent =
+        speed > 1024 ? `Downloading game · ${fmtRate(speed)}` : "Downloading game";
+    }
+  }
+
+  // The file is all here; the engine is compiling or the movie is starting.
+  function setStarting() {
+    if (bench || started) return;
+    splash.dataset.state = "starting";
+    progressFill.style.width = "100%";
+    pctText.textContent = "100%";
+    statusText.textContent = "Starting game";
   }
 
   function hideError() {
     errOverlay.hidden = true;
     // Try again: the download goes on, so show its progress again.
-    if (!bench && !started) progress.hidden = false;
+    if (!bench && !started) splash.hidden = false;
   }
 
   function destroy() {
@@ -332,6 +415,7 @@ export function createShell(container, opts) {
     root,
     canvas,
     setProgress,
+    setStarting,
     setQualityState,
     setMutedState,
     showError,

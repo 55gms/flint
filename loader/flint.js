@@ -208,6 +208,8 @@ export function mount(container, options = {}) {
   let activeAbort = null;
   let receivedBytes = 0;
   let totalBytes = 0;
+  // totalBytes came from the SWF header, not the server: a guess for CWS/ZWS.
+  let totalGuessed = false;
   // The whole file is here: a retry has only the engine left to fetch.
   let downloaded = false;
   let desiredMuted = false;
@@ -315,6 +317,7 @@ export function mount(container, options = {}) {
     try {
       if (!downloaded) await download(resume, ac);
       if (destroyed || ac.signal.aborted) return;
+      shell.setStarting();
       const p = await (playerPromise || ensurePlayer((await sniffSwf(pending)).engine || "full"));
       if (!p || destroyed || ac.signal.aborted) return;
       try {
@@ -407,6 +410,8 @@ export function mount(container, options = {}) {
           const sniff = await sniffSwf(pending);
           if (sniff.headerLen > 0 && totalBytes === 0) {
             totalBytes = sniff.headerLen;
+            // Only an uncompressed (FWS) file is as long as its header says.
+            totalGuessed = pending[0][0] !== 0x46;
           }
           if (sniff.engine) {
             chosen = true;
@@ -414,7 +419,7 @@ export function mount(container, options = {}) {
           }
         }
         feed();
-        shell.setProgress(receivedBytes, totalBytes);
+        shell.setProgress(receivedBytes, totalBytes, totalGuessed);
       }
       if (done) break;
     }
