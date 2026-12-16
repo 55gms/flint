@@ -1,3 +1,10 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="media/logo-lockup-dark.png">
+    <img src="media/logo-lockup-light.png" alt="Flint" width="420">
+  </picture>
+</p>
+
 # Flint
 
 Flint is a Flash player written from scratch in Rust and compiled to WebAssembly. It runs SWF files in the browser, covering both ActionScript 1/2 (AVM1) and ActionScript 3 (AVM2), and draws with WebGL2.
@@ -75,6 +82,7 @@ Options, the handle, events, FlashVars and saves are in [docs/embedding.md](docs
 | [census/COVERAGE.md](census/COVERAGE.md) | That list checked against what Flint implements |
 | [crates/flint-avm2/COVERAGE.md](crates/flint-avm2/COVERAGE.md) | The AS3 classes and members the games name |
 | [bench/RENDER-ISSUES.md](bench/RENDER-ISSUES.md) | Rendering differences found by the library contact sheets |
+| [media/README.md](media/README.md) | The logo, banner, social preview and favicons, and the brand colours |
 
 ## License
 
