@@ -87,6 +87,22 @@
   color: #ece9f1;
 }
 
+/* The wordmark, set small in the corner like a maker's mark. */
+.flint-splash-word {
+  position: absolute;
+  left: 16px;
+  bottom: 12px;
+  left: clamp(10px, 3cqmin, 22px);
+  bottom: clamp(8px, 2.5cqmin, 18px);
+  font: 800 15px/1 Roboto, system-ui, -apple-system, sans-serif;
+  letter-spacing: -0.04em;
+  color: #57535f;
+}
+
+@container (max-height: 220px) {
+  .flint-splash-word { display: none; }
+}
+
 @keyframes flint-strike {
   to { transform: none; opacity: 1; }
 }

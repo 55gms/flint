@@ -116,6 +116,7 @@ export function createShell(container, opts) {
   readout.append(sizeText, statusText);
   splashInner.appendChild(readout);
   splash.appendChild(splashInner);
+  splash.appendChild(el("span", "flint-splash-word", "flint"));
   splash.dataset.state = "indeterminate";
   if (bench) splash.hidden = true;
   root.appendChild(splash);
