@@ -21,6 +21,10 @@ const MAX_NESTING: u32 = 64;
 /// depths (0 and up) never meet timeline depths below 16384.
 pub const TIMELINE_DEPTH_OFFSET: i32 = 16384;
 
+/// Frames after one that waits for pictures whose pictures start decoding
+/// with it (about a third of a second at 36 fps).
+const DECODE_AHEAD: u16 = 12;
+
 pub fn tl_depth(d: Depth) -> i32 {
     d as i32 - TIMELINE_DEPTH_OFFSET
 }
@@ -299,8 +303,46 @@ impl Ctx<'_> {
             self.frame_actions(id, frame);
             todo = now;
         }
+        let waiting = self.pending.len();
         for (d, p) in todo {
             self.apply_depth(id, d, p);
+        }
+        if self.pending.len() > waiting {
+            self.decode_ahead(st.sprite, frame);
+        }
+    }
+
+    /// A frame waits for pictures: starts decoding those of the frames
+    /// after it too, so an animation drawn as one JPEG per frame (Bloxorz's
+    /// rolling block) waits once for them all to decode side by side, not
+    /// once per frame, which slowed it and could time out into frames
+    /// drawn without their pictures.
+    fn decode_ahead(&mut self, sprite: CharacterId, frame: u16) {
+        let holder;
+        let tl = if sprite == 0 {
+            &self.root.timeline
+        } else {
+            match self.sprite(sprite) {
+                Some(s) => {
+                    holder = s;
+                    &holder.timeline
+                }
+                None => return,
+            }
+        };
+        let last = frame.saturating_add(DECODE_AHEAD).min(tl.frames_loaded());
+        let mut chars: Vec<CharacterId> = Vec::new();
+        for f in frame.saturating_add(1)..=last {
+            for d in tl.changes_at(f) {
+                if let Some(p) = tl.placement_at(*d, f) {
+                    if !chars.contains(&p.character) {
+                        chars.push(p.character);
+                    }
+                }
+            }
+        }
+        for c in chars {
+            self.decode_deps(c, false, 0);
         }
     }
 
@@ -544,10 +586,27 @@ impl Ctx<'_> {
 
     /// Starts decoding the bitmaps a new or changed node draws.
     pub fn request_images(&mut self, kind: NodeKind, character: CharacterId) {
-        let deps: Vec<CharacterId> = match (kind, self.lib.get(character)) {
-            (NodeKind::Bitmap(_), _) => vec![character],
-            (NodeKind::Shape(_), Some(Character::Shape(s))) => s.bitmap_deps.to_vec(),
-            (NodeKind::Morph(_), Some(Character::Morph(m))) => m
+        if matches!(kind, NodeKind::Bitmap(_) | NodeKind::Shape(_) | NodeKind::Morph(_)) {
+            self.decode_deps(character, true, 0);
+        }
+    }
+
+    /// Starts decoding the pictures `character` (a bitmap, shape or morph)
+    /// draws. With `wait`, the frame holds for those not in yet.
+    /// A sprite (looking ahead only) counts its first frame's, `level`
+    /// sprites deep.
+    fn decode_deps(&mut self, character: CharacterId, wait: bool, level: u8) {
+        let deps: Vec<CharacterId> = match self.lib.get(character) {
+            Some(Character::Sprite(s)) if !wait && level < 2 => {
+                let s = s.clone();
+                for (_, p) in s.timeline.state_at(1) {
+                    self.decode_deps(p.character, false, level + 1);
+                }
+                return;
+            }
+            Some(Character::Bitmap(_)) => vec![character],
+            Some(Character::Shape(s)) => s.bitmap_deps.to_vec(),
+            Some(Character::Morph(m)) => m
                 .fills
                 .iter()
                 .filter_map(|(f, _)| match f {
@@ -558,6 +617,12 @@ impl Ctx<'_> {
             _ => Vec::new(),
         };
         for id in deps {
+            if !wait {
+                if let Some(b) = self.lib.bitmap(id) {
+                    b.prefetch(self.decoder);
+                }
+                continue;
+            }
             if let Some(b) = self.lib.bitmap(id) {
                 if !b.prefetch(self.decoder) && !self.pending.contains(&id) {
                     self.pending.push(id);
