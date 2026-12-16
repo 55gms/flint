@@ -125,6 +125,9 @@ fn sound_len_ms(d: &SoundDef) -> f64 {
     d.sample_count as f64 * 1000.0 / rate.max(1) as f64
 }
 
+/// Time a frame gives to decoding sounds ahead of their first play.
+const PRELOAD_MS: f64 = 4.0;
+
 /// SOUNDINFO positions are 44.1 kHz sample counts.
 fn samples44_ms(s: u32) -> f64 {
     s as f64 / 44.1
@@ -392,9 +395,20 @@ impl Player {
     /// clips stopped or left, and instances that ran out.
     pub(crate) fn update_audio(&mut self) {
         if self.audio.backend.is_some() && !self.audio.preload.is_empty() {
-            let n = self.audio.preload.len().min(8);
-            for id in self.audio.preload.drain(..n).collect::<Vec<_>>() {
+            // Sounds decode ahead of their first play a few at a time: with
+            // a clock, for up to PRELOAD_MS a frame (at least one sound), so
+            // a game with minutes of sound keeps its frame rate as it starts.
+            let clock = self.config.wall_clock;
+            let start = clock.map(|c| c());
+            let mut n = 0;
+            while let Some(&id) = self.audio.preload.first() {
+                let spent = clock.zip(start).map(|(c, t)| c() - t);
+                if n > 0 && spent.map_or(n >= 8, |ms| ms >= PRELOAD_MS) {
+                    break;
+                }
+                self.audio.preload.remove(0);
                 self.handle(Key::Event(id));
+                n += 1;
             }
         }
         for cmd in std::mem::take(&mut self.audio.cmds) {
