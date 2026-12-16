@@ -16,6 +16,7 @@ mod dump;
 mod play;
 mod report;
 mod sheet;
+mod stalls;
 mod verify;
 
 use std::path::{Path, PathBuf};
@@ -173,8 +174,18 @@ fn main() -> ExitCode {
             print!("{}", play::play(&bytes, frames, &input, depth, &url, seed.as_deref(), &assets, profile));
             Ok(true)
         }),
+        Some("stalls") => entries(&corpus).and_then(|list| {
+            let game = arg(&args, "--game", "all");
+            let decode_ms = arg(&args, "--decode-ms", "40").parse().unwrap_or(40.0);
+            let secs = arg(&args, "--secs", "60").parse().unwrap_or(60.0);
+            for e in list.iter().filter(|e| game == "all" || e.id == game) {
+                let bytes = std::fs::read(&e.path).map_err(|err| format!("{}: {err}", e.path.display()))?;
+                print!("{}", stalls::stalls(&e.id, &bytes, &corpus.join("net").join(&e.id), decode_ms, secs));
+            }
+            Ok(true)
+        }),
         _ => {
-            eprintln!("usage: flint-census <run|coverage|check|sheet|frame1|actions|abc|verify|play> [--corpus DIR] [--out DIR] [--game ID]");
+            eprintln!("usage: flint-census <run|coverage|check|sheet|frame1|actions|abc|verify|play|stalls> [--corpus DIR] [--out DIR] [--game ID]");
             return ExitCode::from(2);
         }
     };
