@@ -144,6 +144,9 @@ pub(crate) struct Compiler<'a> {
     pub scope_moves: Vec<(usize, bool)>,
     /// The last instruction added two ints.
     pub int_result: bool,
+    /// Locals that are written (or initialized by parameters) anywhere in reachable code.
+    /// Locals with `false` are always `Undefined` at every reachable instruction.
+    pub written_locals: Vec<bool>,
     pub is_ctor: bool,
 }
 
@@ -339,20 +342,14 @@ impl Compiler<'_> {
             let mut i = b;
             loop {
                 let op = self.ops[i].1.clone();
-                let sets = matches!(
-                    op,
-                    Op::SetLocal(_)
-                        | Op::SetLocal0
-                        | Op::SetLocal1
-                        | Op::SetLocal2
-                        | Op::SetLocal3
-                        | Op::Kill(_)
-                        | Op::IncLocal(_)
-                        | Op::DecLocal(_)
-                        | Op::IncLocalI(_)
-                        | Op::DecLocalI(_)
-                        | Op::HasNext2(..)
-                );
+                let written = written_regs(&op);
+                // Kill stores undefined, so it changes a local without counting as a write.
+                let sets = written.iter().any(Option::is_some) || matches!(op, Op::Kill(_));
+                for r in written.into_iter().flatten() {
+                    if let Some(w) = self.written_locals.get_mut(r as usize) {
+                        *w = true;
+                    }
+                }
                 let goes = self.step(i, &op)?;
                 if !goes {
                     break;
@@ -478,8 +475,13 @@ fn compile_method(avm: &mut Avm2, m: MethodId, scope: &Scope, loose: bool) -> V<
     if rest || arguments {
         locals.push(Ty::Class(array));
     }
+    let first_uninit = locals.len();
     let n = (body.locals as usize).max(locals.len());
     locals.resize(n, Ty::Void);
+    let mut written_locals = vec![false; n];
+    for w in &mut written_locals[..first_uninit] {
+        *w = true;
+    }
     let ret = avm.type_of_mn(&abc, info.return_type);
     let is_ctor = owner.is_some_and(|c| {
         avm.class(c).ctor.as_ref().is_some_and(|e| matches!(e.func, crate::Func::Abc(x) if x == m) && e.def == c)
@@ -525,6 +527,7 @@ fn compile_method(avm: &mut Avm2, m: MethodId, scope: &Scope, loose: bool) -> V<
         scope_read: false,
         scope_moves: Vec::new(),
         int_result: false,
+        written_locals,
         is_ctor,
     };
     c.decode()?;
@@ -542,7 +545,8 @@ fn compile_method(avm: &mut Avm2, m: MethodId, scope: &Scope, loose: bool) -> V<
 
     // Drop the scope moves nothing reads, and renumber.
     let mut dead = vec![false; c.code.len() + 1];
-    if !c.needs_scopes {
+    let needs_scopes = c.needs_scopes || c.code.iter().any(|i| matches!(i, Instr::NewFunction { .. }));
+    if !needs_scopes {
         for (i, this) in &c.scope_moves {
             if *this || !c.scope_read {
                 dead[*i] = true;
@@ -664,5 +668,18 @@ pub(crate) fn norm(avm: &Avm2, t: Ty) -> Ty {
     match t {
         Ty::Class(c) if c == avm.known.object => Ty::Any,
         t => t,
+    }
+}
+
+/// The local registers `op` stores a value into.
+fn written_regs(op: &Op) -> [Option<u32>; 2] {
+    match *op {
+        Op::SetLocal(r) | Op::IncLocal(r) | Op::DecLocal(r) | Op::IncLocalI(r) | Op::DecLocalI(r) => [Some(r), None],
+        Op::SetLocal0 => [Some(0), None],
+        Op::SetLocal1 => [Some(1), None],
+        Op::SetLocal2 => [Some(2), None],
+        Op::SetLocal3 => [Some(3), None],
+        Op::HasNext2(o, x) => [Some(o), Some(x)],
+        _ => [None, None],
     }
 }

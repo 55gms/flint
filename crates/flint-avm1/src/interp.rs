@@ -160,7 +160,7 @@ impl Avm1 {
     }
 
     fn global_scope(&self) -> Scope {
-        Rc::new(ScopeNode { obj: self.global, kind: ScopeKind::Global, parent: None })
+        Rc::clone(&self.global_scope)
     }
 
     /// Runs one action block on `clip` to completion (frame scripts,
@@ -214,7 +214,7 @@ impl Avm1 {
         let saved = self.version;
         self.version = version;
         self.frames.push(Frame {
-            code: Rc::new(Code { instrs: Vec::new(), offsets: Vec::new(), ics: Vec::new(), version }),
+            code: Rc::clone(&self.empty_code),
             pc: 0,
             scope: scope.clone(),
             orig_scope: scope,
@@ -722,18 +722,26 @@ impl Avm1 {
 
     fn resolve_name(&mut self, host: &mut dyn Avm1Host, fi: usize, a: Atom) -> Res<Value> {
         let ci = self.ci();
-        let s = self.atoms.str(a);
-        let eq = |t: &str| if ci { s.eq_ignore_ascii_case(t) } else { s == t };
-        if self.version >= 5 && eq("this") {
+        let key = if ci { self.atoms.fold(a) } else { a };
+        if self.version >= 5 && key == self.names.this {
             return Ok(self.frames[fi].this.clone());
         }
-        let is_super = eq("super");
-        // Fast path: no with blocks.
-        let scopes = self.scope_objects(fi);
-        for (o, _) in &scopes {
-            if let Some(v) = self.lookup_scope(host, *o, a)? {
+        let is_super = key == self.names.super_;
+        // Fast path: walk withs (usually empty) then scope chain without allocating a Vec.
+        let with_len = self.frames[fi].withs.len();
+        for wi in (0..with_len).rev() {
+            if let Some(o) = self.frames[fi].withs[wi].0 {
+                if let Some(v) = self.lookup_scope(host, o, a)? {
+                    return Ok(v);
+                }
+            }
+        }
+        let mut cur = Some(Rc::clone(&self.frames[fi].scope));
+        while let Some(s) = cur {
+            if let Some(v) = self.lookup_scope(host, s.obj, a)? {
                 return Ok(v);
             }
+            cur = s.parent.clone();
         }
         if is_super {
             let this = self.frames[fi].this.clone();
@@ -741,8 +749,8 @@ impl Avm1 {
             return Ok(self.make_super(&this, callee));
         }
         // Path properties when no clip is on the chain.
-        let s = self.atoms.str(a).to_string();
-        if s.starts_with('_') {
+        if self.atoms.str(a).starts_with('_') {
+            let s = self.atoms.rc(a).clone();
             if let Some(b) = self.current_base(host) {
                 let ob = self.clip_object(host, b);
                 if let Some(v) = self.get_opt(host, ob, a, &Value::Object(ob))? {
@@ -811,40 +819,70 @@ impl Avm1 {
     }
 
     fn set_name(&mut self, host: &mut dyn Avm1Host, fi: usize, a: Atom, v: Value) -> Res<()> {
-        let scopes = self.scope_objects(fi);
-        let n = scopes.len();
-        for (i, (o, kind)) in scopes.into_iter().enumerate() {
-            let last = i + 1 == n;
+        let with_len = self.frames[fi].withs.len();
+        for wi in (0..with_len).rev() {
+            if let Some(o) = self.frames[fi].withs[wi].0 {
+                let dead_clip = matches!(self.clip_id(o), Some(d) if !host.alive(d));
+                if !dead_clip && self.has_property(host, o, a) {
+                    return self.set(host, o, a, v);
+                }
+            }
+        }
+        let mut cur = Some(Rc::clone(&self.frames[fi].scope));
+        while let Some(s) = cur {
+            let last = s.parent.is_none();
+            let o = s.obj;
             let dead_clip = matches!(self.clip_id(o), Some(d) if !host.alive(d));
-            if !dead_clip && (kind == ScopeKind::Target || last || self.has_property(host, o, a)) {
+            if !dead_clip && (s.kind == ScopeKind::Target || last || self.has_property(host, o, a)) {
                 return self.set(host, o, a, v);
             }
+            cur = s.parent.clone();
         }
         Ok(())
     }
 
     fn define_local(&mut self, host: &mut dyn Avm1Host, fi: usize, a: Atom, v: Value) -> Res<()> {
-        for (o, kind) in self.scope_objects(fi) {
-            if kind == ScopeKind::With {
+        let with_len = self.frames[fi].withs.len();
+        for wi in (0..with_len).rev() {
+            if let Some(o) = self.frames[fi].withs[wi].0 {
                 if self.has_own(o, a) {
                     return self.set(host, o, a, v);
                 }
+            }
+        }
+        let mut cur = Some(Rc::clone(&self.frames[fi].scope));
+        while let Some(s) = cur {
+            if s.kind == ScopeKind::With {
+                if self.has_own(s.obj, a) {
+                    return self.set(host, s.obj, a, v);
+                }
+                cur = s.parent.clone();
                 continue;
             }
-            if kind == ScopeKind::Local {
-                self.define_atom(o, a, v, 0);
+            if s.kind == ScopeKind::Local {
+                self.define_atom(s.obj, a, v, 0);
                 return Ok(());
             }
-            return self.set(host, o, a, v);
+            return self.set(host, s.obj, a, v);
         }
         Ok(())
     }
 
     fn delete_variable(&mut self, host: &mut dyn Avm1Host, fi: usize, a: Atom) -> bool {
-        for (o, _) in self.scope_objects(fi) {
-            if self.has_property(host, o, a) {
-                return self.delete(o, a);
+        let with_len = self.frames[fi].withs.len();
+        for wi in (0..with_len).rev() {
+            if let Some(o) = self.frames[fi].withs[wi].0 {
+                if self.has_property(host, o, a) {
+                    return self.delete(o, a);
+                }
             }
+        }
+        let mut cur = Some(Rc::clone(&self.frames[fi].scope));
+        while let Some(s) = cur {
+            if self.has_property(host, s.obj, a) {
+                return self.delete(s.obj, a);
+            }
+            cur = s.parent.clone();
         }
         false
     }
@@ -1342,9 +1380,13 @@ impl Avm1 {
                 self.push(r);
             }
             I::GetVarK(a) => {
-                let s = self.atoms.rc(*a).clone();
-                let simple = !s.contains([':', '.', '/']);
-                let r = if simple { self.resolve_name(host, fi, *a)? } else { self.get_variable(host, fi, &s)? };
+                let simple = !self.atoms.str(*a).as_bytes().iter().any(|&b| b == b':' || b == b'.' || b == b'/');
+                let r = if simple {
+                    self.resolve_name(host, fi, *a)?
+                } else {
+                    let s = self.atoms.rc(*a).clone();
+                    self.get_variable(host, fi, &s)?
+                };
                 self.push(r);
             }
             I::SetVar => {

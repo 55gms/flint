@@ -738,6 +738,10 @@ pub struct Avm1 {
     /// Sound objects whose instances are playing, by instance id.
     pub sounds: HashMap<u32, ObjRef>,
     pub loaders: Vec<ObjRef>,
+    /// Reusable global scope node, avoiding a fresh Rc allocation on every call/block.
+    pub(crate) global_scope: Scope,
+    /// Reusable empty code block for `in_clip_frame`.
+    pub(crate) empty_code: Rc<Code>,
 }
 
 pub const DEFAULT_TIMEOUT_MS: f64 = 15_000.0;

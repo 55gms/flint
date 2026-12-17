@@ -96,6 +96,7 @@ impl GlBackend {
                     );
                 }
                 let out = super::filters::apply(self, target, filter);
+                self.reset_state();
                 let tex = out.tex;
                 scratch = Some(out);
                 let mut m = Matrix::scale(fw as f32, fh as f32);
@@ -162,8 +163,8 @@ impl GlBackend {
                 Some((tex, m, color, smooth, blend))
             }
         };
-        let gl = &self.gl;
         unsafe {
+            let gl = &self.gl;
             gl.bind_framebuffer(glow::FRAMEBUFFER, Some(fbo));
             gl.viewport(0, 0, w as i32, h as i32);
             gl.color_mask(true, true, true, true);
@@ -177,14 +178,17 @@ impl GlBackend {
                     Some(mode) => blend::apply(gl, mode),
                     None => gl.disable(glow::BLEND),
                 }
+                self.reset_state();
                 self.texture_quad(tex, m, &color, smooth, (w, h));
+                self.gl.bind_vertex_array(None);
+                self.reset_state();
             } else if let BitmapOp::Fill(c) = op {
                 let [r, g, b, a] = c.map(|v| v as f32 / 255.);
                 gl.clear_color(r, g, b, a);
                 gl.clear(glow::COLOR_BUFFER_BIT);
             }
-            gl.disable(glow::SCISSOR_TEST);
-            gl.bind_framebuffer(glow::FRAMEBUFFER, None);
+            self.gl.disable(glow::SCISSOR_TEST);
+            self.gl.bind_framebuffer(glow::FRAMEBUFFER, None);
         }
         if let Some(t) = scratch {
             self.pool.put(t);
@@ -324,6 +328,7 @@ impl GlBackend {
         if let Some(t) = scratch {
             self.pool.put(t);
         }
+        self.reset_state();
         Some(count)
     }
 }

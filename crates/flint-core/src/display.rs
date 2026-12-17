@@ -230,17 +230,19 @@ pub struct DisplayTree {
     free: Vec<u32>,
     root: NodeId,
     live: usize,
+    pub dirty: bool,
 }
 
 impl DisplayTree {
     /// A tree whose root is `root`.
     pub fn new(root: Node) -> DisplayTree {
-        let mut t = DisplayTree { slots: Vec::new(), free: Vec::new(), root: NodeId { index: 0, generation: 0 }, live: 0 };
+        let mut t = DisplayTree { slots: Vec::new(), free: Vec::new(), root: NodeId { index: 0, generation: 0 }, live: 0, dirty: true };
         t.root = t.alloc(root);
         t
     }
 
     fn alloc(&mut self, node: Node) -> NodeId {
+        self.dirty = true;
         self.live += 1;
         if let Some(i) = self.free.pop() {
             let s = &mut self.slots[i as usize];
@@ -254,6 +256,7 @@ impl DisplayTree {
 
     #[cfg(feature = "avm2")]
     pub(crate) fn replace_root(&mut self, root: NodeId) -> NodeId {
+        self.dirty = true;
         std::mem::replace(&mut self.root, root)
     }
 
@@ -279,6 +282,7 @@ impl DisplayTree {
 
     /// A node to change: the frame cycle will look at it again.
     pub fn get_mut(&mut self, id: NodeId) -> Option<&mut Node> {
+        self.dirty = true;
         self.unsettle(id);
         self.get_quietly(id)
     }
@@ -479,6 +483,7 @@ impl DisplayTree {
 
     /// Marks a node and its ancestors as changed.
     pub fn mark_dirty(&mut self, id: NodeId) {
+        self.dirty = true;
         let mut cur = Some(id);
         while let Some(c) = cur {
             match self.get_quietly(c) {

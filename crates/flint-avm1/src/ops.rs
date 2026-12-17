@@ -192,23 +192,23 @@ impl Avm1 {
     /// The display-object part of a lookup on a clip: path properties,
     /// children by name, then `_x`-style properties.
     fn clip_get(&mut self, host: &mut dyn Avm1Host, d: DisplayId, a: Atom) -> Option<Value> {
-        let s = self.atoms.rc(a).clone();
         let ci = self.ci();
+        let key = if ci { self.atoms.fold(a) } else { a };
+        if key == self.names.root {
+            let r = root_of(host, d);
+            return Some(Value::Object(self.clip_object(host, r)));
+        }
+        if key == self.names.parent {
+            return Some(match host.parent(d) {
+                Some(p) => Value::Object(self.clip_object(host, p)),
+                None => Value::Undefined,
+            });
+        }
+        if self.version >= 6 && key == self.names.global {
+            return Some(Value::Object(self.global));
+        }
+        let s = self.atoms.rc(a).clone();
         if s.starts_with('_') {
-            let eq = |t: &str| if ci { s.eq_ignore_ascii_case(t) } else { &*s == t };
-            if eq("_root") {
-                let r = root_of(host, d);
-                return Some(Value::Object(self.clip_object(host, r)));
-            }
-            if eq("_parent") {
-                return Some(match host.parent(d) {
-                    Some(p) => Value::Object(self.clip_object(host, p)),
-                    None => Value::Undefined,
-                });
-            }
-            if self.version >= 6 && eq("_global") {
-                return Some(Value::Object(self.global));
-            }
             if s.len() > 6 && (if ci { s.as_bytes()[..6].eq_ignore_ascii_case(b"_level") } else { s.starts_with("_level") }) {
                 let n: i32 = s[6..].parse().unwrap_or(0);
                 return Some(match host.level(n) {

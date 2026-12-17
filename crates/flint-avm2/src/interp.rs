@@ -143,14 +143,7 @@ impl Cx<'_> {
                 Param::Known(Ty::Any) => {}
                 Param::Known(t) => {
                     let v = &self.avm.stack[base + 1 + i];
-                    let ok = match (t, v) {
-                        (Ty::Int, Value::Int(_)) | (Ty::Uint, Value::Uint(_)) | (Ty::Boolean, Value::Bool(_)) => true,
-                        (Ty::Number, v) => v.is_numeric(),
-                        (Ty::String, Value::Str(_) | Value::Null) => true,
-                        (Ty::Class(_), Value::Null) => true,
-                        _ => false,
-                    };
-                    if !ok {
+                    if !fits_fast(self.avm, v, t) {
                         let v = std::mem::take(&mut self.avm.stack[base + 1 + i]);
                         self.avm.stack[base + 1 + i] = self.coerce(v, t)?;
                     }
@@ -966,6 +959,7 @@ impl Cx<'_> {
                             NativeData::VecNumber(v) => v.v.get(i).map(|x| Value::Number(*x)),
                             NativeData::VecInt(v) => v.v.get(i).map(|x| Value::Int(*x)),
                             NativeData::VecUint(v) => v.v.get(i).map(|x| Value::Uint(*x)),
+                            NativeData::Bytes(b) => Some(b.data.get(i).map(|x| Value::Int(*x as i32)).unwrap_or(Value::Undefined)),
                             _ => None,
                         };
                         if let Some(v) = v {
@@ -992,6 +986,13 @@ impl Cx<'_> {
                             (NativeData::Array(a), v) => match a.get_mut(i) {
                                 Some(x) => {
                                     *x = v.clone();
+                                    true
+                                }
+                                None => false,
+                            },
+                            (NativeData::Bytes(b), Value::Int(n)) => match b.data.get_mut(i) {
+                                Some(x) => {
+                                    *x = *n as u8;
                                     true
                                 }
                                 None => false,
@@ -1597,8 +1598,30 @@ impl Cx<'_> {
 }
 
 #[inline(always)]
+fn fits_fast(avm: &Avm2, v: &Value, t: Ty) -> bool {
+    match (t, v) {
+        (Ty::Any, _) => true,
+        (Ty::Int, Value::Int(_)) => true,
+        (Ty::Uint, Value::Uint(_)) => true,
+        (Ty::Number, Value::Number(_) | Value::Int(_) | Value::Uint(_)) => true,
+        (Ty::Boolean, Value::Bool(_)) => true,
+        (Ty::String, Value::Str(_) | Value::Null) => true,
+        (Ty::Class(_), Value::Null) => true,
+        (Ty::Class(c), Value::Obj(o)) => avm.heap.get(*o).class == c || c == avm.known.object,
+        _ => false,
+    }
+}
+
+#[inline(always)]
 fn lookup_ic(ic: &Ic, c: ClassId) -> Option<Hit> {
-    for k in 0..ic.n as usize {
+    let n = ic.n as usize;
+    if n == 0 {
+        return None;
+    }
+    if ic.entries[0].0 == c {
+        return Some(ic.entries[0].1);
+    }
+    for k in 1..n {
         if ic.entries[k].0 == c {
             return Some(ic.entries[k].1);
         }

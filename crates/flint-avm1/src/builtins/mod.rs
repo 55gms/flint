@@ -196,6 +196,8 @@ pub fn create() -> Avm1 {
         ret: Value::Undefined,
         sounds: HashMap::new(),
         loaders: Vec::new(),
+        global_scope: Rc::new(crate::interp::ScopeNode { obj: global, kind: crate::interp::ScopeKind::Global, parent: None }),
+        empty_code: Rc::new(crate::compile::Code { instrs: Vec::new(), offsets: Vec::new(), ics: Vec::new(), version: 8 }),
     };
     object::init(&mut avm);
     function::init(&mut avm);

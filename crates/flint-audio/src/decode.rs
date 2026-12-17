@@ -31,9 +31,9 @@ pub fn decode(format: &SoundFormat, data: &[u8]) -> Option<Pcm> {
 /// 8-bit unsigned or 16-bit little-endian signed samples, interleaved.
 fn pcm(data: &[u8], is_16bit: bool) -> Vec<f32> {
     if is_16bit {
-        data.chunks_exact(2).map(|b| i16::from_le_bytes([b[0], b[1]]) as f32 / 32768.0).collect()
+        data.chunks_exact(2).map(|b| i16::from_le_bytes([b[0], b[1]]) as f32 * (1.0 / 32768.0)).collect()
     } else {
-        data.iter().map(|&b| (b as f32 - 128.0) / 128.0).collect()
+        data.iter().map(|&b| (b as f32 - 128.0) * (1.0 / 128.0)).collect()
     }
 }
 
@@ -50,74 +50,76 @@ const INDEX_3: [i32; 4] = [-1, -1, 2, 4];
 const INDEX_4: [i32; 8] = [-1, -1, -1, -1, 2, 4, 6, 8];
 const INDEX_5: [i32; 16] = [-1, -1, -1, -1, -1, -1, -1, -1, 1, 2, 4, 6, 8, 10, 13, 16];
 
-/// Most-significant-bit-first reader.
+/// Most-significant-bit-first buffered reader.
 struct Bits<'a> {
     data: &'a [u8],
-    pos: usize,
+    idx: usize,
+    buf: u64,
+    avail: u32,
 }
 
-impl Bits<'_> {
-    fn left(&self) -> usize {
-        (self.data.len() * 8).saturating_sub(self.pos)
+impl<'a> Bits<'a> {
+    fn new(data: &'a [u8]) -> Self {
+        Bits { data, idx: 0, buf: 0, avail: 0 }
     }
 
+    #[inline(always)]
+    fn refill(&mut self) {
+        while self.avail <= 56 && self.idx < self.data.len() {
+            self.buf = (self.buf << 8) | self.data[self.idx] as u64;
+            self.idx += 1;
+            self.avail += 8;
+        }
+    }
+
+    #[inline(always)]
     fn read(&mut self, n: u32) -> Option<u32> {
-        if self.left() < n as usize {
-            return None;
+        if self.avail < n {
+            self.refill();
+            if self.avail < n {
+                return None;
+            }
         }
-        let mut v = 0u32;
-        for _ in 0..n {
-            let byte = self.data[self.pos / 8];
-            let bit = (byte >> (7 - self.pos % 8)) & 1;
-            v = (v << 1) | bit as u32;
-            self.pos += 1;
-        }
-        Some(v)
+        self.avail -= n;
+        Some(((self.buf >> self.avail) & ((1u64 << n) - 1)) as u32)
     }
 }
 
-/// SWF ADPCM: a 2-bit code size, then packets of 4096 samples per channel,
-/// each opening with a 16-bit sample and a 6-bit step index per channel.
-fn adpcm(data: &[u8], channels: u8) -> Vec<f32> {
-    let ch = channels as usize;
-    let mut r = Bits { data, pos: 0 };
-    let Some(size) = r.read(2) else {
-        return Vec::new();
-    };
-    let bits = size + 2;
-    let table: &[i32] = match bits {
-        2 => &INDEX_2,
-        3 => &INDEX_3,
-        4 => &INDEX_4,
-        _ => &INDEX_5,
-    };
-    let sign = 1u32 << (bits - 1);
-    let mut out = Vec::new();
-    let mut sample = [0i32; 2];
-    let mut index = [0i32; 2];
+fn adpcm_loop<const BITS: u32, const CH: usize>(mut r: Bits<'_>, table: &[i32]) -> Vec<f32> {
+    const INV: f32 = 1.0 / 32768.0;
+    let sign = 1u32 << (BITS - 1);
+    let mag_mask = sign - 1;
+    let est = (r.data.len().saturating_mul(8) / BITS as usize).min(16_000_000);
+    let mut out = Vec::with_capacity(est);
+    let mut sample = [0i32; CH];
+    let mut index = [0i32; CH];
     'packets: loop {
-        for c in 0..ch {
+        for c in 0..CH {
             let (Some(s), Some(i)) = (r.read(16), r.read(6)) else {
                 break 'packets;
             };
             sample[c] = s as u16 as i16 as i32;
-            index[c] = i as i32;
-            out.push(sample[c] as f32 / 32768.0);
+            index[c] = (i as i32).min(88);
+            out.push(sample[c] as f32 * INV);
         }
         for _ in 1..4096 {
-            for c in 0..ch {
-                let Some(code) = r.read(bits) else {
+            for c in 0..CH {
+                let Some(code) = r.read(BITS) else {
                     break 'packets;
                 };
-                let mut step = STEPS[index[c] as usize];
-                let mut delta = step >> (bits - 1);
-                let mut mask = sign >> 1;
-                while mask != 0 {
-                    if code & mask != 0 {
-                        delta += step;
-                    }
-                    step >>= 1;
-                    mask >>= 1;
+                let step = STEPS[index[c] as usize];
+                let mut delta = step >> (BITS - 1);
+                if BITS >= 2 && (code & (sign >> 1)) != 0 {
+                    delta += step;
+                }
+                if BITS >= 3 && (code & (sign >> 2)) != 0 {
+                    delta += step >> 1;
+                }
+                if BITS >= 4 && (code & (sign >> 3)) != 0 {
+                    delta += step >> 2;
+                }
+                if BITS >= 5 && (code & (sign >> 4)) != 0 {
+                    delta += step >> 3;
                 }
                 if code & sign != 0 {
                     sample[c] -= delta;
@@ -125,12 +127,32 @@ fn adpcm(data: &[u8], channels: u8) -> Vec<f32> {
                     sample[c] += delta;
                 }
                 sample[c] = sample[c].clamp(-32768, 32767);
-                index[c] = (index[c] + table[(code & (sign - 1)) as usize]).clamp(0, 88);
-                out.push(sample[c] as f32 / 32768.0);
+                index[c] = (index[c] + table[(code & mag_mask) as usize]).clamp(0, 88);
+                out.push(sample[c] as f32 * INV);
             }
         }
     }
     // A packet cut short in the middle of a sample frame.
-    out.truncate(out.len() / ch * ch);
+    out.truncate(out.len() / CH * CH);
     out
+}
+
+/// SWF ADPCM: a 2-bit code size, then packets of 4096 samples per channel,
+/// each opening with a 16-bit sample and a 6-bit step index per channel.
+fn adpcm(data: &[u8], channels: u8) -> Vec<f32> {
+    let mut r = Bits::new(data);
+    let Some(size) = r.read(2) else {
+        return Vec::new();
+    };
+    let bits = size + 2;
+    match (bits, channels) {
+        (2, 1) => adpcm_loop::<2, 1>(r, &INDEX_2),
+        (3, 1) => adpcm_loop::<3, 1>(r, &INDEX_3),
+        (4, 1) => adpcm_loop::<4, 1>(r, &INDEX_4),
+        (_, 1) => adpcm_loop::<5, 1>(r, &INDEX_5),
+        (2, _) => adpcm_loop::<2, 2>(r, &INDEX_2),
+        (3, _) => adpcm_loop::<3, 2>(r, &INDEX_3),
+        (4, _) => adpcm_loop::<4, 2>(r, &INDEX_4),
+        (_, _) => adpcm_loop::<5, 2>(r, &INDEX_5),
+    }
 }

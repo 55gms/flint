@@ -243,12 +243,6 @@ impl Ramps {
         tex
     }
 
-    /// A ramp made earlier (shapes make theirs when registered).
-    pub fn lookup(&self, g: &Gradient) -> Option<glow::Texture> {
-        let stops: Vec<(u8, [u8; 4])> = g.records.iter().map(|(r, c)| (*r, [c.r, c.g, c.b, c.a])).collect();
-        self.map.get(&(g.interpolation, stops)).copied()
-    }
-
     pub fn for_gradient(&mut self, gl: &glow::Context, g: &Gradient) -> glow::Texture {
         let stops: Vec<(u8, [u8; 4])> = g.records.iter().map(|(r, c)| (*r, [c.r, c.g, c.b, c.a])).collect();
         self.get(gl, g.interpolation, &stops)

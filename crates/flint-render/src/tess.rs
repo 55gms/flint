@@ -129,6 +129,7 @@ impl ShapeSource {
 }
 
 /// A directed run of edges.
+#[derive(Clone)]
 struct Seg {
     start: (i32, i32),
     edges: Vec<PathEdge>,
@@ -168,11 +169,17 @@ const SIMPLIFY_MAX_SCALE: f32 = 2.0;
 fn simplify(paths: &[ShapePath], scale: f32) -> Vec<ShapePath> {
     let px = 20.0 / scale;
     let (flat, limit) = (0.08 * px, (0.2 * px) * (0.2 * px));
+    let flat4 = 4.0 * flat;
+    let flat4_sq = flat4 * flat4;
     let mut pts: Vec<(i32, i32)> = Vec::new();
     let mut keep: Vec<bool> = Vec::new();
     let mut stack: Vec<(usize, usize)> = Vec::new();
     let mut out = Vec::with_capacity(paths.len());
     for p in paths {
+        // Outlines are only used for fills; stroke-only paths are read from `paths`.
+        if p.fill0 == 0 && p.fill1 == 0 {
+            continue;
+        }
         if p.edges.len() < 2 && matches!(p.edges.first(), None | Some(PathEdge::Line { .. })) {
             out.push(p.clone());
             continue;
@@ -185,11 +192,17 @@ fn simplify(paths: &[ShapePath], scale: f32) -> Vec<ShapePath> {
                 // A quadratic cut into n parts is off by |a - 2c + b| / 4n².
                 let (ax, ay) = (at.0 as f32, at.1 as f32);
                 let (dx, dy) = (ax - 2.0 * cx as f32 + x as f32, ay - 2.0 * cy as f32 + y as f32);
-                let n = ((dx * dx + dy * dy).sqrt() / (4.0 * flat)).sqrt().ceil().clamp(1.0, 64.0) as i32;
-                for i in 1..n {
-                    let t = i as f32 / n as f32;
-                    let (bx, by) = (2.0 * (cx as f32 - ax), 2.0 * (cy as f32 - ay));
-                    pts.push(((ax + t * (bx + t * dx)).round() as i32, (ay + t * (by + t * dy)).round() as i32));
+                let d2 = dx * dx + dy * dy;
+                if d2 > flat4_sq {
+                    let n = (d2.sqrt() / flat4).sqrt().ceil().clamp(1.0, 64.0) as i32;
+                    if n > 1 {
+                        let inv_n = 1.0 / n as f32;
+                        let (bx, by) = (2.0 * (cx as f32 - ax), 2.0 * (cy as f32 - ay));
+                        for i in 1..n {
+                            let t = i as f32 * inv_n;
+                            pts.push(((ax + t * (bx + t * dx)).round() as i32, (ay + t * (by + t * dy)).round() as i32));
+                        }
+                    }
                 }
             }
             at = e.end();
@@ -208,10 +221,11 @@ fn simplify(paths: &[ShapePath], scale: f32) -> Vec<ShapePath> {
             let (ax, ay) = (pts[a].0 as f32, pts[a].1 as f32);
             let (dx, dy) = (pts[b].0 as f32 - ax, pts[b].1 as f32 - ay);
             let len = dx * dx + dy * dy;
+            let inv_len = if len > 0.0 { 1.0 / len } else { 0.0 };
             let (mut far, mut at) = (limit, 0);
             for (i, q) in pts.iter().enumerate().take(b).skip(a + 1) {
                 let (qx, qy) = (q.0 as f32 - ax, q.1 as f32 - ay);
-                let t = if len > 0.0 { ((qx * dx + qy * dy) / len).clamp(0.0, 1.0) } else { 0.0 };
+                let t = ((qx * dx + qy * dy) * inv_len).clamp(0.0, 1.0);
                 let (ex, ey) = (qx - t * dx, qy - t * dy);
                 let d = ex * ex + ey * ey;
                 if d > far {
@@ -232,14 +246,21 @@ fn simplify(paths: &[ShapePath], scale: f32) -> Vec<ShapePath> {
 
 /// Chains segments end to start into contours.
 fn chain(segs: Vec<Seg>) -> Vec<Seg> {
-    let mut by_start: IntMap<(i32, i32), Vec<usize>> = IntMap::default();
-    for (i, s) in segs.iter().enumerate() {
-        by_start.entry(s.start).or_default().push(i);
+    if segs.len() <= 1 {
+        return segs;
     }
-    let mut used = vec![false; segs.len()];
+    let n = segs.len();
+    let mut head: IntMap<(i32, i32), usize> = IntMap::with_capacity_and_hasher(n, Default::default());
+    let mut next_link = vec![usize::MAX; n];
+    for (i, s) in segs.iter().enumerate() {
+        if let Some(prev) = head.insert(s.start, i) {
+            next_link[i] = prev;
+        }
+    }
+    let mut used = vec![false; n];
     let mut out = Vec::new();
     let mut segs: Vec<Option<Seg>> = segs.into_iter().map(Some).collect();
-    for i in 0..segs.len() {
+    for i in 0..n {
         if used[i] {
             continue;
         }
@@ -250,12 +271,17 @@ fn chain(segs: Vec<Seg>) -> Vec<Seg> {
             if end == c.start {
                 break;
             }
-            let next = by_start.get_mut(&end).and_then(|v| {
-                while let Some(j) = v.pop() {
-                    if !used[j] {
-                        return Some(j);
+            let next = head.get_mut(&end).and_then(|h| {
+                let mut cur = *h;
+                while cur != usize::MAX {
+                    let nxt = next_link[cur];
+                    if !used[cur] {
+                        *h = nxt;
+                        return Some(cur);
                     }
+                    cur = nxt;
                 }
+                *h = usize::MAX;
                 None
             });
             let Some(j) = next else {
@@ -315,23 +341,64 @@ impl Tessellator {
         let rule = if def.flags & SHAPE_FLAG_FILL_WINDING_RULE != 0 { FillRule::NonZero } else { FillRule::EvenOdd };
         let mut mesh = Mesh::default();
         let paths = def.paths.unpack();
-        let simple = (scale <= SIMPLIFY_MAX_SCALE).then(|| simplify(&paths, scale));
-        let outlines = simple.as_deref().unwrap_or(&paths);
+        let has_fills = !def.fills.is_empty();
+        let has_lines = !def.lines.is_empty();
+        let simple = (has_fills && scale <= SIMPLIFY_MAX_SCALE).then(|| simplify(&paths, scale));
+        // Bucket fill segments in a single pass instead of scanning all paths per fill style.
+        let mut fill_buckets: Vec<Vec<Seg>> = if has_fills { (0..def.fills.len()).map(|_| Vec::new()).collect() } else { Vec::new() };
+        if has_fills {
+            for p in simple.as_deref().unwrap_or(&paths) {
+                let f0 = p.fill0 as usize;
+                let f1 = p.fill1 as usize;
+                if f1 > 0 && f1 <= fill_buckets.len() {
+                    fill_buckets[f1 - 1].push(Seg { start: p.start, edges: p.edges.clone() });
+                }
+                if f0 > 0 && f0 <= fill_buckets.len() {
+                    fill_buckets[f0 - 1].push(reversed(p));
+                }
+            }
+        }
+        // Bucket stroke polylines in a single pass.
+        let mut line_buckets: Vec<Vec<Seg>> = if has_lines { (0..def.lines.len()).map(|_| Vec::new()).collect() } else { Vec::new() };
+        if has_lines {
+            for p in paths {
+                let li = p.line as usize;
+                if li > 0 && li <= line_buckets.len() {
+                    let polys = &mut line_buckets[li - 1];
+                    match polys.last_mut() {
+                        Some(s) if s.end() == p.start => s.edges.extend(p.edges),
+                        _ => polys.push(Seg { start: p.start, edges: p.edges }),
+                    }
+                }
+            }
+        }
+        // A style index can appear in several layers (the drawing API reuses one
+        // line style across fills), and each of those layers draws all of its
+        // paths: hand the bucket over only at its last use.
+        let mut fill_uses = vec![0u32; fill_buckets.len()];
+        let mut line_uses = vec![0u32; line_buckets.len()];
+        for layer in def.layers.iter() {
+            for fi in layer.fills.clone() {
+                if let Some(n) = fill_uses.get_mut(fi as usize) {
+                    *n += 1;
+                }
+            }
+            for li in layer.lines.clone() {
+                if let Some(n) = line_uses.get_mut(li as usize) {
+                    *n += 1;
+                }
+            }
+        }
+        fn use_bucket(buckets: &mut [Vec<Seg>], uses: &mut [u32], i: usize) -> Vec<Seg> {
+            uses[i] -= 1;
+            if uses[i] == 0 { std::mem::take(&mut buckets[i]) } else { buckets[i].clone() }
+        }
         for layer in def.layers.iter() {
             for fi in layer.fills.clone() {
                 let Some(paint) = src.fills.get(fi as usize).cloned().flatten() else {
                     continue;
                 };
-                let idx = fi + 1;
-                let mut segs = Vec::new();
-                for p in outlines.iter() {
-                    if p.fill1 == idx {
-                        segs.push(Seg { start: p.start, edges: p.edges.clone() });
-                    }
-                    if p.fill0 == idx {
-                        segs.push(reversed(p));
-                    }
-                }
+                let segs = use_bucket(&mut fill_buckets, &mut fill_uses, fi as usize);
                 if segs.is_empty() {
                     continue;
                 }
@@ -362,18 +429,7 @@ impl Tessellator {
                     },
                     None => (Paint::Solid, [style.color.r, style.color.g, style.color.b, style.color.a]),
                 };
-                let idx = li + 1;
-                // Runs that continue where the previous one ended form one
-                // polyline (joins, not caps, between them).
-                let mut polys: Vec<Seg> = Vec::new();
-                let mut last_end: Option<(i32, i32)> = None;
-                for p in paths.iter().filter(|p| p.line == idx) {
-                    match polys.last_mut() {
-                        Some(s) if last_end == Some(p.start) => s.edges.extend(p.edges.iter().copied()),
-                        _ => polys.push(Seg { start: p.start, edges: p.edges.clone() }),
-                    }
-                    last_end = Some(p.edges.last().map(|e| e.end()).unwrap_or(p.start));
-                }
+                let polys = use_bucket(&mut line_buckets, &mut line_uses, li as usize);
                 if polys.is_empty() {
                     continue;
                 }

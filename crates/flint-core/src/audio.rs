@@ -7,7 +7,7 @@
 // Without AVM1 nothing calls the script-facing half.
 #![cfg_attr(not(feature = "avm1"), allow(dead_code))]
 
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::rc::Rc;
 
 use flint_audio::stream::Assembled;
@@ -80,7 +80,7 @@ pub(crate) struct Audio {
     pub cmds: Vec<SoundCmd>,
     /// Event sounds to register ahead of use (a few per frame), so the
     /// page's decoding is done before they first play.
-    pub preload: Vec<CharacterId>,
+    pub preload: VecDeque<CharacterId>,
 }
 
 impl Default for Audio {
@@ -97,7 +97,7 @@ impl Default for Audio {
             mixes: HashMap::new(),
             streams: HashMap::new(),
             cmds: Vec::new(),
-            preload: Vec::new(),
+            preload: VecDeque::new(),
         }
     }
 }
@@ -401,12 +401,12 @@ impl Player {
             let clock = self.config.wall_clock;
             let start = clock.map(|c| c());
             let mut n = 0;
-            while let Some(&id) = self.audio.preload.first() {
+            while let Some(id) = self.audio.preload.front().copied() {
                 let spent = clock.zip(start).map(|(c, t)| c() - t);
                 if n > 0 && spent.map_or(n >= 8, |ms| ms >= PRELOAD_MS) {
                     break;
                 }
-                self.audio.preload.remove(0);
+                self.audio.preload.pop_front();
                 self.handle(Key::Event(id));
                 n += 1;
             }

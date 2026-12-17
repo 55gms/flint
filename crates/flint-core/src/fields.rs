@@ -19,6 +19,7 @@ impl Player {
         if let Some(f) = text::parse_device_font(DEVICE_FONT_BASE + face as u32, DEVICE_FILES[face], bold, data) {
             self.device_fonts[face] = Some(Rc::new(f));
             self.font_gen = self.font_gen.wrapping_add(1);
+            self.needs_draw = true;
         }
     }
 
@@ -177,6 +178,8 @@ impl Player {
             return;
         }
         self.focus = to;
+        // The caret and selection highlight are drawn from the focus.
+        self.needs_draw = true;
         if let Some(o) = old {
             self.script_events.push(ScriptEvent::Method { node: o, name: "onKillFocus", unload: false });
         }

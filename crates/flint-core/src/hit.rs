@@ -203,11 +203,13 @@ fn children_hit(tree: &DisplayTree, lib: &Library, id: NodeId, x: f32, y: f32, v
     let Some(n) = tree.get(id) else {
         return false;
     };
-    let kids: Vec<(NodeId, Option<i32>, i32)> =
-        n.kids().filter_map(|c| tree.get(c).map(|cn| (c, cn.clip_depth, cn.depth))).collect();
     // Masks: a child under a mask hits only where the mask does.
     let mut masks: Vec<(i32, bool)> = Vec::new();
-    for (c, clip, depth) in kids {
+    for c in n.kids() {
+        let Some(cn) = tree.get(c) else {
+            continue;
+        };
+        let (clip, depth) = (cn.clip_depth, cn.depth);
         while let Some(&(cd, _)) = masks.last() {
             if depth > cd {
                 masks.pop();
@@ -223,7 +225,7 @@ fn children_hit(tree: &DisplayTree, lib: &Library, id: NodeId, x: f32, y: f32, v
         if masks.iter().any(|(_, h)| !h) {
             continue;
         }
-        if tree.get(c).is_some_and(|cn| cn.script.is_mask) {
+        if cn.script.is_mask {
             continue;
         }
         if node_hit(tree, lib, c, x, y, true, visible_only) {

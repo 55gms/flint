@@ -207,6 +207,7 @@ impl Player {
 
     fn bitmap_written(&mut self, id: CharacterId) {
         self.gpu_bitmaps.insert(id);
+        self.needs_draw = true;
         self.image_epoch = self.image_epoch.wrapping_add(1);
     }
 

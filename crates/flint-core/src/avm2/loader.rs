@@ -162,7 +162,7 @@ fn decode(cx: &mut Cx, i: usize, stream: &mut MovieStream, data: Vec<u8>, last: 
                 init.done.push(false);
                 continue;
             }
-            Tag::DefineSound { id, .. } => p.audio.preload.push(base | *id as u32),
+            Tag::DefineSound { id, .. } => p.audio.preload.push_back(base | *id as u32),
             _ => {}
         }
         crate::frame_tag(&mut p.library, root, &tag, version);

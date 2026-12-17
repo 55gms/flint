@@ -76,10 +76,44 @@ fn compile(gl: &glow::Context, vs: &str, fs: &str, uniforms: &[&'static str], sa
     }
 }
 
+struct FillProg {
+    program: glow::Program,
+    u_matrix: Option<glow::UniformLocation>,
+    u_paint: Option<glow::UniformLocation>,
+    u_target: Option<glow::UniformLocation>,
+    u_kind: Option<glow::UniformLocation>,
+    u_spread: Option<glow::UniformLocation>,
+    u_focal: Option<glow::UniformLocation>,
+    u_mult: Option<glow::UniformLocation>,
+    u_add: Option<glow::UniformLocation>,
+    u_plain: Option<glow::UniformLocation>,
+}
+
+impl FillProg {
+    fn from_prog(p: Prog) -> FillProg {
+        let take = |name: &str, u: &mut Vec<(&'static str, glow::UniformLocation)>| {
+            u.iter().position(|(n, _)| *n == name).map(|i| u.swap_remove(i).1)
+        };
+        let mut u = p.u;
+        FillProg {
+            program: p.program,
+            u_matrix: take("u_matrix", &mut u),
+            u_paint: take("u_paint", &mut u),
+            u_target: take("u_target", &mut u),
+            u_kind: take("u_kind", &mut u),
+            u_spread: take("u_spread", &mut u),
+            u_focal: take("u_focal", &mut u),
+            u_mult: take("u_mult", &mut u),
+            u_add: take("u_add", &mut u),
+            u_plain: take("u_plain", &mut u),
+        }
+    }
+}
+
 struct Programs {
     #[cfg(feature = "avm2")]
     threshold: Option<Prog>,
-    fill: Prog,
+    fill: FillProg,
     composite: Prog,
     blur: Prog,
     cmatrix: Prog,
@@ -97,13 +131,13 @@ impl Programs {
         Programs {
             #[cfg(feature = "avm2")]
             threshold: None,
-            fill: compile(
+            fill: FillProg::from_prog(compile(
                 gl,
                 include_str!("shaders/fill.vert"),
                 include_str!("shaders/fill.frag"),
                 &["u_matrix", "u_paint", "u_target", "u_kind", "u_spread", "u_focal", "u_mult", "u_add", "u_plain"],
                 &[("u_tex", 0)],
-            ),
+            )),
             composite: compile(gl, quad, include_str!("shaders/composite.frag"), &with(&["u_mode"]), &[("u_src", 0), ("u_dst", 1)]),
             blur: compile(gl, quad, include_str!("shaders/blur.frag"), &with(&["u_step", "u_size"]), &[("u_src", 0)]),
             cmatrix: compile(gl, quad, include_str!("shaders/cmatrix.frag"), &with(&["u_m", "u_off"]), &[("u_src", 0)]),
@@ -132,11 +166,37 @@ impl Programs {
     }
 }
 
+enum GpuPaint {
+    Solid,
+    Gradient { kind: i32, spread: i32, focal: f32, matrix: [f32; 9], tex: glow::Texture },
+    Bitmap { handle: BitmapHandle, matrix: [f32; 9], sampler: usize },
+}
+
+struct GpuDraw {
+    paint: GpuPaint,
+    start: i32,
+    count: i32,
+    stroke: bool,
+}
+
 struct GpuMesh {
     vao: glow::VertexArray,
     vbo: glow::Buffer,
     ibo: glow::Buffer,
-    draws: Vec<tess::DrawRange>,
+    draws: Vec<GpuDraw>,
+}
+
+/// Cached WebGL2 state for the fill shader hot path, skipping redundant
+/// WASM->JS GL calls between consecutive draws.
+#[derive(Default)]
+struct GlState {
+    program: Option<glow::Program>,
+    vao: Option<glow::VertexArray>,
+    tex0: Option<glow::Texture>,
+    sampler0: Option<usize>,
+    fill_target: (f32, f32),
+    fill_plain: Option<bool>,
+    fill_kind: Option<i32>,
 }
 
 struct ShapeEntry {
@@ -189,6 +249,7 @@ pub struct GlBackend {
     stack: Vec<Layer>,
     /// > 0 while skipping a layer's commands (empty, or drawn from cache).
     skip: u32,
+    state: GlState,
     #[cfg(feature = "avm2")]
     later: later::Later,
 }
@@ -249,6 +310,7 @@ impl GlBackend {
                 max_texture,
                 stack: Vec::new(),
                 skip: 0,
+                state: GlState::default(),
                 #[cfg(feature = "avm2")]
                 later: later::Later::default(),
             }
@@ -286,40 +348,75 @@ impl GlBackend {
         Matrix::translate(-l.ox as f32, -l.oy as f32).mul(m)
     }
 
+    pub(crate) fn reset_state(&mut self) {
+        self.state = GlState::default();
+    }
+
     fn upload(&mut self, mesh: Mesh) -> GpuMesh {
+        let mut draws = Vec::with_capacity(mesh.draws.len());
+        for d in mesh.draws {
+            let paint = match d.paint {
+                Paint::Solid => GpuPaint::Solid,
+                Paint::Gradient { kind, matrix, gradient } => {
+                    let tex = self.ramps.for_gradient(&self.gl, &gradient);
+                    GpuPaint::Gradient {
+                        kind: kind as i32,
+                        spread: gradient.spread.min(2) as i32,
+                        focal: gradient.focal.unwrap_or(0.0).clamp(-0.98, 0.98),
+                        matrix: mat3(&matrix),
+                        tex,
+                    }
+                }
+                Paint::Bitmap { handle, matrix, repeating, smoothed } => GpuPaint::Bitmap {
+                    handle,
+                    matrix: mat3(&matrix),
+                    sampler: (repeating as usize) * 2 + (smoothed as usize),
+                },
+            };
+            draws.push(GpuDraw { paint, start: (d.start * 4) as i32, count: d.count as i32, stroke: d.stroke });
+        }
         let gl = &self.gl;
         unsafe {
             let vao = gl.create_vertex_array().expect("vao");
             gl.bind_vertex_array(Some(vao));
             let vbo = gl.create_buffer().expect("buffer");
             gl.bind_buffer(glow::ARRAY_BUFFER, Some(vbo));
-            let mut bytes = Vec::with_capacity(mesh.vertices.len() * 12);
-            for v in &mesh.vertices {
-                bytes.extend_from_slice(&v.x.to_le_bytes());
-                bytes.extend_from_slice(&v.y.to_le_bytes());
-                bytes.extend_from_slice(&v.color);
+            #[cfg(target_endian = "little")]
+            {
+                const { assert!(std::mem::size_of::<Vertex>() == 12) };
+                let bytes = std::slice::from_raw_parts(mesh.vertices.as_ptr() as *const u8, mesh.vertices.len() * 12);
+                gl.buffer_data_u8_slice(glow::ARRAY_BUFFER, bytes, glow::STATIC_DRAW);
             }
-            gl.buffer_data_u8_slice(glow::ARRAY_BUFFER, &bytes, glow::STATIC_DRAW);
+            #[cfg(not(target_endian = "little"))]
+            {
+                let mut bytes = Vec::with_capacity(mesh.vertices.len() * 12);
+                for v in &mesh.vertices {
+                    bytes.extend_from_slice(&v.x.to_le_bytes());
+                    bytes.extend_from_slice(&v.y.to_le_bytes());
+                    bytes.extend_from_slice(&v.color);
+                }
+                gl.buffer_data_u8_slice(glow::ARRAY_BUFFER, &bytes, glow::STATIC_DRAW);
+            }
             gl.enable_vertex_attrib_array(0);
             gl.vertex_attrib_pointer_f32(0, 2, glow::FLOAT, false, std::mem::size_of::<Vertex>() as i32, 0);
             gl.enable_vertex_attrib_array(1);
             gl.vertex_attrib_pointer_f32(1, 4, glow::UNSIGNED_BYTE, true, std::mem::size_of::<Vertex>() as i32, 8);
             let ibo = gl.create_buffer().expect("buffer");
             gl.bind_buffer(glow::ELEMENT_ARRAY_BUFFER, Some(ibo));
-            let ib: Vec<u8> = mesh.indices.iter().flat_map(|i| i.to_le_bytes()).collect();
-            gl.buffer_data_u8_slice(glow::ELEMENT_ARRAY_BUFFER, &ib, glow::STATIC_DRAW);
+            #[cfg(target_endian = "little")]
+            {
+                let ib = std::slice::from_raw_parts(mesh.indices.as_ptr() as *const u8, mesh.indices.len() * 4);
+                gl.buffer_data_u8_slice(glow::ELEMENT_ARRAY_BUFFER, ib, glow::STATIC_DRAW);
+            }
+            #[cfg(not(target_endian = "little"))]
+            {
+                let ib: Vec<u8> = mesh.indices.iter().flat_map(|i| i.to_le_bytes()).collect();
+                gl.buffer_data_u8_slice(glow::ELEMENT_ARRAY_BUFFER, &ib, glow::STATIC_DRAW);
+            }
             gl.bind_vertex_array(None);
-            GpuMesh { vao, vbo, ibo, draws: mesh.draws }
-        }
-    }
-
-    fn set_cxform(&self, cx: &ColorTransform) {
-        let gl = &self.gl;
-        let p = &self.p.fill;
-        let add = [cx.add[0] / 255.0, cx.add[1] / 255.0, cx.add[2] / 255.0, cx.add[3] / 255.0];
-        unsafe {
-            gl.uniform_4_f32_slice(p.loc("u_mult"), &cx.mult);
-            gl.uniform_4_f32_slice(p.loc("u_add"), &add);
+            self.state.vao = None;
+            self.state.tex0 = None;
+            GpuMesh { vao, vbo, ibo, draws }
         }
     }
 
@@ -347,48 +444,79 @@ impl GlBackend {
         let p = &self.p.fill;
         let plain = cx.is_identity();
         unsafe {
-            gl.use_program(Some(p.program));
-            gl.uniform_matrix_3_f32_slice(p.loc("u_matrix"), false, &m);
-            gl.uniform_2_f32(p.loc("u_target"), tw, th);
-            gl.uniform_1_i32(p.loc("u_plain"), plain as i32);
-            self.set_cxform(cx);
-            gl.bind_vertex_array(Some(mesh.vao));
+            if self.state.program != Some(p.program) {
+                gl.use_program(Some(p.program));
+                self.state.program = Some(p.program);
+            }
+            gl.uniform_matrix_3_f32_slice(p.u_matrix.as_ref(), false, &m);
+            if self.state.fill_target != (tw, th) {
+                gl.uniform_2_f32(p.u_target.as_ref(), tw, th);
+                self.state.fill_target = (tw, th);
+            }
+            if self.state.fill_plain != Some(plain) {
+                gl.uniform_1_i32(p.u_plain.as_ref(), plain as i32);
+                self.state.fill_plain = Some(plain);
+            }
+            if !plain {
+                let add = [cx.add[0] / 255.0, cx.add[1] / 255.0, cx.add[2] / 255.0, cx.add[3] / 255.0];
+                gl.uniform_4_f32_slice(p.u_mult.as_ref(), &cx.mult);
+                gl.uniform_4_f32_slice(p.u_add.as_ref(), &add);
+            }
+            if self.state.vao != Some(mesh.vao) {
+                gl.bind_vertex_array(Some(mesh.vao));
+                self.state.vao = Some(mesh.vao);
+            }
             for d in &mesh.draws {
                 if stencil_only && d.stroke {
                     continue;
                 }
                 match &d.paint {
-                    Paint::Solid => {
-                        gl.uniform_1_i32(p.loc("u_kind"), 0);
-                        gl.uniform_matrix_3_f32_slice(p.loc("u_paint"), false, &mat3(&Matrix::IDENTITY));
+                    GpuPaint::Solid => {
+                        if self.state.fill_kind != Some(0) {
+                            gl.uniform_1_i32(p.u_kind.as_ref(), 0);
+                            self.state.fill_kind = Some(0);
+                        }
                     }
-                    Paint::Gradient { kind, matrix, gradient } => {
-                        let Some(tex) = self.ramps.lookup(gradient) else {
-                            continue;
-                        };
-                        gl.uniform_1_i32(p.loc("u_kind"), *kind as i32);
-                        gl.uniform_1_i32(p.loc("u_spread"), gradient.spread.min(2) as i32);
-                        gl.uniform_1_f32(p.loc("u_focal"), gradient.focal.unwrap_or(0.0).clamp(-0.98, 0.98));
-                        gl.uniform_matrix_3_f32_slice(p.loc("u_paint"), false, &mat3(matrix));
-                        gl.active_texture(glow::TEXTURE0);
-                        gl.bind_texture(glow::TEXTURE_2D, Some(tex));
-                        gl.bind_sampler(0, Some(self.samplers[1]));
+                    GpuPaint::Gradient { kind, spread, focal, matrix, tex } => {
+                        if self.state.fill_kind != Some(*kind) {
+                            gl.uniform_1_i32(p.u_kind.as_ref(), *kind);
+                            self.state.fill_kind = Some(*kind);
+                        }
+                        gl.uniform_1_i32(p.u_spread.as_ref(), *spread);
+                        gl.uniform_1_f32(p.u_focal.as_ref(), *focal);
+                        gl.uniform_matrix_3_f32_slice(p.u_paint.as_ref(), false, matrix);
+                        if self.state.tex0 != Some(*tex) {
+                            gl.active_texture(glow::TEXTURE0);
+                            gl.bind_texture(glow::TEXTURE_2D, Some(*tex));
+                            self.state.tex0 = Some(*tex);
+                        }
+                        if self.state.sampler0 != Some(1) {
+                            gl.bind_sampler(0, Some(self.samplers[1]));
+                            self.state.sampler0 = Some(1);
+                        }
                     }
-                    Paint::Bitmap { handle, matrix, repeating, smoothed } => {
+                    GpuPaint::Bitmap { handle, matrix, sampler } => {
                         let Some(Some(t)) = self.bitmaps.get(handle.0 as usize) else {
                             continue;
                         };
-                        gl.uniform_1_i32(p.loc("u_kind"), 4);
-                        gl.uniform_matrix_3_f32_slice(p.loc("u_paint"), false, &mat3(matrix));
-                        gl.active_texture(glow::TEXTURE0);
-                        gl.bind_texture(glow::TEXTURE_2D, Some(t.tex));
-                        let s = (*repeating as usize) * 2 + (*smoothed as usize);
-                        gl.bind_sampler(0, Some(self.samplers[s]));
+                        if self.state.fill_kind != Some(4) {
+                            gl.uniform_1_i32(p.u_kind.as_ref(), 4);
+                            self.state.fill_kind = Some(4);
+                        }
+                        gl.uniform_matrix_3_f32_slice(p.u_paint.as_ref(), false, matrix);
+                        if self.state.tex0 != Some(t.tex) {
+                            gl.active_texture(glow::TEXTURE0);
+                            gl.bind_texture(glow::TEXTURE_2D, Some(t.tex));
+                            self.state.tex0 = Some(t.tex);
+                        }
+                        if self.state.sampler0 != Some(*sampler) {
+                            gl.bind_sampler(0, Some(self.samplers[*sampler]));
+                            self.state.sampler0 = Some(*sampler);
+                        }
                     }
                 }
-                gl.draw_elements(glow::TRIANGLES, d.count as i32, glow::UNSIGNED_INT, (d.start * 4) as i32);
+                gl.draw_elements(glow::TRIANGLES, d.count, glow::UNSIGNED_INT, d.start);
             }
-            gl.bind_vertex_array(None);
         }
     }
 
@@ -396,61 +524,106 @@ impl GlBackend {
         let Some(Some(t)) = self.bitmaps.get(handle.0 as usize) else {
             return;
         };
-        let m = self.to_layer(transform).mul(&Matrix::scale(t.w as f32 * 20.0, t.h as f32 * 20.0));
-        let target = &self.top().target;
-        self.texture_quad(t.tex, m, cx, smoothed, (target.w, target.h));
+        let (tex, w, h) = (t.tex, t.w, t.h);
+        let m = self.to_layer(transform).mul(&Matrix::scale(w as f32 * 20.0, h as f32 * 20.0));
+        let size = {
+            let target = &self.top().target;
+            (target.w, target.h)
+        };
+        self.texture_quad(tex, m, cx, smoothed, size);
     }
 
-    fn texture_quad(&self, tex: glow::Texture, m: Matrix, cx: &ColorTransform, smoothed: bool, size: (u32, u32)) {
+    fn texture_quad(&mut self, tex: glow::Texture, m: Matrix, cx: &ColorTransform, smoothed: bool, size: (u32, u32)) {
         let (tw, th) = (size.0 as f32, size.1 as f32);
         let gl = &self.gl;
         let p = &self.p.fill;
+        let plain = cx.is_identity();
+        let sampler = smoothed as usize;
         unsafe {
-            gl.use_program(Some(p.program));
-            gl.uniform_matrix_3_f32_slice(p.loc("u_matrix"), false, &mat3(&m));
-            gl.uniform_matrix_3_f32_slice(p.loc("u_paint"), false, &mat3(&Matrix::IDENTITY));
-            gl.uniform_2_f32(p.loc("u_target"), tw, th);
-            gl.uniform_1_i32(p.loc("u_kind"), 4);
-            gl.uniform_1_i32(p.loc("u_plain"), cx.is_identity() as i32);
-            self.set_cxform(cx);
-            gl.active_texture(glow::TEXTURE0);
-            gl.bind_texture(glow::TEXTURE_2D, Some(tex));
-            gl.bind_sampler(0, Some(self.samplers[smoothed as usize]));
-            gl.bind_vertex_array(Some(self.quad_vao));
+            if self.state.program != Some(p.program) {
+                gl.use_program(Some(p.program));
+                self.state.program = Some(p.program);
+            }
+            gl.uniform_matrix_3_f32_slice(p.u_matrix.as_ref(), false, &mat3(&m));
+            gl.uniform_matrix_3_f32_slice(p.u_paint.as_ref(), false, &mat3(&Matrix::IDENTITY));
+            if self.state.fill_target != (tw, th) {
+                gl.uniform_2_f32(p.u_target.as_ref(), tw, th);
+                self.state.fill_target = (tw, th);
+            }
+            if self.state.fill_kind != Some(4) {
+                gl.uniform_1_i32(p.u_kind.as_ref(), 4);
+                self.state.fill_kind = Some(4);
+            }
+            if self.state.fill_plain != Some(plain) {
+                gl.uniform_1_i32(p.u_plain.as_ref(), plain as i32);
+                self.state.fill_plain = Some(plain);
+            }
+            if !plain {
+                let add = [cx.add[0] / 255.0, cx.add[1] / 255.0, cx.add[2] / 255.0, cx.add[3] / 255.0];
+                gl.uniform_4_f32_slice(p.u_mult.as_ref(), &cx.mult);
+                gl.uniform_4_f32_slice(p.u_add.as_ref(), &add);
+            }
+            if self.state.tex0 != Some(tex) {
+                gl.active_texture(glow::TEXTURE0);
+                gl.bind_texture(glow::TEXTURE_2D, Some(tex));
+                self.state.tex0 = Some(tex);
+            }
+            if self.state.sampler0 != Some(sampler) {
+                gl.bind_sampler(0, Some(self.samplers[sampler]));
+                self.state.sampler0 = Some(sampler);
+            }
+            if self.state.vao != Some(self.quad_vao) {
+                gl.bind_vertex_array(Some(self.quad_vao));
+                self.state.vao = Some(self.quad_vao);
+            }
             gl.draw_arrays(glow::TRIANGLES, 0, 6);
-            gl.bind_vertex_array(None);
         }
     }
 
     /// Draws `tex` (premultiplied, `w`x`h`) at device rect (x, y) onto the top
     /// layer with the current blend state, using composite `mode` (0 copy).
-    fn composite(&self, tex: glow::Texture, dst: Option<glow::Texture>, x: i32, y: i32, w: u32, h: u32, mode: i32) {
-        let l = self.top();
+    fn composite(&mut self, tex: glow::Texture, dst: Option<glow::Texture>, x: i32, y: i32, w: u32, h: u32, mode: i32) {
+        let (ox, oy, tw, th) = {
+            let l = self.top();
+            (l.ox, l.oy, l.target.w as f32, l.target.h as f32)
+        };
         let gl = &self.gl;
         let p = &self.p.composite;
         unsafe {
-            gl.use_program(Some(p.program));
-            gl.uniform_4_f32(p.loc("u_rect"), (x - l.ox) as f32, (y - l.oy) as f32, w as f32, h as f32);
-            gl.uniform_2_f32(p.loc("u_target"), l.target.w as f32, l.target.h as f32);
+            if self.state.program != Some(p.program) {
+                gl.use_program(Some(p.program));
+                self.state.program = Some(p.program);
+            }
+            gl.uniform_4_f32(p.loc("u_rect"), (x - ox) as f32, (y - oy) as f32, w as f32, h as f32);
+            gl.uniform_2_f32(p.loc("u_target"), tw, th);
             gl.uniform_4_f32(p.loc("u_srcrect"), 0.0, 0.0, 1.0, 1.0);
             gl.uniform_1_i32(p.loc("u_mode"), mode);
-            gl.active_texture(glow::TEXTURE0);
-            gl.bind_texture(glow::TEXTURE_2D, Some(tex));
-            gl.bind_sampler(0, Some(self.samplers[0]));
+            if self.state.tex0 != Some(tex) {
+                gl.active_texture(glow::TEXTURE0);
+                gl.bind_texture(glow::TEXTURE_2D, Some(tex));
+                self.state.tex0 = Some(tex);
+            }
+            if self.state.sampler0 != Some(0) {
+                gl.bind_sampler(0, Some(self.samplers[0]));
+                self.state.sampler0 = Some(0);
+            }
             if let Some(d) = dst {
                 gl.active_texture(glow::TEXTURE1);
                 gl.bind_texture(glow::TEXTURE_2D, Some(d));
                 gl.bind_sampler(1, Some(self.samplers[0]));
                 gl.active_texture(glow::TEXTURE0);
             }
-            gl.bind_vertex_array(Some(self.quad_vao));
+            if self.state.vao != Some(self.quad_vao) {
+                gl.bind_vertex_array(Some(self.quad_vao));
+                self.state.vao = Some(self.quad_vao);
+            }
             gl.draw_arrays(glow::TRIANGLES, 0, 6);
-            gl.bind_vertex_array(None);
         }
     }
 
     fn push_layer(&mut self, x: i32, y: i32, w: u32, h: u32, kind: LayerKind) {
         let target = self.pool.get(&self.gl, w, h, self.samples(), true);
+        self.state.tex0 = None;
         unsafe {
             self.gl.bind_framebuffer(glow::FRAMEBUFFER, Some(target.draw_fbo()));
             self.gl.viewport(0, 0, w as i32, h as i32);
@@ -503,6 +676,7 @@ impl GlBackend {
             Some(sm) => {
                 // Copy the backdrop under the layer, then combine.
                 let back = self.pool.get(&self.gl, w, h, 0, false);
+                self.state.tex0 = None;
                 let parent = self.top();
                 // A multisampled blit must keep its rectangle, so resolve the
                 // whole parent first and copy the region from the texture.
@@ -548,6 +722,9 @@ impl GlBackend {
         let mut result = layer.target;
         for f in &filters {
             result = filters::apply(self, result, f);
+        }
+        if !filters.is_empty() {
+            self.reset_state();
         }
         self.bind_top();
         blend::apply(&self.gl, BlendMode::Normal);
@@ -647,6 +824,9 @@ impl GlBackend {
 impl GlBackend {
     fn delete_bitmap(&mut self, bitmap: BitmapHandle) {
         if let Some(t) = self.bitmaps.get_mut(bitmap.0 as usize).and_then(Option::take) {
+            if self.state.tex0 == Some(t.tex) {
+                self.state.tex0 = None;
+            }
             unsafe {
                 #[cfg(feature = "avm2")]
                 if let Some(fbo) = t.fbo {
@@ -658,7 +838,8 @@ impl GlBackend {
     }
 
     /// Fills a texture with an image's pixels.
-    fn upload_image(&self, tex: glow::Texture, image: &Rgba8Image) {
+    fn upload_image(&mut self, tex: glow::Texture, image: &Rgba8Image) {
+        self.state.tex0 = None;
         let (w, h) = (image.width.clamp(1, self.max_texture), image.height.clamp(1, self.max_texture));
         let gl = &self.gl;
         let cut: Vec<u8>;
@@ -698,6 +879,7 @@ impl RenderBackend for GlBackend {
         for paint in src.fills.iter().chain(src.line_paints.iter()).flatten() {
             if let Paint::Gradient { gradient, .. } = paint {
                 self.ramps.for_gradient(&self.gl, gradient);
+                self.state.tex0 = None;
             }
         }
         let entry = ShapeEntry { src, meshes: IntMap::default() };
@@ -716,6 +898,9 @@ impl RenderBackend for GlBackend {
         if let Some(slot) = self.shapes.get_mut(shape.0 as usize) {
             if let Some(e) = slot.take() {
                 for m in e.meshes.into_values() {
+                    if self.state.vao == Some(m.vao) {
+                        self.state.vao = None;
+                    }
                     unsafe {
                         self.gl.delete_vertex_array(m.vao);
                         self.gl.delete_buffer(m.vbo);
@@ -850,12 +1035,15 @@ impl RenderBackend for GlBackend {
             }
         }
         self.stack.push(Layer { target: main, ox: 0, oy: 0, kind: LayerKind::Main, mask: MaskState::default() });
+        self.reset_state();
         self.bind_top();
         blend::apply(&self.gl, BlendMode::Normal);
         self.run(list);
         let main = self.stack.pop().expect("main layer").target;
         unsafe {
             let gl = &self.gl;
+            gl.bind_vertex_array(None);
+            self.state.vao = None;
             gl.disable(glow::STENCIL_TEST);
             gl.color_mask(true, true, true, true);
         }
@@ -907,11 +1095,14 @@ impl GlBackend {
             gl.clear(glow::COLOR_BUFFER_BIT | glow::STENCIL_BUFFER_BIT);
         }
         self.stack.push(Layer { target, ox: 0, oy: 0, kind: LayerKind::Main, mask: MaskState::default() });
+        self.reset_state();
         self.bind_top();
         blend::apply(&self.gl, BlendMode::Normal);
         self.run(list);
         let target = self.stack.pop().expect("image layer").target;
         unsafe {
+            self.gl.bind_vertex_array(None);
+            self.state.vao = None;
             self.gl.disable(glow::STENCIL_TEST);
             self.gl.color_mask(true, true, true, true);
         }

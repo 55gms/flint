@@ -370,6 +370,7 @@ impl Player {
             b.release_bitmap(h);
         }
         self.image_epoch = self.image_epoch.wrapping_add(1);
+        self.needs_draw = true;
     }
 
     /// Changes a script's bitmap; the renderer takes it in again when next

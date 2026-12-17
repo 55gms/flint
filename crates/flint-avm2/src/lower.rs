@@ -315,6 +315,9 @@ impl Compiler<'_> {
         let Some(t) = self.st.locals.get(i as usize).copied() else {
             return Err(Bad(1025, format!("An invalid register {i} was accessed.")));
         };
+        if self.emit && !self.written_locals[i as usize] {
+            return self.push(E { ty: t, loc: Loc::Undef });
+        }
         self.push(E { ty: t, loc: Loc::Reg(i as R) })
     }
 
@@ -522,6 +525,20 @@ impl Compiler<'_> {
     fn branch_if(&mut self, when: bool, t: usize) -> V<()> {
         let e = self.pop()?;
         let home = self.top();
+        if self.emit {
+            let const_truth = match e.loc {
+                Loc::Undef | Loc::False | Loc::Null => Some(false),
+                Loc::True => Some(true),
+                _ => None,
+            };
+            if let Some(val) = const_truth {
+                if val == when {
+                    self.flush();
+                    self.put(Instr::Jump(t as u32));
+                }
+                return Ok(());
+            }
+        }
         if self.emit && e.loc == Loc::Own && self.code.len() > self.block {
             let fused = match self.code.last() {
                 Some(Instr::Compare(c, d, a, b)) if *d == home => Some((*c, *a, *b)),
@@ -1248,7 +1265,13 @@ impl Compiler<'_> {
             }
             // Stack
             Op::Pop => {
-                self.pop()?;
+                let e = self.pop()?;
+                if self.emit && e.loc == Loc::Own && self.code.len() > self.block {
+                    let reg = self.top();
+                    if matches!(self.code.last(), Some(Instr::NewFunction { d, .. }) if *d == reg) {
+                        self.code.pop();
+                    }
+                }
             }
             Op::Dup => {
                 let e = self.pop()?;
@@ -1399,7 +1422,23 @@ impl Compiler<'_> {
             Op::RShift => self.bits(Instr::Shr, Some(Instr::ShrK))?,
             Op::URShift => self.binary(Instr::UShr, Ty::Uint)?,
             Op::BitNot => self.unary(Instr::BitNot, Ty::Int)?,
-            Op::Not => self.unary(Instr::Not, Ty::Boolean)?,
+            Op::Not => {
+                if self.emit {
+                    if let Some(top) = self.st.stack.last() {
+                        let folded = match top.loc {
+                            Loc::Undef | Loc::False | Loc::Null => Some(Loc::True),
+                            Loc::True => Some(Loc::False),
+                            _ => None,
+                        };
+                        if let Some(loc) = folded {
+                            self.pop()?;
+                            self.push(E { ty: Ty::Boolean, loc })?;
+                            return Ok(true);
+                        }
+                    }
+                }
+                self.unary(Instr::Not, Ty::Boolean)?;
+            }
             Op::Equals => self.compare(Cmp::Eq)?,
             Op::StrictEquals => self.compare(Cmp::StrictEq)?,
             Op::LessThan => self.compare(Cmp::Lt)?,
@@ -1700,7 +1739,6 @@ impl Compiler<'_> {
                 self.push(own(t))?;
             }
             Op::NewFunction(k) => {
-                self.needs_scopes = true;
                 let d = self.top();
                 self.put(Instr::NewFunction { d, n: self.st.scopes.len() as R, method: self.abc.method_id(*k).0 });
                 let t = Ty::Class(self.avm.known.function);

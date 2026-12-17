@@ -29,6 +29,7 @@ struct Inner {
     last_ts: Option<f64>,
     load_start: f64,
     first_frame_ms: Option<f64>,
+    first_frame_ts: Option<f64>,
     raf_id: Option<i32>,
     raf: Option<Closure<dyn FnMut(f64)>>,
     size: (u32, u32),
@@ -108,16 +109,21 @@ impl Inner {
         self.player.take_requests()
     }
 
-    fn draw(&mut self) {
-        self.fit();
+    fn draw_now(&mut self, ts: f64) {
         let vp = Viewport { width_px: self.size.0, height_px: self.size.1, dpr: self.dpr };
         self.player.render(vp);
         self.player.submit();
         if self.first_frame_ms.is_none() && self.player.started() {
             let ms = now() - self.load_start;
             self.first_frame_ms = Some(ms);
+            self.first_frame_ts = Some(ts);
             self.first_frame_pending = true;
         }
+    }
+
+    fn draw(&mut self) {
+        self.fit();
+        self.draw_now(self.last_ts.unwrap_or_else(now));
     }
 
     fn frame(&mut self, ts: f64) {
@@ -127,8 +133,12 @@ impl Inner {
         let dt = self.last_ts.map(|l| ts - l).unwrap_or(0.0);
         self.last_ts = Some(ts);
         self.player.tick(if self.playing { dt } else { 0.0 });
-        if self.first_frame_ms.is_none() || !self.player.images_pending() {
-            self.draw();
+        self.fit();
+        let warmup = self.first_frame_ts.is_none_or(|t| ts - t < 120.0);
+        if self.first_frame_ms.is_none() || (!self.player.images_pending() && (warmup || self.player.needs_draw())) {
+            self.draw_now(ts);
+        } else if !self.player.images_pending() {
+            self.player.idle();
         }
     }
 }
@@ -304,6 +314,7 @@ impl FlintPlayer {
             last_ts: None,
             load_start: now(),
             first_frame_ms: None,
+            first_frame_ts: None,
             raf_id: None,
             raf: None,
             size: (0, 0),

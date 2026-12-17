@@ -242,11 +242,19 @@ impl AvmStr {
                 if from > n - m {
                     return None;
                 }
+                if m == 1 {
+                    let needle = b[0];
+                    return a[from..].iter().position(|&c| c == needle).map(|i| i + from);
+                }
                 a[from..].windows(m).position(|w| w == &b[..]).map(|i| i + from)
             }
             (Units::Wide(a), Units::Wide(b)) => {
                 if from > n - m {
                     return None;
+                }
+                if m == 1 {
+                    let needle = b[0];
+                    return a[from..].iter().position(|&c| c == needle).map(|i| i + from);
                 }
                 a[from..].windows(m).position(|w| w == &b[..]).map(|i| i + from)
             }

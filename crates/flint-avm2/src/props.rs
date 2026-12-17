@@ -878,15 +878,16 @@ impl Cx<'_> {
 
     pub fn loose_eq(&mut self, a: &Value, b: &Value) -> Res<bool> {
         Ok(match (a, b) {
+            (Value::Str(x), Value::Str(y)) => x == y,
             (Value::Obj(x), Value::Obj(y)) if x == y => true,
             (Value::Obj(x), _) if self.is_xml(*x) => return xml::eq(self, a, b),
             (_, Value::Obj(y)) if self.is_xml(*y) => return xml::eq(self, b, a),
+            (a, b) if a.is_nullish() || b.is_nullish() => a.is_nullish() && b.is_nullish(),
             (Value::Obj(x), Value::Obj(y)) => match (&self.avm.heap.get(*x).native, &self.avm.heap.get(*y).native) {
                 (NativeData::QName(p), NativeData::QName(q)) => p.uri == q.uri && p.local == q.local,
                 (NativeData::Namespace(p), NativeData::Namespace(q)) => p.uri == q.uri,
                 _ => false,
             },
-            (a, b) if a.is_nullish() || b.is_nullish() => a.is_nullish() && b.is_nullish(),
             (Value::Obj(_), _) => {
                 let p = self.to_primitive(a, false)?;
                 return self.loose_eq(&p, b);
@@ -895,12 +896,12 @@ impl Cx<'_> {
                 let p = self.to_primitive(b, false)?;
                 return self.loose_eq(a, &p);
             }
-            (Value::Str(x), Value::Str(y)) => x == y,
             (a, b) => a.prim_number() == b.prim_number(),
         })
     }
 
-    fn is_xml(&self, o: ObjRef) -> bool {
+    #[inline(always)]
+    pub(crate) fn is_xml(&self, o: ObjRef) -> bool {
         matches!(self.avm.heap.get(o).native, NativeData::Xml(_) | NativeData::XmlList(_))
     }
 

@@ -214,6 +214,10 @@ pub struct Player {
     shapes: IntMap<ShapeKey, ShapeReg>,
     bitmap_handles: IntMap<CharacterId, BitmapHandle>,
     list: CommandList,
+    /// Scratch stack for `Drawer::children`, avoiding per-container Vec allocations each frame.
+    render_kids: Vec<(NodeId, i32, Option<i32>)>,
+    /// True when the rendered frame may differ from the last `render()` call.
+    needs_draw: bool,
     /// Bumped whenever an image arrives, so cached layers redraw.
     image_epoch: u32,
     /// Clips in creation order; each frame runs them newest first.
@@ -335,6 +339,8 @@ impl Player {
             shapes: IntMap::default(),
             bitmap_handles: IntMap::default(),
             list: CommandList::default(),
+            render_kids: Vec::new(),
+            needs_draw: true,
             image_epoch: 0,
             exec: Vec::new(),
             script_events: Vec::new(),
@@ -400,7 +406,22 @@ impl Player {
         }
     }
 
+    /// Runs deferred renderer work without redrawing the canvas.
+    pub fn idle(&mut self) {
+        if let Some(b) = self.backend.as_mut() {
+            let clock = self.config.wall_clock;
+            let start = clock.map(|c| c());
+            b.idle(&mut || clock.zip(start).is_none_or(|(c, t)| c() - t < SPARE_MS));
+        }
+    }
+
+    /// True when the movie state has changed since the last `render()`.
+    pub fn needs_draw(&self) -> bool {
+        self.needs_draw || self.tree.dirty || !self.stale_bitmaps.is_empty() || self.focused_field().is_some()
+    }
+
     pub fn resize(&mut self, width_px: u32, height_px: u32) {
+        self.needs_draw = true;
         if let Some(b) = self.backend.as_mut() {
             b.resize(width_px, height_px);
         }
@@ -463,6 +484,7 @@ impl Player {
 
     pub fn set_quality(&mut self, q: Quality) {
         self.config.quality = q;
+        self.needs_draw = true;
         if let Some(b) = self.backend.as_mut() {
             b.set_quality(q);
         }
@@ -587,7 +609,10 @@ impl Player {
                     b.request(self.config.image_decoder.as_mut());
                 }
             }
-            Tag::SetBackgroundColor(c) => self.background = *c,
+            Tag::SetBackgroundColor(c) => {
+                self.background = *c;
+                self.needs_draw = true;
+            }
             Tag::ScriptLimits { max_recursion, timeout_secs } => {
                 self.script_limits = Some((*max_recursion, *timeout_secs));
                 #[cfg(feature = "avm1")]
@@ -622,7 +647,11 @@ impl Player {
             }
             Tag::DefineSound { id, .. } => {
                 frame_tag(&mut self.library, &mut self.root, &tag, version);
-                self.audio.preload.push(*id as CharacterId);
+                // Every codec is queued: `update_audio` registers them within a
+                // per-frame time budget, so a synchronous decode (PCM, ADPCM,
+                // Nellymoser) lands during loading rather than in the frame
+                // that first plays the sound.
+                self.audio.preload.push_back(*id as CharacterId);
             }
             _ => frame_tag(&mut self.library, &mut self.root, &tag, version),
         }
@@ -631,6 +660,7 @@ impl Player {
     fn poll_images(&mut self) {
         for (id, img) in self.config.image_decoder.poll() {
             self.image_epoch = self.image_epoch.wrapping_add(1);
+            self.needs_draw = true;
             if let Some(b) = self.library.bitmap(id) {
                 let mut img = img;
                 if img.premultiplied.len() != (img.width * img.height * 4) as usize {
@@ -719,6 +749,7 @@ impl Player {
     /// The root's first frame: placements, its actions, then its load
     /// event (after the actions, so `_root.onLoad` set there runs).
     fn start(&mut self) {
+        self.needs_draw = true;
         #[cfg(feature = "avm2")]
         if self.as3.is_some() {
             return avm2::start(self);
@@ -935,6 +966,7 @@ impl Player {
             self.clock_ms += self.frame_ms();
         }
         self.run_frame();
+        self.needs_draw = true;
     }
 
     pub fn stats(&self) -> Stats {
@@ -1046,6 +1078,8 @@ impl Player {
             let mut d = Drawer { p: self, view_scale: view.a * 20.0, view };
             d.node(root, &view, &ColorTransform::IDENTITY, false);
         }
+        self.needs_draw = false;
+        self.tree.dirty = false;
         &self.list
     }
 
@@ -1153,15 +1187,21 @@ impl Drawer<'_> {
     }
 
     fn children(&mut self, parent: NodeId, m: &Matrix, cx: &ColorTransform, in_mask: bool) {
-        let kids: Vec<(NodeId, i32, Option<i32>)> = match self.p.tree.get(parent) {
-            Some(n) => n
-                .kids()
-                .filter_map(|c| self.p.tree.get(c).map(|cn| (c, cn.depth, cn.clip_depth)))
-                .collect(),
-            None => return,
-        };
+        let start = self.p.render_kids.len();
+        if let Some(n) = self.p.tree.get(parent) {
+            for c in n.kids() {
+                if let Some(cn) = self.p.tree.get(c) {
+                    self.p.render_kids.push((c, cn.depth, cn.clip_depth));
+                }
+            }
+        }
+        let end = self.p.render_kids.len();
+        if start == end {
+            return;
+        }
         let mut masks: Vec<(i32, NodeId)> = Vec::new();
-        for (k, depth, clip) in kids {
+        for i in start..end {
+            let (k, depth, clip) = self.p.render_kids[i];
             while let Some(&(cd, mid)) = masks.last() {
                 if depth <= cd {
                     break;
@@ -1188,6 +1228,7 @@ impl Drawer<'_> {
             self.node(mid, m, cx, true);
             self.emit(Command::PopMask);
         }
+        self.p.render_kids.truncate(start);
     }
 
     fn node(&mut self, id: NodeId, parent_m: &Matrix, parent_cx: &ColorTransform, in_mask: bool) {
