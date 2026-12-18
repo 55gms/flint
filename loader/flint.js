@@ -5,7 +5,7 @@
 import { createShell, injectStyles } from "./shell.js";
 import { importWaflashSaves } from "./waflash-import.js";
 
-export const version = "1.0.3";
+export const version = "1.0.4";
 
 // Replaced at build time by loader/build.mjs with minified loader/shell.css.
 const INLINE_CSS = /* __FLINT_SHELL_CSS__ */ "";
